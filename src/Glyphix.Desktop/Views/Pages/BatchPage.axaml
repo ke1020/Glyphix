@@ -117,8 +117,10 @@
                       <TextBlock Text="{Binding ErrorMessage}" FontSize="10" Foreground="{DynamicResource Danger}"
                                  IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
                     </StackPanel>
-                    <Grid Grid.Column="5" VerticalAlignment="Center" Margin="0,0,12,0">
-                      <ProgressBar IsVisible="{Binding ShowProgress}" Maximum="100"
+                    <Grid Grid.Column="5" VerticalAlignment="Center" Margin="0,0,12,0" ClipToBounds="True">
+                      <!-- Fluent 的 ProgressBar 默认 MinWidth 200，会把 150px 的列撑出边界 -->
+                      <ProgressBar IsVisible="{Binding ShowProgress}" Maximum="100" MinWidth="0"
+                                   HorizontalAlignment="Stretch"
                                    Value="{Binding Progress, Converter={StaticResource ProgressToPercent}}" />
                       <TextBlock Text="{Binding ProgressText}" Classes="stat-caption" VerticalAlignment="Center"
                                  IsVisible="{Binding ShowProgress}" HorizontalAlignment="Right" Margin="0,8,0,0" />
@@ -180,7 +182,8 @@
           <TextBlock Text="{Binding CanceledLabel}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Text="{Binding CanceledCount}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
-        <ProgressBar Grid.Column="5" VerticalAlignment="Center" Maximum="100" Margin="8,0"
+        <ProgressBar Grid.Column="5" VerticalAlignment="Center" Maximum="100" Margin="8,0" MinWidth="0"
+                     HorizontalAlignment="Stretch"
                      Value="{Binding OverallProgress, Converter={StaticResource ProgressToPercent}}" />
         <Button Grid.Column="6" Classes="ghost" Content="{Binding CancelLabel}" Command="{Binding CancelBatchCommand}"
                 IsVisible="{Binding CanCancel}" />
