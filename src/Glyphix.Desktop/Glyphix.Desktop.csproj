@@ -40,6 +40,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 模型包的路径校验/清单校验是纯函数，直接单测。 -->
+    <InternalsVisibleTo Include="Glyphix.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="..\..\.res\logo.svg" Link="Assets\logo.svg" LogicalName="Glyphix.Desktop.Assets.logo.svg" />
     <!--

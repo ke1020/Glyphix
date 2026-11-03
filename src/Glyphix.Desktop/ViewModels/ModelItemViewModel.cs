@@ -12,6 +12,9 @@ namespace Glyphix.Desktop.ViewModels;
 public sealed class ModelItemViewModel : ViewModelBase
 {
     private readonly IModelInstallService _install;
+    private readonly IModelPackageService _packages;
+    private readonly IDialogService _dialogs;
+    private readonly IShellService _shell;
     private readonly IToastService _toast;
     private readonly ITaskLogService _log;
     private readonly IUiDispatcher _dispatcher;
@@ -19,12 +22,16 @@ public sealed class ModelItemViewModel : ViewModelBase
     private ModelInstallState _state = ModelInstallState.NotInstalled;
     private double _progress;
     private bool _isBusy;
+    private bool _isExporting;
     private CancellationTokenSource? _cts;
     private bool _isSupported = true;
 
     public ModelItemViewModel(
         ModelDescriptor descriptor,
         IModelInstallService install,
+        IModelPackageService packages,
+        IDialogService dialogs,
+        IShellService shell,
         IToastService toast,
         ITaskLogService log,
         IUiDispatcher dispatcher,
@@ -33,12 +40,16 @@ public sealed class ModelItemViewModel : ViewModelBase
     {
         Descriptor = descriptor;
         _install = install;
+        _packages = packages;
+        _dialogs = dialogs;
+        _shell = shell;
         _toast = toast;
         _log = log;
         _dispatcher = dispatcher;
 
         InstallCommand = new AsyncRelayCommand(InstallAsync);
         UninstallCommand = new AsyncRelayCommand(UninstallAsync);
+        ExportCommand = new AsyncRelayCommand(ExportAsync);
         CancelCommand = new RelayCommand(Cancel);
     }
 
@@ -63,7 +74,23 @@ public sealed class ModelItemViewModel : ViewModelBase
 
     public IAsyncRelayCommand UninstallCommand { get; }
 
+    /// <summary>把已安装模型导出成可分发 zip（离线分享给他人）。</summary>
+    public IAsyncRelayCommand ExportCommand { get; }
+
     public IRelayCommand CancelCommand { get; }
+
+    /// <summary>导出进行中：状态列显示“正在导出”，与在线安装区分。</summary>
+    public bool IsExporting
+    {
+        get => _isExporting;
+        private set
+        {
+            if (SetProperty(ref _isExporting, value))
+            {
+                NotifyStateDependents();
+            }
+        }
+    }
 
     public ModelInstallState State
     {
@@ -115,7 +142,9 @@ public sealed class ModelItemViewModel : ViewModelBase
         }
     }
 
-    public string StateText => State switch
+    public string StateText => IsExporting
+        ? L("Model.State.Exporting")
+        : State switch
     {
         ModelInstallState.Installed => L("Engine.Status.Installed"),
         ModelInstallState.UpdateAvailable => L("Engine.Status.UpdateAvailable"),
@@ -128,7 +157,8 @@ public sealed class ModelItemViewModel : ViewModelBase
         _ => L("Engine.Status.NotInstalled")
     };
 
-    public bool ShowProgress => State is ModelInstallState.Downloading or ModelInstallState.Verifying or ModelInstallState.Installing;
+    public bool ShowProgress => IsExporting ||
+        State is ModelInstallState.Downloading or ModelInstallState.Verifying or ModelInstallState.Installing;
 
     public bool CanInstall => !IsBusy && IsSupported &&
         State is ModelInstallState.NotInstalled or ModelInstallState.Failed or ModelInstallState.UpdateAvailable or ModelInstallState.Unsupported;
@@ -136,7 +166,10 @@ public sealed class ModelItemViewModel : ViewModelBase
     public bool CanUninstall => !IsBusy && IsSupported &&
         State is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
 
-    public bool CanCancel => IsBusy;
+    public bool CanCancel => IsBusy && !IsExporting;
+
+    /// <summary>只有已安装（含可更新）的模型能导出：导出源是本地权重目录。</summary>
+    public bool CanExport => !IsBusy && IsInstalled;
 
     public bool IsInstalled => State is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
 
@@ -150,6 +183,10 @@ public sealed class ModelItemViewModel : ViewModelBase
     };
 
     public string UninstallLabel => L("Model.Action.Uninstall");
+
+    public string ExportLabel => L("Model.Action.Export");
+
+    public string ExportTooltip => L("Model.Action.Export.Tooltip");
 
     public string CancelDownloadLabel => L("Model.Action.CancelDownload");
 
@@ -244,6 +281,65 @@ public sealed class ModelItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// 导出为可分发 zip：只读本地已安装权重，不触发下载；打包期间沿用进度条并显示“正在导出”。
+    /// </summary>
+    private async Task ExportAsync()
+    {
+        if (IsBusy || !IsInstalled)
+        {
+            return;
+        }
+
+        var destination = await _dialogs
+            .PickSaveFileAsync($"{ModelId}-{Descriptor.Version}.zip", ".zip", L("Package.FileType"), CancellationToken.None)
+            .ConfigureAwait(true);
+
+        if (string.IsNullOrWhiteSpace(destination))
+        {
+            return;
+        }
+
+        var snapshot = State;
+        IsBusy = true;
+        IsExporting = true;
+        Progress = 0;
+
+        var progress = new Progress<ModelInstallProgress>(value => Progress = value.Progress);
+
+        try
+        {
+            _log.Write(TaskLogLevel.Info, "Log.Package.ExportStarted", ModelId);
+            var result = await _packages
+                .ExportAsync(ModelId, destination, progress, CancellationToken.None)
+                .ConfigureAwait(true);
+
+            if (!result.Success)
+            {
+                var key = result.ErrorMessageKey ?? "Package.Error.WriteFailed";
+                _toast.Show(key, ToastLevel.Error);
+                _log.Write(TaskLogLevel.Error, "Log.Package.ExportFailed", ModelId, L(key));
+                return;
+            }
+
+            _toast.Show("Toast.ExportSucceeded", ToastLevel.Success, Path.GetFileName(destination));
+            _log.Write(TaskLogLevel.Success, "Log.Package.Exported", ModelId, destination);
+            await _shell.RevealInFileManagerAsync(destination).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Write(TaskLogLevel.Warning, "Log.Package.ExportCanceled", ModelId);
+        }
+        finally
+        {
+            IsExporting = false;
+            Progress = 0;
+            IsBusy = false;
+            State = snapshot;
+            await RefreshStateAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+    }
+
     private void Cancel()
     {
         _cts?.Cancel();
@@ -260,6 +356,8 @@ public sealed class ModelItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(InstallLabel));
         OnPropertyChanged(nameof(UninstallLabel));
+        OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(ExportLabel));
         OnPropertyChanged(nameof(CancelDownloadLabel));
     }
 

@@ -25,6 +25,12 @@
             <TextBlock Text="{Binding OpenModelDirectoryLabel}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
+        <Button Command="{Binding ImportPackageCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="ArrowDownload" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ImportPackageLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
         <Button Classes="primary" Command="{Binding RefreshCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <icons:SymbolIcon Symbol="ArrowSync" FontSize="14" VerticalAlignment="Center" />
@@ -184,7 +190,7 @@
                 <TextBlock Grid.Column="1" Text="{Binding SelectedEngine.Meta}" Classes="hint" VerticalAlignment="Center" />
               </Grid>
 
-              <Grid Grid.Row="1" ColumnDefinitions="*,96,88,100,140,104" Margin="14,0,14,0" Height="30">
+              <Grid Grid.Row="1" ColumnDefinitions="*,96,88,100,140,132" Margin="14,0,14,0" Height="30">
                 <TextBlock Text="{Binding ModelHeader_Name}" Classes="stat-caption" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding ModelHeader_Language}" Classes="stat-caption" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="2" Text="{Binding ModelHeader_Size}" Classes="stat-caption" VerticalAlignment="Center" />
@@ -197,7 +203,7 @@
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ModelItemViewModel">
                     <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Margin="14,0">
-                      <Grid ColumnDefinitions="*,96,88,100,140,104" Height="48">
+                      <Grid ColumnDefinitions="*,96,88,100,140,132" Height="48">
                         <StackPanel VerticalAlignment="Center" Spacing="1">
                           <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="Medium"
                                      Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
@@ -234,6 +240,11 @@
                           <Button Classes="icon sm" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}"
                                   ToolTip.Tip="{Binding CancelDownloadLabel}">
                             <icons:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                          </Button>
+                          <!-- 导出为可分发模型包（离线分享），仅已安装时可用 -->
+                          <Button Classes="icon sm" Command="{Binding ExportCommand}" IsVisible="{Binding CanExport}"
+                                  ToolTip.Tip="{Binding ExportTooltip}">
+                            <icons:SymbolIcon Symbol="ArrowUpload" FontSize="13" />
                           </Button>
                         </StackPanel>
                       </Grid>

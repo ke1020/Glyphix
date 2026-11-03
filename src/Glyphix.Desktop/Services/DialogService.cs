@@ -9,6 +9,9 @@ public interface IDialogService
 {
     Task<IReadOnlyList<string>> PickFilesAsync(CancellationToken token);
 
+    /// <summary>按扩展名挑选单个文件（导入模型包等），取消返回 null。</summary>
+    Task<string?> PickFileAsync(string extension, string typeName, CancellationToken token);
+
     Task<string?> PickSaveFileAsync(string suggestedName, string extension, string typeName, CancellationToken token);
 
     Task<string?> PickFolderAsync(string? startDirectory, CancellationToken token);
@@ -46,6 +49,28 @@ public sealed class DialogService : IDialogService
             .Where(path => !string.IsNullOrEmpty(path))
             .Select(path => path!)
             .ToArray();
+    }
+
+    public async Task<string?> PickFileAsync(string extension, string typeName, CancellationToken token)
+    {
+        if (_accessor.Window?.StorageProvider is not { } provider)
+        {
+            return null;
+        }
+
+        var files = await provider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Glyphix · 导入",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType(typeName) { Patterns = ["*" + extension] },
+                FilePickerFileTypes.All
+            ]
+        }).ConfigureAwait(true);
+
+        token.ThrowIfCancellationRequested();
+        return files.Count > 0 ? files[0].TryGetLocalPath() : null;
     }
 
     public async Task<string?> PickSaveFileAsync(

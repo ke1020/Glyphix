@@ -21,6 +21,8 @@ public sealed class EngineCenterViewModel : ViewModelBase
     private readonly ICatalogStatus _catalogStatus;
     private readonly IModelInstallService _install;
     private readonly IRuntimeInstallService _runtimeInstall;
+    private readonly IModelPackageService _packages;
+    private readonly IDialogService _dialogs;
     private readonly IPlatformService _platform;
     private readonly IAppPaths _paths;
     private readonly IShellService _shell;
@@ -52,6 +54,8 @@ public sealed class EngineCenterViewModel : ViewModelBase
         ICatalogStatus catalogStatus,
         IModelInstallService install,
         IRuntimeInstallService runtimeInstall,
+        IModelPackageService packages,
+        IDialogService dialogs,
         IPlatformService platform,
         IAppPaths paths,
         IShellService shell,
@@ -71,6 +75,8 @@ public sealed class EngineCenterViewModel : ViewModelBase
         _catalogStatus = catalogStatus;
         _install = install;
         _runtimeInstall = runtimeInstall;
+        _packages = packages;
+        _dialogs = dialogs;
         _platform = platform;
         _paths = paths;
         _shell = shell;
@@ -84,6 +90,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
         RefreshCommand = new AsyncRelayCommand(() => LoadAsync(forceRefresh: true, CancellationToken.None));
         OpenModelDirectoryCommand = new AsyncRelayCommand(OpenModelDirectoryAsync);
+        ImportPackageCommand = new AsyncRelayCommand(ImportPackageAsync);
         ChangeCatalogSourceCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Settings));
         GoSettingsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Settings));
         OpenLogsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Log));
@@ -119,6 +126,11 @@ public sealed class EngineCenterViewModel : ViewModelBase
     public IAsyncRelayCommand RefreshCommand { get; }
 
     public IAsyncRelayCommand OpenModelDirectoryCommand { get; }
+
+    /// <summary>导入他人分发的模型包（zip），还原到本机模型目录。</summary>
+    public IAsyncRelayCommand ImportPackageCommand { get; }
+
+    public string ImportPackageLabel => L("Engine.Action.ImportPackage");
 
     public IRelayCommand ChangeCatalogSourceCommand { get; }
 
@@ -423,7 +435,8 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 _dispatcher,
                 _log,
                 Localizer,
-                model => new ModelItemViewModel(model, _install, _toast, _log, _dispatcher, Localizer),
+                model => new ModelItemViewModel(
+                    model, _install, _packages, _dialogs, _shell, _toast, _log, _dispatcher, Localizer),
                 SelectEngine)
             {
                 IsUnsupported = !descriptor.SupportsRid(_platform.RuntimeIdentifier)
@@ -560,6 +573,49 @@ public sealed class EngineCenterViewModel : ViewModelBase
         : _catalogStatus.UsingCache
             ? L("Catalog.Source.Cache")
             : _catalogStatus.SourceDescription ?? "—";
+
+    /// <summary>导入分发的模型包：选 zip → 校验 → 落盘 → 刷新模型状态。</summary>
+    private async Task ImportPackageAsync()
+    {
+        var path = await _dialogs
+            .PickFileAsync(".zip", L("Package.FileType"), CancellationToken.None)
+            .ConfigureAwait(true);
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        var fileName = Path.GetFileName(path);
+        try
+        {
+            _log.Write(TaskLogLevel.Info, "Log.Package.ImportStarted", fileName);
+            var result = await _packages
+                .ImportAsync(path, null, CancellationToken.None)
+                .ConfigureAwait(true);
+
+            if (!result.Success)
+            {
+                var key = result.ErrorMessageKey ?? "Package.Error.ImportFailed";
+                _toast.Show(key, ToastLevel.Error);
+                _log.Write(TaskLogLevel.Error, "Log.Package.ImportFailed", fileName, L(key));
+                return;
+            }
+
+            _toast.Show("Toast.PackageImported", ToastLevel.Success, result.ModelId ?? fileName);
+            _log.Write(
+                TaskLogLevel.Success,
+                "Log.Package.Imported",
+                result.ModelId ?? fileName,
+                result.Version ?? string.Empty);
+
+            await RefreshModelStatesAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Write(TaskLogLevel.Warning, "Log.Package.ImportFailed", fileName, "canceled");
+        }
+    }
 
     private async Task OpenModelDirectoryAsync()
     {

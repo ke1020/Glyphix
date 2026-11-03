@@ -86,6 +86,7 @@ public static class CompositionRoot
         services.AddSingleton<IBatchRunner, BatchRunner>();
         services.AddSingleton<IModelInstallService, ModelInstallService>();
         services.AddSingleton<IRuntimeInstallService, RuntimeInstallService>();
+        services.AddSingleton<IModelPackageService, ModelPackageService>();
         services.AddSingleton<IExportService, ExportService>();
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
