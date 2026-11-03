@@ -17,6 +17,11 @@
     <PackageReference Include="Downloader" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 分段下载的区间规划是纯函数，直接单测。 -->
+    <InternalsVisibleTo Include="Glyphix.Tests" />
+  </ItemGroup>
+
   <!-- 内置离线清单（唯一真源在仓库根 catalog/，此处链接打包，避免双份漂移）。 -->
   <ItemGroup>
     <EmbeddedResource Include="..\..\catalog\catalog.json" LogicalName="Glyphix.Ai.Catalog.catalog.json" />
