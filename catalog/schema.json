@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://glyphix.example.com/schemas/catalog.schema.json",
   "title": "Glyphix catalog bundle",
-  "description": "合并后的三份清单（catalog.json / engines.json / models.json）共用一套 Schema，按顶层必需字段区分。",
+  "description": "合并后的四份清单（catalog.json / engines.json / models.json / runtimes.json）共用一套 Schema，按顶层必需字段区分。",
   "oneOf": [
     { "$ref": "#/$defs/catalog" },
     { "$ref": "#/$defs/engines" },
-    { "$ref": "#/$defs/models" }
+    { "$ref": "#/$defs/models" },
+    { "$ref": "#/$defs/runtimes" }
   ],
   "$defs": {
     "id": {
@@ -28,6 +29,7 @@
         },
         "engines": { "type": "string", "minLength": 1 },
         "models": { "type": "string", "minLength": 1 },
+        "runtimes": { "type": "string", "minLength": 1 },
         "mirrorRules": {
           "type": "array",
           "items": {
@@ -70,6 +72,41 @@
         }
       }
     },
+    "runtimes": {
+      "title": "Glyphix shared runtime collection",
+      "type": "object",
+      "required": ["schemaVersion", "runtimes"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "runtimes": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/runtime" }
+        }
+      }
+    },
+    "runtime": {
+      "title": "共享运行时可执行包（如 llama.cpp），按 RID 分发，多个引擎复用同一份安装",
+      "type": "object",
+      "required": ["id", "kind", "version", "packages"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "description": "安装落点目录名：{Data}/tools/{kind}/{rid}/"
+        },
+        "version": { "type": "string", "minLength": 1 },
+        "displayNameKey": { "type": "string", "minLength": 1 },
+        "packages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/runtimePackage" }
+        }
+      }
+    },
     "engine": {
       "title": "Glyphix engine manifest",
       "type": "object",
@@ -105,7 +142,11 @@
         },
         "parameterSize": { "type": "string" },
         "distribution": { "enum": ["Bundled", "OnDemand"] },
-        "adapter": { "type": "string", "minLength": 1 }
+        "adapter": { "type": "string", "minLength": 1 },
+        "runtimeId": {
+          "title": "依赖的共享运行时 id（指向 runtimes.json，多个引擎可共用同一运行时）",
+          "$ref": "#/$defs/id"
+        }
       }
     },
     "model": {
@@ -181,6 +222,18 @@
         "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
         "format": { "type": "string", "minLength": 1 },
         "runtime": { "type": "string", "minLength": 1 }
+      }
+    },
+    "runtimePackage": {
+      "type": "object",
+      "required": ["rid", "url", "size", "sha256", "format"],
+      "additionalProperties": false,
+      "properties": {
+        "rid": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "format": { "enum": ["zip", "tar.gz"] }
       }
     }
   }

@@ -83,7 +83,8 @@ public static partial class ManifestParser
             dto.Mirrors?.Where(m => !string.IsNullOrWhiteSpace(m)).ToArray() ?? [],
             dto.Engines!,
             dto.Models!,
-            mirrorRules));
+            mirrorRules,
+            string.IsNullOrWhiteSpace(dto.Runtimes) ? null : dto.Runtimes.Trim()));
     }
 
     /// <summary>解析合并后的引擎清单文件（<c>engines.json</c>）；非法条目跳过，全部非法时失败。</summary>
@@ -229,6 +230,12 @@ public static partial class ManifestParser
             errors.Add(Missing("models"));
         }
 
+        // runtimeId 可选：只允许声明小写 id，指向 runtimes.json 中的共享运行时。
+        if (!string.IsNullOrWhiteSpace(dto.RuntimeId) && !IdPattern().IsMatch(dto.RuntimeId.Trim()))
+        {
+            errors.Add(new ManifestError(ManifestErrorCodes.InvalidId, "Catalog.Error.InvalidId", dto.RuntimeId));
+        }
+
         if (errors.Count > 0)
         {
             return ManifestResult<EngineManifest>.Fail([.. errors]);
@@ -265,11 +272,100 @@ public static partial class ManifestParser
         {
             ParameterSize = dto.ParameterSize,
             Distribution = distribution,
-            Adapter = string.IsNullOrWhiteSpace(dto.Adapter) ? null : dto.Adapter.Trim()
+            Adapter = string.IsNullOrWhiteSpace(dto.Adapter) ? null : dto.Adapter.Trim(),
+            RuntimeId = string.IsNullOrWhiteSpace(dto.RuntimeId) ? null : dto.RuntimeId.Trim()
         };
 
         return ManifestResult<EngineManifest>.Ok(manifest);
     }
+
+    /// <summary>
+    /// 解析共享运行时清单（<c>runtimes.json</c>）：非法运行时与非法包逐项跳过。
+    /// </summary>
+    public static ManifestResult<IReadOnlyList<RuntimeComponentManifest>> ParseRuntimes(string json)
+    {
+        var dto = Deserialize<RuntimesDto>(json, out var error);
+        if (dto is null)
+        {
+            return ManifestResult<IReadOnlyList<RuntimeComponentManifest>>.Fail(error!);
+        }
+
+        var errors = new List<ManifestError>();
+        CheckSchemaVersion(dto.SchemaVersion, errors);
+
+        if (dto.Runtimes is not { Count: > 0 })
+        {
+            errors.Add(Missing("runtimes"));
+        }
+
+        if (errors.Count > 0)
+        {
+            return ManifestResult<IReadOnlyList<RuntimeComponentManifest>>.Fail([.. errors]);
+        }
+
+        var runtimes = new List<RuntimeComponentManifest>();
+        foreach (var item in dto.Runtimes!)
+        {
+            if (item is null
+                || string.IsNullOrWhiteSpace(item.Id)
+                || !IdPattern().IsMatch(item.Id)
+                || string.IsNullOrWhiteSpace(item.Kind)
+                || string.IsNullOrWhiteSpace(item.Version))
+            {
+                continue;
+            }
+
+            var packages = ParseRuntimePackages(item.Packages);
+            if (packages.Count == 0)
+            {
+                continue;
+            }
+
+            runtimes.Add(new RuntimeComponentManifest(
+                item.Id.Trim(),
+                item.Kind.Trim(),
+                item.Version.Trim(),
+                string.IsNullOrWhiteSpace(item.DisplayNameKey) ? null : item.DisplayNameKey.Trim(),
+                packages));
+        }
+
+        return runtimes.Count == 0
+            ? ManifestResult<IReadOnlyList<RuntimeComponentManifest>>.Fail(Missing("runtimes"))
+            : ManifestResult<IReadOnlyList<RuntimeComponentManifest>>.Ok(runtimes);
+    }
+
+    private static List<RuntimePackageManifest> ParseRuntimePackages(List<RuntimePackageDto?>? items)
+    {
+        var packages = new List<RuntimePackageManifest>();
+        foreach (var item in items ?? [])
+        {
+            if (item is null
+                || string.IsNullOrWhiteSpace(item.Rid)
+                || string.IsNullOrWhiteSpace(item.Url)
+                || !Uri.TryCreate(item.Url.Trim(), UriKind.Absolute, out _)
+                || !Sha256Pattern().IsMatch(item.Sha256 ?? string.Empty)
+                || item.Size is < 0)
+            {
+                continue;
+            }
+
+            packages.Add(new RuntimePackageManifest(
+                item.Rid.Trim(),
+                item.Url.Trim(),
+                item.Size ?? 0,
+                item.Sha256!.ToLowerInvariant(),
+                NormalizeRuntimeFormat(item.Format)));
+        }
+
+        return packages;
+    }
+
+    private static string NormalizeRuntimeFormat(string? format) =>
+        format?.Trim().ToLowerInvariant() switch
+        {
+            "tar.gz" or "tgz" => "tar.gz",
+            _ => "zip"
+        };
 
     public static ManifestResult<ModelManifest> ParseModel(
         string json,
@@ -423,7 +519,8 @@ public static partial class ManifestParser
     public static EngineDescriptor ToDescriptor(
         EngineManifest engine,
         IReadOnlyList<ModelManifest> models,
-        string rid)
+        string rid,
+        IReadOnlyDictionary<string, RuntimeComponentManifest>? runtimes = null)
     {
         var descriptors = new List<ModelDescriptor>();
         foreach (var modelId in engine.Models)
@@ -469,7 +566,19 @@ public static partial class ManifestParser
             ParameterSize = engine.ParameterSize,
             Distribution = engine.Distribution,
             Defaults = engine.Defaults,
-            Adapter = engine.Adapter
+            Adapter = engine.Adapter,
+            RuntimeId = engine.RuntimeId,
+            Runtime = engine.RuntimeId is { } runtimeId
+                      && runtimes is not null
+                      && runtimes.TryGetValue(runtimeId, out var runtimeManifest)
+                ? new RuntimeComponentDescriptor(
+                    runtimeManifest.Id,
+                    runtimeManifest.Kind,
+                    runtimeManifest.Version,
+                    runtimeManifest.DisplayNameKey,
+                    [.. runtimeManifest.Packages.Select(static p =>
+                        new EngineRuntimePackage(p.Rid, p.Url, p.Size, p.Sha256, p.Format))])
+                : null
         };
     }
 
@@ -674,6 +783,7 @@ public static partial class ManifestParser
         public List<string>? Mirrors { get; set; }
         public string? Engines { get; set; }
         public string? Models { get; set; }
+        public string? Runtimes { get; set; }
         public List<MirrorRuleDto?>? MirrorRules { get; set; }
     }
 
@@ -695,6 +805,21 @@ public static partial class ManifestParser
         public List<ModelDto?>? Models { get; set; }
     }
 
+    private sealed class RuntimesDto
+    {
+        public int? SchemaVersion { get; set; }
+        public List<RuntimeItemDto?>? Runtimes { get; set; }
+    }
+
+    private sealed class RuntimeItemDto
+    {
+        public string? Id { get; set; }
+        public string? Kind { get; set; }
+        public string? Version { get; set; }
+        public string? DisplayNameKey { get; set; }
+        public List<RuntimePackageDto?>? Packages { get; set; }
+    }
+
     private sealed class EngineDto
     {
         public int? SchemaVersion { get; set; }
@@ -709,6 +834,16 @@ public static partial class ManifestParser
         public string? ParameterSize { get; set; }
         public string? Distribution { get; set; }
         public string? Adapter { get; set; }
+        public string? RuntimeId { get; set; }
+    }
+
+    private sealed class RuntimePackageDto
+    {
+        public string? Rid { get; set; }
+        public string? Url { get; set; }
+        public long? Size { get; set; }
+        public string? Sha256 { get; set; }
+        public string? Format { get; set; }
     }
 
     private sealed class EngineDefaultsDto

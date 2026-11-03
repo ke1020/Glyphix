@@ -49,7 +49,9 @@ public static class CompositionRoot
             // Q-05 未闭环：仅 Debug 构建允许演示结果，Release 对非文本文件返回可行动失败。
             EnableDemoEngine = DemoEngineEnabled,
             // PP-OCR 等本地运行时从这里解析已安装的模型（{engineId}/{modelId}/{version}/）。
-            ModelDirectory = paths.ModelDirectory
+            ModelDirectory = paths.ModelDirectory,
+            // llama.cpp 等后端子进程从引擎中心安装到这里（{tools}/llama.cpp/{rid}/）。
+            RuntimeDirectory = Path.Combine(paths.DataDirectory, "tools")
         });
 
         AddInfrastructure(services);
@@ -83,6 +85,7 @@ public static class CompositionRoot
         services.AddSingleton<IResultStore, ResultStore>();
         services.AddSingleton<IBatchRunner, BatchRunner>();
         services.AddSingleton<IModelInstallService, ModelInstallService>();
+        services.AddSingleton<IRuntimeInstallService, RuntimeInstallService>();
         services.AddSingleton<IExportService, ExportService>();
         services.AddSingleton<NavigationService>();
         services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());

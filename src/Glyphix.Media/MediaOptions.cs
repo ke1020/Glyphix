@@ -15,4 +15,10 @@ public sealed class MediaOptions
     /// 为空表示没有本地模型，推理引擎会报“模型未安装”。
     /// </summary>
     public string? ModelDirectory { get; init; }
+
+    /// <summary>
+    /// 引擎运行时根目录（<c>{RuntimeDirectory}/llama.cpp/{rid}/</c>），由引擎中心按平台下载安装。
+    /// 为空表示只探测程序目录与 PATH。
+    /// </summary>
+    public string? RuntimeDirectory { get; init; }
 }

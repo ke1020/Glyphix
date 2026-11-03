@@ -10,5 +10,6 @@
     { "from": "https://huggingface.co/", "to": "https://hf-mirror.com/" }
   ],
   "engines": "engines.json",
-  "models": "models.json"
+  "models": "models.json",
+  "runtimes": "runtimes.json"
 }

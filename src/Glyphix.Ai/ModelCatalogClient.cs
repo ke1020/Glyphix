@@ -107,6 +107,32 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
             throw new CatalogException(modelsResult.Errors[0].MessageKey, modelsResult.Errors[0].Detail);
         }
 
+        // 共享运行时（llama.cpp 等）：多个引擎按 runtimeId 复用同一份安装，
+        // 旧版 catalog 没有该字段时跳过，仅表现为引擎无运行时。
+        var runtimes = new Dictionary<string, RuntimeComponentManifest>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(catalog.RuntimesManifest))
+        {
+            var runtimesText = await ReadRelativeAsync(
+                catalog.RuntimesManifest, source, baseDirectory, catalog.Mirrors, token).ConfigureAwait(false);
+            if (runtimesText is null)
+            {
+                LastErrorMessageKey = "Catalog.Error.Unavailable";
+                throw new CatalogException("Catalog.Error.Unavailable", catalog.RuntimesManifest);
+            }
+
+            var runtimesResult = ManifestParser.ParseRuntimes(runtimesText);
+            if (!runtimesResult.IsSuccess)
+            {
+                LastErrorMessageKey = runtimesResult.Errors[0].MessageKey;
+                throw new CatalogException(runtimesResult.Errors[0].MessageKey, runtimesResult.Errors[0].Detail);
+            }
+
+            foreach (var runtime in runtimesResult.Value!)
+            {
+                runtimes[runtime.Id] = runtime;
+            }
+        }
+
         var catalogModels = modelsResult.Value!;
         var engines = new List<EngineDescriptor>();
         foreach (var engine in enginesResult.Value!)
@@ -128,7 +154,13 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
                 models.Add(manifest);
             }
 
-            engines.Add(ManifestParser.ToDescriptor(engine, models, query.Rid));
+            var descriptor = ManifestParser.ToDescriptor(engine, models, query.Rid, runtimes);
+            if (descriptor.RuntimeId is { } runtimeId && descriptor.Runtime is null)
+            {
+                _logger.LogWarning("共享运行时清单缺失：{RuntimeId}（引擎 {EngineId}）", runtimeId, engine.Id);
+            }
+
+            engines.Add(descriptor);
         }
 
         if (engines.Count == 0)

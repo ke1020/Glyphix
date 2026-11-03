@@ -437,13 +437,15 @@ public sealed record NativeCapabilities(
 | 引擎 | 版本 | 参数量/体量 | 定位 | 能力标志 | Windows | macOS | Linux |
 |---|---|---|---|---|---|---|---|
 | **PP-OCRv5 Mobile** | 5.0.2 | 0.07B | 极致轻量、规整印刷体、实时取词 | `PrintedText, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
-| **MiniCPM-OCR 1.0** | 1.3.0 | 1.3B | 复杂版面、弯曲/翻拍、表格/公式 | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
+| **MiniCPM-OCR 1.0** | 1.0.0 | 0.75B | 复杂版面、弯曲/翻拍、表格/公式；GGUF + llama.cpp | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **Xiaomi-OCR-0** | 0.8.0 | 0.8B | 轻量全能：版面、KIE、VQA | `PrintedText, Table, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **GLM-OCR** | 0.9.0 | 0.9B | 公式、印章、代码文档 | `PrintedText, Formula, Table, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **LFM2.5-VL-450M** | 0.4.5 | 0.45B | 超低延迟多模态、视频逐帧 OCR | `PrintedText, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **Qwen3-VL-2B** | 3.0.0 | 2B | 多语言 OCR、GUI 元素、通用视觉理解 | `PrintedText, MultiLanguage, KeyValue` | x64/arm64 | AS/Intel | x64/arm64 |
+| **PaddleOCR-VL 1.6** | 1.6.0 | 0.9B | 端到端文档解析：表格/公式/图表/印章 | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 
 > 说明：`PP-OCRv5 Mobile` 随应用内置基础模型，保证首次启动即可用；其余引擎默认按需下载。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
+> `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。
 
 ### 7.2 JSON 清单设计
 
@@ -451,13 +453,14 @@ public sealed record NativeCapabilities(
 
 ```text
 catalog/
-├── catalog.json                    # 根索引：下载源、镜像、两份清单的文件名
+├── catalog.json                    # 根索引：下载源、镜像、清单文件名
 ├── engines.json                    # 全部引擎清单（单文件，内含 engines 数组）
 ├── models.json                     # 全部模型清单（单文件，内含 models 数组）
-└── schema.json                     # 三份清单共用的 JSON Schema（$defs 内分派）
+├── runtimes.json                   # 共享运行时清单（llama.cpp 等，按 runtimeId 被多个引擎引用）
+└── schema.json                     # 四份清单共用的 JSON Schema（$defs 内分派）
 ```
 
-引擎与模型各只有一个清单文件，新增引擎/模型只改对应文件的数组，不再新增文件。
+引擎、模型与共享运行时各只有一个清单文件，新增引擎/模型/运行时只改对应文件的数组，不再新增文件。
 
 `catalog.json` 示例：
 
@@ -502,6 +505,41 @@ catalog/
         "language": "auto",
         "preserveLayout": true
       }
+    }
+  ]
+}
+```
+
+需要本地可执行运行时的引擎只声明 `runtimeId`，不再各自内嵌一份运行时包（`paddleocr-vl-16` 与 `minicpm-ocr` 共用 `llama-cpp`）：
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "paddleocr-vl-16",
+  "adapter": "paddleocr-vl-llamacpp",
+  "runtimeId": "llama-cpp"
+}
+```
+
+`runtimes.json` 示例（`runtimes` 数组内含全部共享运行时，按 RID 分发）：
+
+```json
+{
+  "schemaVersion": 1,
+  "runtimes": [
+    {
+      "id": "llama-cpp",
+      "kind": "llama.cpp",
+      "version": "b11960",
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-cpu-x64.zip",
+          "size": 24407745,
+          "sha256": "73f9...",
+          "format": "zip"
+        }
+      ]
     }
   ]
 }
@@ -582,6 +620,7 @@ catalog/
 | 公式、印章、代码文档 | GLM-OCR |
 | 视频逐帧、纯 CPU 低延迟 | LFM2.5-VL-450M |
 | 多语言、GUI 元素 | Qwen3-VL-2B |
+| 端到端文档解析（表格/公式/印章） | PaddleOCR-VL 1.6 |
 
 ### 7.5 平台可用性与降级
 

@@ -38,6 +38,21 @@ public interface IModelInstallService
     Task EnsureBundledModelsAsync(CancellationToken token);
 }
 
+/// <summary>
+/// 共享运行时安装服务：按当前 RID 下载后端可执行包（如 llama.cpp），
+/// 装到 <c>{Data}/tools/{kind}/{rid}/</c>；运行时按 <c>runtimes.json</c> 的 id 独立维护，
+/// 多个引擎通过 <c>runtimeId</c> 引用同一份安装，与模型安装解耦。
+/// 未声明的运行时或平台无包时状态为 Unsupported。
+/// </summary>
+public interface IRuntimeInstallService
+{
+    Task<ModelInstallState> GetStateAsync(string runtimeId, CancellationToken token);
+
+    Task InstallAsync(string runtimeId, IProgress<ModelInstallProgress>? progress, CancellationToken token);
+
+    Task UninstallAsync(string runtimeId, CancellationToken token);
+}
+
 /// <summary>导出服务：落盘由实现负责，格式化在 Core（设计文档 §10.5）。</summary>
 public interface IExportService
 {

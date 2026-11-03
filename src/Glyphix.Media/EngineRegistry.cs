@@ -92,6 +92,10 @@ public sealed class EngineRegistry : IEngineRegistry, IEngineRegistryUpdater, ID
     {
         "ppocr-onnx" => new PpOcr.PpOcrEngine(
             descriptor, _options, _loggerFactory.CreateLogger<PpOcr.PpOcrEngine>()),
+        "paddleocr-vl-llamacpp" => new PaddleOcrVl.PaddleOcrVlEngine(
+            descriptor, _options, _loggerFactory.CreateLogger<PaddleOcrVl.PaddleOcrVlEngine>()),
+        "minicpm-ocr-llamacpp" => new MiniCpmOcr.MiniCpmOcrEngine(
+            descriptor, _options, _loggerFactory.CreateLogger<MiniCpmOcr.MiniCpmOcrEngine>()),
         _ => new StubOcrEngine(descriptor, _options, _loggerFactory.CreateLogger<StubOcrEngine>())
     };
 

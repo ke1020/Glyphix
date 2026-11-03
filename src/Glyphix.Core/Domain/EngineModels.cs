@@ -70,6 +70,31 @@ public sealed record EngineDescriptor(
     /// <summary>当前 RID 是否受支持。</summary>
     public bool SupportsRid(string rid) =>
         SupportedRids.Count == 0 || SupportedRids.Contains(rid, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>依赖的共享运行时 id（清单可选字段，如 <c>llama-cpp</c>）。</summary>
+    public string? RuntimeId { get; init; }
+
+    /// <summary>由 <see cref="RuntimeId"/> 解析出的共享运行时；为空表示无运行时依赖或清单未提供。</summary>
+    public RuntimeComponentDescriptor? Runtime { get; init; }
+}
+
+/// <summary>运行时包（单个 RID 一个可执行包）。</summary>
+public sealed record EngineRuntimePackage(string Rid, string Url, long Size, string Sha256, string Format);
+
+/// <summary>
+/// 共享运行时组件：多个引擎可引用同一个 id（如 llama.cpp），
+/// 独立安装、独立升级，不随引擎/模型重复下载。
+/// </summary>
+public sealed record RuntimeComponentDescriptor(
+    string Id,
+    string Kind,
+    string Version,
+    string? DisplayNameKey,
+    IReadOnlyList<EngineRuntimePackage> Packages)
+{
+    /// <summary>取当前 RID 对应的包；没有匹配项表示该平台无运行时。</summary>
+    public EngineRuntimePackage? ForRid(string rid) =>
+        Packages.FirstOrDefault(p => string.Equals(p.Rid, rid, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>

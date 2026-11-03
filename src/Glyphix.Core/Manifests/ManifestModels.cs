@@ -36,7 +36,8 @@ public sealed record CatalogDocument(
     IReadOnlyList<string> Mirrors,
     string EnginesManifest,
     string ModelsManifest,
-    IReadOnlyList<MirrorRule> MirrorRules);
+    IReadOnlyList<MirrorRule> MirrorRules,
+    string? RuntimesManifest = null);
 
 /// <summary>
 /// 全局镜像规则：把以 <see cref="From"/> 开头的下载地址改写到 <see cref="To"/>，
@@ -62,7 +63,21 @@ public sealed record EngineManifest(
 
     /// <summary>推理适配器标识（可选），例如 <c>ppocr-onnx</c>。</summary>
     public string? Adapter { get; init; }
+
+    /// <summary>依赖的共享运行时 id（可选），在 runtimes.json 中定义，例如 <c>llama-cpp</c>。</summary>
+    public string? RuntimeId { get; init; }
 }
+
+/// <summary>runtimes.json 中的共享运行时：多个引擎可引用同一 id。</summary>
+public sealed record RuntimeComponentManifest(
+    string Id,
+    string Kind,
+    string Version,
+    string? DisplayNameKey,
+    IReadOnlyList<RuntimePackageManifest> Packages);
+
+/// <summary>运行时包清单项：<c>format</c> 支持 <c>zip</c> / <c>tar.gz</c>。</summary>
+public sealed record RuntimePackageManifest(string Rid, string Url, long Size, string Sha256, string Format);
 
 /// <summary>models/*.json。</summary>
 public sealed record ModelManifest(

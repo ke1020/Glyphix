@@ -18,4 +18,9 @@
     <PackageReference Include="SkiaSharp" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- 单测覆盖内部助手：响应解析、图像缩放、llama-server 命令行 -->
+    <InternalsVisibleTo Include="Glyphix.Tests" />
+  </ItemGroup>
+
 </Project>

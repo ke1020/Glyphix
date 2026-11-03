@@ -20,6 +20,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
     private readonly IEngineRegistryUpdater _updater;
     private readonly ICatalogStatus _catalogStatus;
     private readonly IModelInstallService _install;
+    private readonly IRuntimeInstallService _runtimeInstall;
     private readonly IPlatformService _platform;
     private readonly IAppPaths _paths;
     private readonly IShellService _shell;
@@ -42,6 +43,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
     private string _statDiskCaption = string.Empty;
     private string _proxyNotice = string.Empty;
     private string _catalogSourceText = string.Empty;
+    private bool _isRefreshingStates;
 
     public EngineCenterViewModel(
         IModelCatalogClient catalog,
@@ -49,6 +51,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         IEngineRegistryUpdater updater,
         ICatalogStatus catalogStatus,
         IModelInstallService install,
+        IRuntimeInstallService runtimeInstall,
         IPlatformService platform,
         IAppPaths paths,
         IShellService shell,
@@ -67,6 +70,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         _updater = updater;
         _catalogStatus = catalogStatus;
         _install = install;
+        _runtimeInstall = runtimeInstall;
         _platform = platform;
         _paths = paths;
         _shell = shell;
@@ -94,6 +98,23 @@ public sealed class EngineCenterViewModel : ViewModelBase
     public string Description => L("Engine.PageDescription");
 
     public ObservableCollection<EngineItemViewModel> Engines { get; } = [];
+
+    /// <summary>共享运行时（llama.cpp 等）：独立于引擎与模型单独安装维护，引擎只按 runtimeId 引用。</summary>
+    public ObservableCollection<RuntimeItemViewModel> Runtimes { get; } = [];
+
+    /// <summary>
+    /// 当前选中引擎引用的共享运行时：运行时卡片只跟随相关引擎显示，
+    /// 不依赖运行时的引擎（如 ppocr-onnx 系列）不出现该区块。
+    /// </summary>
+    public IReadOnlyList<RuntimeItemViewModel> SelectedRuntimes => SelectedEngine?.RuntimeId is { } runtimeId
+        ? [.. Runtimes.Where(runtime => string.Equals(runtime.RuntimeId, runtimeId, StringComparison.Ordinal))]
+        : [];
+
+    public bool HasRuntimes => SelectedRuntimes.Count > 0;
+
+    public string RuntimesHeader => L("Engine.Runtime.Section");
+
+    public string RuntimesHint => L("Engine.Runtime.SectionHint");
 
     public IAsyncRelayCommand RefreshCommand { get; }
 
@@ -134,7 +155,10 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 OnPropertyChanged(nameof(Models));
                 OnPropertyChanged(nameof(ModelsHeader));
                 OnPropertyChanged(nameof(HasSelection));
+                OnPropertyChanged(nameof(SelectedRuntimes));
+                OnPropertyChanged(nameof(HasRuntimes));
                 UpdateStats();
+                _ = RefreshSelectedRuntimeStateAsync();
             }
         }
     }
@@ -306,20 +330,71 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     public async Task RefreshModelStatesAsync(CancellationToken token)
     {
-        foreach (var engine in Engines)
+        // 批量刷新期间逐条重排会造成列表抖动，统一在末尾排一次
+        _isRefreshingStates = true;
+        try
         {
-            foreach (var model in engine.Models)
+            foreach (var engine in Engines)
             {
-                await model.RefreshStateAsync(token).ConfigureAwait(true);
+                foreach (var model in engine.Models)
+                {
+                    await model.RefreshStateAsync(token).ConfigureAwait(true);
+                }
+
+                await engine.RefreshRuntimeStateAsync(token).ConfigureAwait(true);
+                engine.RefreshSummary();
             }
 
-            engine.RefreshSummary();
+            foreach (var runtime in Runtimes)
+            {
+                await runtime.RefreshStateAsync(token).ConfigureAwait(true);
+            }
         }
+        finally
+        {
+            _isRefreshingStates = false;
+        }
+
+        SortEnginesByInstallState();
 
         UpdateStats();
         OnPropertyChanged(nameof(ReadySummary));
         OnPropertyChanged(nameof(ReadyCount));
         OnPropertyChanged(nameof(TotalCount));
+    }
+
+    private void OnEngineInstallStateChanged(object? sender, EventArgs args)
+    {
+        if (_isRefreshingStates)
+        {
+            return;
+        }
+
+        _dispatcher.Post(SortEnginesByInstallState);
+    }
+
+    /// <summary>
+    /// 引擎列表按「已安装 → 未安装 → 当前平台不支持」排列，同组内保持清单顺序。
+    /// 用 Move 而不是 Clear/Add，避免重建控件与丢失选中态。
+    /// </summary>
+    private void SortEnginesByInstallState()
+    {
+        var ordered = Engines
+            .Select((engine, index) => (Engine: engine, Index: index))
+            .OrderByDescending(item => item.Engine.IsReady)
+            .ThenBy(item => item.Engine.IsUnsupported)
+            .ThenBy(item => item.Index)
+            .Select(item => item.Engine)
+            .ToList();
+
+        for (var position = 0; position < ordered.Count; position++)
+        {
+            var current = Engines.IndexOf(ordered[position]);
+            if (current != position)
+            {
+                Engines.Move(current, position);
+            }
+        }
     }
 
     public void UpdateProxyNotice()
@@ -338,11 +413,15 @@ public sealed class EngineCenterViewModel : ViewModelBase
     {
         var previousId = SelectedEngine?.Descriptor.Id;
         Engines.Clear();
+        BuildRuntimes(descriptors);
 
         foreach (var descriptor in descriptors)
         {
             var item = new EngineItemViewModel(
                 descriptor,
+                _runtimeInstall,
+                _dispatcher,
+                _log,
                 Localizer,
                 model => new ModelItemViewModel(model, _install, _toast, _log, _dispatcher, Localizer),
                 SelectEngine)
@@ -350,12 +429,70 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 IsUnsupported = !descriptor.SupportsRid(_platform.RuntimeIdentifier)
             };
 
+            item.InstallStateChanged += OnEngineInstallStateChanged;
             Engines.Add(item);
         }
 
         SelectedEngine = Engines.FirstOrDefault(engine => engine.Descriptor.Id == previousId)
                          ?? Engines.FirstOrDefault(engine => !engine.IsUnsupported)
                          ?? Engines.FirstOrDefault();
+        OnPropertyChanged(nameof(HasRuntimes));
+    }
+
+    /// <summary>
+    /// 按 <c>runtimeId</c> 汇总共享运行时：与引擎/模型分开成独立列表，
+    /// 每个运行时只出现一次，并记录引用它的引擎名（安装一次，全部生效）。
+    /// </summary>
+    private void BuildRuntimes(IReadOnlyList<EngineDescriptor> descriptors)
+    {
+        foreach (var runtime in Runtimes)
+        {
+            runtime.StateChanged -= OnRuntimeStateChanged;
+            runtime.Dispose();
+        }
+
+        Runtimes.Clear();
+
+        var groups = descriptors
+            .Where(descriptor => descriptor.Runtime is not null)
+            .GroupBy(descriptor => descriptor.Runtime!.Id, StringComparer.Ordinal);
+
+        foreach (var group in groups)
+        {
+            // 传显示名键而不是已本地化文本，语言切换时运行时行会跟着重算。
+            var nameKeys = group
+                .Select(descriptor => descriptor.DisplayNameKey)
+                .ToArray();
+
+            var item = new RuntimeItemViewModel(
+                group.First().Runtime!,
+                _platform.RuntimeIdentifier,
+                nameKeys,
+                _runtimeInstall,
+                _toast,
+                _log,
+                _dispatcher,
+                Localizer);
+            item.StateChanged += OnRuntimeStateChanged;
+            Runtimes.Add(item);
+        }
+    }
+
+    /// <summary>运行时安装/卸载完成后，同步刷新引用它的引擎卡片标签（未安装显示危险色）。</summary>
+    private void OnRuntimeStateChanged(object? sender, EventArgs args)
+    {
+        if (sender is not RuntimeItemViewModel runtime)
+        {
+            return;
+        }
+
+        foreach (var engine in Engines)
+        {
+            if (string.Equals(engine.RuntimeId, runtime.RuntimeId, StringComparison.Ordinal))
+            {
+                _ = engine.RefreshRuntimeStateAsync(CancellationToken.None);
+            }
+        }
     }
 
     private void SelectEngine(EngineItemViewModel? engine)
@@ -363,6 +500,15 @@ public sealed class EngineCenterViewModel : ViewModelBase
         if (engine is not null)
         {
             SelectedEngine = engine;
+        }
+    }
+
+    /// <summary>切换引擎后按需刷新该引擎引用的运行时状态（其它运行时不在卡片里显示）。</summary>
+    private async Task RefreshSelectedRuntimeStateAsync()
+    {
+        foreach (var runtime in SelectedRuntimes)
+        {
+            await runtime.RefreshStateAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
 
@@ -451,28 +597,50 @@ public sealed class EngineCenterViewModel : ViewModelBase
     {
         foreach (var engine in Engines)
         {
+            engine.InstallStateChanged -= OnEngineInstallStateChanged;
             engine.Dispose();
+        }
+
+        foreach (var runtime in Runtimes)
+        {
+            runtime.StateChanged -= OnRuntimeStateChanged;
+            runtime.Dispose();
         }
     }
 }
 
-/// <summary>引擎卡片：平台支持、能力标签、模型安装概览。</summary>
+/// <summary>引擎卡片：平台支持、能力标签、模型安装概览；运行时只以标签引用，安装维护在运行时区块。</summary>
 public sealed class EngineItemViewModel : ViewModelBase
 {
     private readonly Action<EngineItemViewModel?> _onSelect;
+    private readonly IRuntimeInstallService _runtimeInstall;
+    private readonly IUiDispatcher _dispatcher;
+    private readonly ITaskLogService _log;
     private bool _isSelected;
     private bool _isUnsupported;
+    private ModelInstallState _runtimeState = ModelInstallState.NotInstalled;
 
     public EngineItemViewModel(
         EngineDescriptor descriptor,
+        IRuntimeInstallService runtimeInstall,
+        IUiDispatcher dispatcher,
+        ITaskLogService log,
         ILocalizer localizer,
         Func<ModelDescriptor, ModelItemViewModel> modelFactory,
         Action<EngineItemViewModel?> onSelect)
         : base(localizer)
     {
         Descriptor = descriptor;
+        _runtimeInstall = runtimeInstall;
+        _dispatcher = dispatcher;
+        _log = log;
         _onSelect = onSelect;
         Models = new ObservableCollection<ModelItemViewModel>(descriptor.Models.Select(modelFactory));
+        foreach (var model in Models)
+        {
+            model.PropertyChanged += OnModelPropertyChanged;
+        }
+
         SelectCommand = new RelayCommand(() => _onSelect(this));
         RebuildCapabilities();
     }
@@ -535,11 +703,82 @@ public sealed class EngineItemViewModel : ViewModelBase
     /// <summary>状态点颜色语义：ready / warn / muted。</summary>
     public string StatusKind => IsUnsupported ? "muted" : IsReady ? "ready" : "idle";
 
+    /// <summary>模型安装状态变化后触发，供列表按「已安装优先」重排。</summary>
+    public event EventHandler? InstallStateChanged;
+
     public void RefreshSummary()
     {
         OnPropertyChanged(nameof(IsReady));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(StatusKind));
+    }
+
+    private void OnModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(ModelItemViewModel.State))
+        {
+            return;
+        }
+
+        RefreshSummary();
+        InstallStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>
+    /// 引擎是否依赖共享运行时（如 llama.cpp）。
+    /// 卡片上只显示引用标签；下载/升级/卸载统一在「共享运行时」区块进行，避免与模型混在一起。
+    /// </summary>
+    public bool HasRuntime => Descriptor.Runtime is not null;
+
+    /// <summary>引用标签文本，如 <c>llama.cpp</c>。</summary>
+    public string RuntimeTag => Descriptor.Runtime is null ? string.Empty : Descriptor.Runtime.Kind;
+
+    /// <summary>标签提示：运行时名称与版本（安装状态见运行时区块）。</summary>
+    public string RuntimeTagTip => Descriptor.Runtime is null
+        ? string.Empty
+        : F("Engine.Runtime.TagTip", Descriptor.Runtime.Kind, Descriptor.Runtime.Version);
+
+    /// <summary>引用的共享运行时 id（无依赖时为 null）。</summary>
+    public string? RuntimeId => Descriptor.RuntimeId;
+
+    public ModelInstallState RuntimeState
+    {
+        get => _runtimeState;
+        private set
+        {
+            if (SetProperty(ref _runtimeState, value))
+            {
+                OnPropertyChanged(nameof(IsRuntimeInstalled));
+                OnPropertyChanged(nameof(IsRuntimeMissing));
+            }
+        }
+    }
+
+    public bool IsRuntimeInstalled => _runtimeState == ModelInstallState.Installed;
+
+    /// <summary>
+    /// 依赖的运行时尚未安装（或当前平台无包）：卡片上用危险色标签提示，
+    /// 引导用户到「共享运行时」区块安装。
+    /// </summary>
+    public bool IsRuntimeMissing => HasRuntime &&
+        _runtimeState is ModelInstallState.NotInstalled or ModelInstallState.Failed or ModelInstallState.Unsupported;
+
+    public async Task RefreshRuntimeStateAsync(CancellationToken token)
+    {
+        if (RuntimeId is not { } runtimeId)
+        {
+            return;
+        }
+
+        try
+        {
+            var state = await _runtimeInstall.GetStateAsync(runtimeId, token).ConfigureAwait(true);
+            _dispatcher.Post(() => RuntimeState = state);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _log.Write(TaskLogLevel.Warning, "Log.Runtime.StateFailed", runtimeId);
+        }
     }
 
     private void RebuildCapabilities()
@@ -569,12 +808,15 @@ public sealed class EngineItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(Meta));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(UnsupportedTip));
+        OnPropertyChanged(nameof(RuntimeTag));
+        OnPropertyChanged(nameof(RuntimeTagTip));
     }
 
     protected override void DisposeCore()
     {
         foreach (var model in Models)
         {
+            model.PropertyChanged -= OnModelPropertyChanged;
             model.Dispose();
         }
     }
