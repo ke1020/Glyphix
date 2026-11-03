@@ -1,0 +1,127 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Glyphix.Core.Configuration;
+using Glyphix.Platform;
+using Microsoft.Extensions.Logging;
+
+namespace Glyphix.Desktop.Services;
+
+/// <summary>配置读写（设计文档 §17）：单一入口，字段缺失/多余/损坏均回退默认值。</summary>
+public interface ISettingsStore
+{
+    AppSettings Current { get; }
+
+    string SettingsPath { get; }
+
+    event EventHandler? Changed;
+
+    /// <summary>写入配置；失败返回 false（调用方必须给出可见反馈，规则 §18）。</summary>
+    bool Save();
+}
+
+public sealed class JsonSettingsStore : ISettingsStore
+{
+    private static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() }
+    };
+
+    private static readonly string[] SupportedLanguages = ["zh-CN", "en-US", "ja-JP"];
+    private static readonly string[] SupportedThemes = ["System", "Light", "Dark"];
+
+    private readonly ILogger<JsonSettingsStore> _logger;
+
+    public JsonSettingsStore(IAppPaths paths, ILogger<JsonSettingsStore> logger)
+    {
+        _logger = logger;
+        SettingsPath = Path.Combine(paths.ConfigDirectory, "settings.json");
+        Current = Load();
+    }
+
+    public AppSettings Current { get; private set; }
+
+    public string SettingsPath { get; }
+
+    public event EventHandler? Changed;
+
+    public bool Save()
+    {
+        Normalize(Current);
+
+        try
+        {
+            var directory = Path.GetDirectoryName(SettingsPath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var text = JsonSerializer.Serialize(Current, Options).ReplaceLineEndings("\n");
+            var temporary = SettingsPath + ".tmp";
+            File.WriteAllText(temporary, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(temporary, SettingsPath, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "写入配置失败：{Path}", SettingsPath);
+            return false;
+        }
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    private AppSettings Load()
+    {
+        try
+        {
+            if (!File.Exists(SettingsPath))
+            {
+                return new AppSettings();
+            }
+
+            var text = File.ReadAllText(SettingsPath, Encoding.UTF8);
+            var settings = JsonSerializer.Deserialize<AppSettings>(text, Options) ?? new AppSettings();
+            Normalize(settings);
+            return settings;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "配置损坏，已回退默认值：{Path}", SettingsPath);
+            return new AppSettings();
+        }
+    }
+
+    private static void Normalize(AppSettings settings)
+    {
+        if (!SupportedLanguages.Contains(settings.Language))
+        {
+            settings.Language = "zh-CN";
+        }
+
+        if (!SupportedThemes.Contains(settings.Theme))
+        {
+            settings.Theme = "System";
+        }
+
+        settings.MaxConcurrency = Math.Clamp(settings.MaxConcurrency, 1, AppSettings.MaxConcurrencyLimit);
+        settings.Proxy ??= new ProxySettings();
+
+        // 旧版默认跟随系统代理，现改为默认直连；只迁移一次。
+        settings.Migrate();
+
+        if (settings.Proxy.Port is < 1 or > 65535)
+        {
+            settings.Proxy = settings.Proxy with { Port = null };
+        }
+
+        if (!string.IsNullOrWhiteSpace(settings.CatalogSource) &&
+            !settings.CatalogSource.StartsWith("http", StringComparison.OrdinalIgnoreCase) &&
+            !Path.IsPathFullyQualified(settings.CatalogSource))
+        {
+            settings.CatalogSource = null;
+        }
+    }
+}

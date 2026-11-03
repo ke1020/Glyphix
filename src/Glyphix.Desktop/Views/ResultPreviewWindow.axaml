@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:Glyphix.Desktop.ViewModels"
+        xmlns:pages="using:Glyphix.Desktop.Views.Pages"
+        xmlns:services="using:Glyphix.Desktop.Services"
+        mc:Ignorable="d"
+        x:Class="Glyphix.Desktop.Views.ResultPreviewWindow"
+        x:DataType="vm:ResultPreviewViewModel"
+        Title="{Binding CurrentFileName}"
+        Width="1000"
+        Height="700"
+        MinWidth="840"
+        MinHeight="560"
+        WindowStartupLocation="CenterOwner"
+        FontFamily="{DynamicResource FontFamilyUi}"
+        FontSize="{DynamicResource FontSizeBody}">
+
+  <Border x:Name="RootFrame"
+          Background="{DynamicResource BgApp}"
+          CornerRadius="{DynamicResource RadiusWindow}"
+          ClipToBounds="True">
+    <Panel>
+      <Grid RowDefinitions="40,*">
+
+        <!-- 自绘标题栏（规范 §16.1：子窗口同样不使用系统标题栏） -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="Auto,*,Auto"
+              Background="{DynamicResource BgRaised}"
+              PointerPressed="OnTitleBarPointerPressed">
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+            <Image Source="{x:Static services:AppIcon.Logo}" Width="18" Height="18" />
+            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
+            <Button Classes="icon win close" Click="OnCloseClick" ToolTip.Tip="{DynamicResource L.Window.Close}">
+              <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" Stretch="None" />
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <pages:ResultPreviewPage Grid.Row="1" />
+
+        <!-- 子窗口共用同一套瞬时反馈：顶部居中弹出，避免提示只在主窗口可见 -->
+        <ItemsControl ItemsSource="{Binding Toasts}" Grid.RowSpan="2"
+                      ItemTemplate="{DynamicResource ToastItem}"
+                      HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Margin="0,52,0,0" MaxWidth="460" IsHitTestVisible="False" />
+      </Grid>
+
+      <!-- 描边单独叠在上层，避免被实心背景盖住四角圆角 -->
+      <Border x:Name="RootBorder"
+              BorderBrush="{DynamicResource StrokeStrong}"
+              BorderThickness="1"
+              CornerRadius="{DynamicResource RadiusWindow}"
+              IsHitTestVisible="False" />
+    </Panel>
+  </Border>
+
+</Window>

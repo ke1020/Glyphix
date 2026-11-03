@@ -1,0 +1,187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://glyphix.example.com/schemas/catalog.schema.json",
+  "title": "Glyphix catalog bundle",
+  "description": "合并后的三份清单（catalog.json / engines.json / models.json）共用一套 Schema，按顶层必需字段区分。",
+  "oneOf": [
+    { "$ref": "#/$defs/catalog" },
+    { "$ref": "#/$defs/engines" },
+    { "$ref": "#/$defs/models" }
+  ],
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$"
+    },
+    "catalog": {
+      "title": "Glyphix catalog index",
+      "type": "object",
+      "required": ["schemaVersion", "downloadBaseUrl", "engines", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "generatedAt": { "type": "string", "format": "date-time" },
+        "downloadBaseUrl": { "type": "string", "minLength": 1 },
+        "mirrors": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "engines": { "type": "string", "minLength": 1 },
+        "models": { "type": "string", "minLength": 1 },
+        "mirrorRules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["from", "to"],
+            "additionalProperties": false,
+            "properties": {
+              "from": { "type": "string", "minLength": 1 },
+              "to": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "engines": {
+      "title": "Glyphix engine manifest collection",
+      "type": "object",
+      "required": ["schemaVersion", "engines"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "engines": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/engine" }
+        }
+      }
+    },
+    "models": {
+      "title": "Glyphix model manifest collection",
+      "type": "object",
+      "required": ["schemaVersion", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/model" }
+        }
+      }
+    },
+    "engine": {
+      "title": "Glyphix engine manifest",
+      "type": "object",
+      "required": ["schemaVersion", "id", "displayNameKey", "version", "runtimeKind", "capabilities", "supportedRids", "models"],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "id": { "$ref": "#/$defs/id" },
+        "displayNameKey": { "type": "string", "minLength": 1 },
+        "version": { "type": "string", "minLength": 1 },
+        "runtimeKind": { "enum": ["NativeCpu", "QuantizedLlm", "OptionalLarge"] },
+        "capabilities": {
+          "type": "array",
+          "items": { "enum": ["PrintedText", "Handwriting", "Table", "Formula", "KeyValue", "MultiLanguage"] }
+        },
+        "supportedRids": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "models": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/id" }
+        },
+        "defaults": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "language": { "type": ["string", "null"] },
+            "preserveLayout": { "type": ["boolean", "null"] }
+          }
+        },
+        "parameterSize": { "type": "string" },
+        "distribution": { "enum": ["Bundled", "OnDemand"] },
+        "adapter": { "type": "string", "minLength": 1 }
+      }
+    },
+    "model": {
+      "title": "Glyphix model manifest",
+      "type": "object",
+      "required": ["schemaVersion", "modelId", "engineId", "version", "languages", "requirements"],
+      "anyOf": [
+        { "required": ["packages"] },
+        { "required": ["files"] }
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "modelId": { "$ref": "#/$defs/id" },
+        "engineId": { "$ref": "#/$defs/id" },
+        "version": { "type": "string", "minLength": 1 },
+        "descriptionKey": { "type": "string" },
+        "displayNameKey": { "type": "string" },
+        "languages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 2 }
+        },
+        "requirements": {
+          "type": "object",
+          "required": ["minimumRamBytes"],
+          "additionalProperties": false,
+          "properties": {
+            "minimumRamBytes": { "type": "integer", "minimum": 0 },
+            "requiresAvx2": { "type": "boolean" },
+            "minimumGpuVram": { "type": ["string", "null"] },
+            "minimumMacOSVersion": { "type": ["string", "null"] }
+          }
+        },
+        "packages": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/package" }
+        },
+        "files": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/file" }
+        }
+      }
+    },
+    "file": {
+      "title": "Glyphix model file",
+      "type": "object",
+      "required": ["path", "url"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^(|[a-fA-F0-9]{64})$" },
+        "transform": { "enum": ["paddle-charset"] },
+        "mirrors": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": ["rid", "url", "size", "sha256", "format", "runtime"],
+      "additionalProperties": false,
+      "properties": {
+        "rid": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "minLength": 1 },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "format": { "type": "string", "minLength": 1 },
+        "runtime": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}

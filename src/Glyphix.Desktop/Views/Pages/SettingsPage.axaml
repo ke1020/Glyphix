@@ -1,0 +1,243 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.SettingsPage"
+             x:DataType="vm:SettingsViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+
+    <StackPanel>
+      <TextBlock Text="{Binding Title}" Classes="page-title" />
+      <TextBlock Text="{Binding Description}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="14">
+
+        <!-- 常规 -->
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="Settings" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding GeneralTitle}" Classes="card-title" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding LanguageLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
+                        ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguageOption}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LanguageOption">
+                    <TextBlock Text="{Binding DisplayName}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ThemeLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ListBox Grid.Column="1" Classes="segmented" HorizontalAlignment="Right"
+                       ItemsSource="{Binding ThemeOptions}" SelectedItem="{Binding SelectedThemeOption}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ThemeOption">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="12" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding DefaultEngineLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
+                        ItemsSource="{Binding DefaultEngineOptions}" SelectedItem="{Binding SelectedDefaultEngine}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EngineOption">
+                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding DefaultLanguageLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
+                        ItemsSource="{Binding DefaultLanguageOptions}" SelectedItem="{Binding SelectedDefaultLanguage}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LanguageOption">
+                    <TextBlock Text="{Binding DisplayName}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ConcurrencyLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
+                        ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding MaxConcurrency}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 代理 -->
+        <Border Grid.Column="1" Classes="card" Padding="16">
+          <StackPanel Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="Globe" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ProxyTitle}" Classes="card-title" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ProxyModeLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ListBox Grid.Column="1" Classes="segmented" HorizontalAlignment="Right"
+                       ItemsSource="{Binding ProxyModes}" SelectedItem="{Binding SelectedProxyMode}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ProxyModeOption">
+                    <TextBlock Text="{Binding DisplayName}" FontSize="12" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ProxyHostLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <TextBox Width="150" Text="{Binding ProxyHost}" PlaceholderText="{Binding ProxyHostPlaceholder}" />
+                <TextBox Width="62" Text="{Binding ProxyPort}" PlaceholderText="{Binding ProxyPortPlaceholder}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ProxyAuthLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" HorizontalAlignment="Right"
+                            IsChecked="{Binding UseProxyAuthentication}" Content="{Binding ProxyAuthHint}" />
+            </Grid>
+
+            <Border Classes="notice danger" IsVisible="{Binding HasProxyError}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ProxyError}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Foreground="{DynamicResource Danger}" />
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding ProxyStatus}" Classes="stat-caption" VerticalAlignment="Center" />
+                <Button Classes="sm" Content="{Binding ResetProxyLabel}" Command="{Binding ResetProxyCommand}" />
+              </StackPanel>
+            </Grid>
+
+            <Border Classes="notice">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding ProxyNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+        <!-- 存储 -->
+        <Border Grid.Row="1" Classes="card" Padding="16">
+          <StackPanel Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="FolderOpen" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding StorageTitle}" Classes="card-title" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ModelDirectoryLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding ModelDirectory}" Classes="mono" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" MaxWidth="200"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Classes="sm" Content="{Binding OpenLabel}" Command="{Binding OpenModelDirectoryCommand}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding LogDirectoryLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding LogDirectory}" Classes="mono" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" MaxWidth="200"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Button Classes="sm" Content="{Binding OpenLabel}" Command="{Binding OpenLogDirectoryCommand}" />
+              </StackPanel>
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding ExportFormatLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
+                        ItemsSource="{Binding ExportFormats}" SelectedItem="{Binding SelectedExportFormat}">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FormatOption">
+                    <TextBlock Text="{Binding DisplayName}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+
+            <Border Classes="divider" />
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding CatalogSourceLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <TextBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
+                       Text="{Binding CatalogSource}" PlaceholderText="{Binding CatalogSourcePlaceholder}" />
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding CatalogSourceStatus}" Classes="stat-caption" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" MaxWidth="180" />
+                <Button Classes="sm ghost" Content="{Binding RestoreDefaultLabel}"
+                        Command="{Binding RestoreCatalogSourceCommand}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- 更新 -->
+        <Border Grid.Row="1" Grid.Column="1" Classes="card" Padding="16">
+          <StackPanel Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="ArrowSync" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding UpdateTitle}" Classes="card-title" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding CheckUpdatesLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" HorizontalAlignment="Right" IsChecked="{Binding CheckUpdatesOnStartup}" />
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding CurrentVersionLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding CurrentVersionText}" Classes="mono" FontSize="12"
+                         HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <Button Grid.Column="1" Classes="sm" Content="{Binding CheckNowLabel}"
+                      Command="{Binding CheckUpdateCommand}" HorizontalAlignment="Right" />
+            </Grid>
+
+            <Border Classes="notice">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding UpdateStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </Border>
+
+      </Grid>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

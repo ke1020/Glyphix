@@ -1,0 +1,243 @@
+using CommunityToolkit.Mvvm.Input;
+using Glyphix.Core.Domain;
+using Glyphix.Desktop.Services;
+using Glyphix.Desktop.Services.Localization;
+
+namespace Glyphix.Desktop.ViewModels;
+
+/// <summary>批量任务行：状态机由 BatchRunner 的进度回调驱动（设计文档 §14.1）。</summary>
+public sealed class BatchTaskItemViewModel : ViewModelBase
+{
+    private readonly Func<string?, string> _engineNameResolver;
+    private readonly Action<BatchTaskItemViewModel> _onRemove;
+    private readonly Action<BatchTaskItemViewModel> _onOverride;
+    private readonly Action<BatchTaskItemViewModel> _onOpenResult;
+
+    private BatchItemState _state = BatchItemState.Pending;
+    private double _progress;
+    private bool _isOverrideEnabled = true;
+    private OcrResult? _result;
+    private ResultRecord? _record;
+    private OcrParameterOverride? _parameterOverride;
+    private string? _errorKey;
+
+    public BatchTaskItemViewModel(
+        string sourcePath,
+        long sizeBytes,
+        DateTimeOffset addedAt,
+        Func<string?, string> engineNameResolver,
+        Action<BatchTaskItemViewModel> onRemove,
+        Action<BatchTaskItemViewModel> onOverride,
+        Action<BatchTaskItemViewModel> onOpenResult,
+        ILocalizer localizer)
+        : base(localizer)
+    {
+        SourcePath = sourcePath;
+        SizeBytes = sizeBytes;
+        AddedAt = addedAt;
+        _engineNameResolver = engineNameResolver;
+        _onRemove = onRemove;
+        _onOverride = onOverride;
+        _onOpenResult = onOpenResult;
+
+        RemoveCommand = new RelayCommand(() => _onRemove(this));
+        OverrideCommand = new RelayCommand(() => _onOverride(this));
+        OpenResultCommand = new RelayCommand(() => _onOpenResult(this));
+    }
+
+    public string SourcePath { get; }
+
+    public long SizeBytes { get; }
+
+    public DateTimeOffset AddedAt { get; }
+
+    public string FileName => Path.GetFileName(SourcePath);
+
+    public string SizeText => UiFormat.Bytes(SizeBytes);
+
+    public string AddedAtText => F("Batch.Row.AddedAt", AddedAt.ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture));
+
+    public IRelayCommand RemoveCommand { get; }
+
+    public IRelayCommand OverrideCommand { get; }
+
+    public IRelayCommand OpenResultCommand { get; }
+
+    public OcrParameterOverride? ParameterOverride
+    {
+        get => _parameterOverride;
+        set
+        {
+            if (SetProperty(ref _parameterOverride, value))
+            {
+                OnPropertyChanged(nameof(EngineText));
+                OnPropertyChanged(nameof(LanguageText));
+                OnPropertyChanged(nameof(HasOverride));
+            }
+        }
+    }
+
+    public bool HasOverride => _parameterOverride is not null;
+
+    public BatchItemState State
+    {
+        get => _state;
+        private set
+        {
+            if (SetProperty(ref _state, value))
+            {
+                NotifyStateDependents();
+            }
+        }
+    }
+
+    public double Progress
+    {
+        get => _progress;
+        private set
+        {
+            if (SetProperty(ref _progress, value))
+            {
+                OnPropertyChanged(nameof(ProgressText));
+            }
+        }
+    }
+
+    public string ProgressText => State switch
+    {
+        BatchItemState.Succeeded => L("Batch.Progress.Done"),
+        BatchItemState.Running => UiFormat.Percent(Progress),
+        _ => "—"
+    };
+
+    public bool ShowProgress => State == BatchItemState.Running;
+
+    public string StatusText => State switch
+    {
+        BatchItemState.Succeeded => L("Batch.Status.Succeeded"),
+        BatchItemState.Running => L("Batch.Status.Running"),
+        BatchItemState.Failed => L("Batch.Status.Failed"),
+        BatchItemState.Canceled => L("Batch.Status.Canceled"),
+        BatchItemState.Skipped => L("Batch.Status.Skipped"),
+        _ => L("Batch.Status.Pending")
+    };
+
+    public string StatusKind => State switch
+    {
+        BatchItemState.Succeeded => "success",
+        BatchItemState.Failed => "danger",
+        BatchItemState.Running => "accent",
+        _ => "muted"
+    };
+
+    public string? ErrorMessage => string.IsNullOrWhiteSpace(_errorKey) ? null : L(_errorKey);
+
+    public bool HasError => !string.IsNullOrWhiteSpace(_errorKey);
+
+    public string EngineText => _engineNameResolver(_parameterOverride?.EngineId);
+
+    public string LanguageText => _parameterOverride?.Language is { Length: > 0 } language
+        ? LanguageNames.Display(language, Localizer)
+        : L("Batch.FollowBatch");
+
+    public OcrResult? Result => _result;
+
+    public ResultRecord? Record => _record;
+
+    public bool IsSucceeded => State == BatchItemState.Succeeded;
+
+    public bool IsRunning => State == BatchItemState.Running;
+
+    public bool IsFailedState => State == BatchItemState.Failed;
+
+    public string OverrideLabel => L("Batch.Override.Applied");
+
+    public bool CanRemove => State is BatchItemState.Pending or BatchItemState.Failed or BatchItemState.Canceled or BatchItemState.Succeeded;
+
+    public bool CanOpenResult => _record is not null;
+
+    public bool CanRetry => State is BatchItemState.Failed or BatchItemState.Canceled;
+
+    /// <summary>批次运行中禁用，避免“应用成功但结果不变”。</summary>
+    public bool IsOverrideEnabled
+    {
+        get => _isOverrideEnabled;
+        set => SetProperty(ref _isOverrideEnabled, value);
+    }
+
+    public void ResetForRun()
+    {
+        _errorKey = null;
+        _result = null;
+        _record = null;
+        Progress = 0;
+        State = BatchItemState.Pending;
+        OnPropertyChanged(nameof(ErrorMessage));
+        OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(CanOpenResult));
+        OnPropertyChanged(nameof(CanRetry));
+        OnPropertyChanged(nameof(CanRemove));
+    }
+
+    public void Apply(BatchProgress progress, ResultRecord? record)
+    {
+        State = progress.State;
+        Progress = progress.Progress;
+
+        switch (progress.State)
+        {
+            case BatchItemState.Succeeded:
+                _result = progress.ItemResult?.Result;
+                _record = record;
+                _errorKey = null;
+                break;
+            case BatchItemState.Failed:
+                _errorKey = progress.ErrorMessageKey;
+                Progress = 0;
+                break;
+            case BatchItemState.Canceled:
+            case BatchItemState.Pending:
+                Progress = 0;
+                break;
+        }
+
+        OnPropertyChanged(nameof(ErrorMessage));
+        OnPropertyChanged(nameof(HasError));
+
+        // State 先于 _record 赋值，CanOpenResult 必须在记录写入后再通知一次，
+        // 否则“查看结果”按钮要等页面重新绑定（切页返回）才出现。
+        NotifyStateDependents();
+    }
+
+    public void MarkCanceled()
+    {
+        if (State is BatchItemState.Pending or BatchItemState.Running)
+        {
+            State = BatchItemState.Canceled;
+            Progress = 0;
+        }
+    }
+
+    private void NotifyStateDependents()
+    {
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(StatusKind));
+        OnPropertyChanged(nameof(ProgressText));
+        OnPropertyChanged(nameof(ShowProgress));
+        OnPropertyChanged(nameof(CanRemove));
+        OnPropertyChanged(nameof(CanOpenResult));
+        OnPropertyChanged(nameof(CanRetry));
+        OnPropertyChanged(nameof(IsSucceeded));
+        OnPropertyChanged(nameof(IsRunning));
+        OnPropertyChanged(nameof(IsFailedState));
+    }
+
+    protected override void OnLanguageChanged()
+    {
+        NotifyStateDependents();
+        OnPropertyChanged(nameof(AddedAtText));
+        OnPropertyChanged(nameof(EngineText));
+        OnPropertyChanged(nameof(LanguageText));
+        OnPropertyChanged(nameof(ErrorMessage));
+    }
+}

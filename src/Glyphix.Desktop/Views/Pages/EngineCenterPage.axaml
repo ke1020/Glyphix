@@ -1,0 +1,210 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.EngineCenterPage"
+             x:DataType="vm:EngineCenterViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+
+    <!-- 页头 -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}" Classes="page-title" />
+        <TextBlock Text="{Binding Description}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="720" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Command="{Binding OpenModelDirectoryCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="FolderOpen" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding OpenModelDirectoryLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="primary" Command="{Binding RefreshCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="ArrowSync" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding RefreshLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="300,*" ColumnSpacing="16">
+
+      <!-- 引擎列表 -->
+      <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl ItemsSource="{Binding Engines}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:EngineItemViewModel">
+              <Button Classes="engine-card" Classes.active="{Binding IsSelected}" Command="{Binding SelectCommand}">
+                <StackPanel Spacing="7">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <Border Grid.Column="1" Classes="chip" Classes.success="{Binding IsReady}"
+                            Classes.danger="{Binding IsUnsupported}">
+                      <TextBlock Text="{Binding StatusText}" />
+                    </Border>
+                  </Grid>
+                  <TextBlock Text="{Binding Meta}" Classes="stat-caption" TextTrimming="CharacterEllipsis" />
+                  <ItemsControl ItemsSource="{Binding Capabilities}" Margin="0,2,0,0">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <Border Classes="chip" Margin="0,0,4,4">
+                          <TextBlock Text="{Binding}" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsUnsupported}">
+                    <icons:SymbolIcon Symbol="Warning" FontSize="12" Foreground="{DynamicResource Warn}" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding UnsupportedTip}" FontSize="10" Foreground="{DynamicResource Warn}"
+                               TextWrapping="Wrap" MaxLines="2" />
+                  </StackPanel>
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- 详情 -->
+      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="14">
+
+          <!-- 目录不可用 -->
+          <Border Classes="notice danger" IsVisible="{Binding IsBannerVisible}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding BannerText}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                <Button Classes="link" Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" />
+                <Button Classes="link" Content="{Binding ChangeCatalogSourceLabel}" Command="{Binding ChangeCatalogSourceCommand}" />
+                <Button Classes="link" Content="{Binding OpenLogsLabel}" Command="{Binding OpenLogsCommand}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- 统计 -->
+          <Border Classes="card" Padding="0">
+            <Grid ColumnDefinitions="*,*,*,*">
+              <StackPanel Margin="14,14" Spacing="2">
+                <TextBlock Text="{Binding StatBackendLabel}" Classes="stat-label" />
+                <TextBlock Text="{Binding StatBackend}" Classes="stat-value" TextTrimming="CharacterEllipsis" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Margin="14,14" Spacing="2">
+                <TextBlock Text="{Binding StatLatencyLabel}" Classes="stat-label" />
+                <TextBlock Text="{Binding StatLatency}" Classes="stat-value" />
+              </StackPanel>
+              <StackPanel Grid.Column="2" Margin="14,14" Spacing="2">
+                <TextBlock Text="{Binding StatLanguagesLabel}" Classes="stat-label" />
+                <TextBlock Text="{Binding StatLanguages}" Classes="stat-value" />
+              </StackPanel>
+              <StackPanel Grid.Column="3" Margin="14,14" Spacing="2">
+                <TextBlock Text="{Binding StatDiskLabel}" Classes="stat-label" />
+                <TextBlock Text="{Binding StatDisk}" Classes="stat-value" />
+                <TextBlock Text="{Binding StatDiskCaption}" Classes="stat-caption" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- 模型表 -->
+          <Border Classes="card" Padding="0">
+            <Grid RowDefinitions="Auto,Auto,Auto">
+              <Grid ColumnDefinitions="*,Auto" Margin="14,14,14,10">
+                <TextBlock Text="{Binding ModelsHeader}" Classes="card-title" />
+                <TextBlock Grid.Column="1" Text="{Binding SelectedEngine.Meta}" Classes="hint" VerticalAlignment="Center" />
+              </Grid>
+
+              <Grid Grid.Row="1" ColumnDefinitions="*,96,88,100,140,104" Margin="14,0,14,0" Height="30">
+                <TextBlock Text="{Binding ModelHeader_Name}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding ModelHeader_Language}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding ModelHeader_Size}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding ModelHeader_Status}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding ModelHeader_Progress}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding ModelHeader_Actions}" Classes="stat-caption" VerticalAlignment="Center" />
+              </Grid>
+
+              <ItemsControl Grid.Row="2" ItemsSource="{Binding Models}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ModelItemViewModel">
+                    <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Margin="14,0">
+                      <Grid ColumnDefinitions="*,96,88,100,140,104" Height="48">
+                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                          <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="Medium"
+                                     Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding Description}" FontSize="10" Foreground="{DynamicResource TextMuted}"
+                                     TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="{Binding LanguagesText}" Classes="hint" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="mono" FontSize="11"
+                                   Foreground="{DynamicResource TextBody}" VerticalAlignment="Center" />
+                        <Border Grid.Column="3" Classes="chip" VerticalAlignment="Center" HorizontalAlignment="Left"
+                                Classes.success="{Binding IsInstalled}" Classes.danger="{Binding IsFailed}"
+                                Classes.accent="{Binding IsBusy}">
+                          <TextBlock Text="{Binding StateText}" />
+                        </Border>
+                        <Grid Grid.Column="4" ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                              VerticalAlignment="Center" Margin="0,0,12,0" ClipToBounds="True">
+                          <ProgressBar IsVisible="{Binding ShowProgress}" Height="6" CornerRadius="3"
+                                       MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                       Value="{Binding Progress, Converter={StaticResource ProgressToPercent}}"
+                                       Maximum="100" />
+                          <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="stat-caption"
+                                     VerticalAlignment="Center" IsVisible="{Binding ShowProgress}" />
+                        </Grid>
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Button Classes="sm primary" Content="{Binding InstallLabel}" Command="{Binding InstallCommand}"
+                                  IsVisible="{Binding CanInstall}" />
+                          <!-- 原型：卸载 / 取消下载是 26×26 的幽灵图标按钮，靠提示说明 -->
+                          <Button Classes="icon sm" Command="{Binding UninstallCommand}" IsVisible="{Binding CanUninstall}"
+                                  ToolTip.Tip="{Binding UninstallLabel}">
+                            <icons:SymbolIcon Symbol="Delete" FontSize="13" />
+                          </Button>
+                          <Button Classes="icon sm" Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel}"
+                                  ToolTip.Tip="{Binding CancelDownloadLabel}">
+                            <icons:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                          </Button>
+                        </StackPanel>
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Grid>
+          </Border>
+
+          <!-- 代理提示 -->
+          <Border Classes="notice">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <icons:SymbolIcon Symbol="Globe" FontSize="14" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding ProxyNotice}" Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="link" Content="{Binding GoSettingsLabel}" Command="{Binding GoSettingsCommand}" />
+            </Grid>
+          </Border>
+
+          <!-- 清单源 -->
+          <Border Classes="notice">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <icons:SymbolIcon Symbol="Document" FontSize="14" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{Binding CatalogSourceText}" Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="link" Content="{Binding ChangeCatalogSourceLabel}" Command="{Binding ChangeCatalogSourceCommand}" />
+            </Grid>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,142 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="using:Glyphix.Desktop.ViewModels"
+        xmlns:views="using:Glyphix.Desktop.Views"
+        xmlns:pages="using:Glyphix.Desktop.Views.Pages"
+        xmlns:icons="using:FluentIcons.Avalonia"
+        xmlns:services="using:Glyphix.Desktop.Services"
+        xmlns:fb="using:Glyphix.Desktop.Services.Feedback"
+        mc:Ignorable="d"
+        x:Class="Glyphix.Desktop.Views.MainWindow"
+        x:DataType="vm:MainViewModel"
+        Title="Glyphix"
+        Width="1440"
+        Height="900"
+        MinWidth="1120"
+        MinHeight="700"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaTitleBarHeightHint="-1"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        FontFamily="{DynamicResource FontFamilyUi}"
+        FontSize="{DynamicResource FontSizeBody}">
+
+  <Window.DataTemplates>
+    <DataTemplate DataType="vm:EngineCenterViewModel">
+      <pages:EngineCenterPage />
+    </DataTemplate>
+    <DataTemplate DataType="vm:BatchViewModel">
+      <pages:BatchPage />
+    </DataTemplate>
+    <DataTemplate DataType="vm:TaskLogViewModel">
+      <pages:TaskLogPage />
+    </DataTemplate>
+    <DataTemplate DataType="vm:SettingsViewModel">
+      <pages:SettingsPage />
+    </DataTemplate>
+    <DataTemplate DataType="vm:OverrideDialogViewModel">
+      <pages:OverrideDialogView />
+    </DataTemplate>
+  </Window.DataTemplates>
+
+  <Border x:Name="RootFrame"
+          Background="{DynamicResource BgApp}"
+          CornerRadius="{DynamicResource RadiusWindow}"
+          ClipToBounds="True">
+    <Panel>
+      <Grid RowDefinitions="40,*">
+
+        <!-- 自绘标题栏（规范 §16.1：路径几何图标、双击最大化） -->
+        <Grid x:Name="TitleBar"
+              Grid.Row="0"
+              ColumnDefinitions="Auto,*,Auto,Auto"
+              Background="{DynamicResource BgRaised}"
+              PointerPressed="OnTitleBarPointerPressed"
+              DoubleTapped="OnTitleBarDoubleTapped">
+          <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
+            <Image Source="{x:Static services:AppIcon.Logo}" Width="18" Height="18" />
+            <TextBlock Text="{Binding AppName}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding AppSubtitle}" FontSize="9" Foreground="{DynamicResource TextMuted}"
+                       VerticalAlignment="Center" Margin="2,1,0,0" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,10,0">
+            <Border Classes="dot" Classes.ready="{Binding IsReady}" />
+            <TextBlock Text="{Binding BadgeText}" FontSize="11" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
+            <Button Classes="icon win" Click="OnMinimizeClick" ToolTip.Tip="{Binding MinimizeTooltip}">
+              <Path Data="M3,8 H13" Width="16" Height="16" Stretch="None" />
+            </Button>
+            <Button Classes="icon win" Click="OnMaximizeClick" ToolTip.Tip="{Binding MaximizeTooltip}">
+              <Path x:Name="MaximizeIcon" Data="M3.5,3.5 H12.5 V12.5 H3.5 Z" Width="16" Height="16" Stretch="None" />
+            </Button>
+            <Button Classes="icon win close" Click="OnCloseClick" ToolTip.Tip="{Binding CloseTooltip}">
+              <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" Stretch="None" />
+            </Button>
+          </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="204,*">
+
+          <!-- 侧边栏 -->
+          <Border Grid.Column="0" Background="{DynamicResource BgRaised}" BorderBrush="{DynamicResource Stroke}"
+                  BorderThickness="0,1,1,0">
+            <DockPanel Margin="10,14,10,10">
+              <StackPanel DockPanel.Dock="Bottom" Spacing="3">
+                <Border Classes="divider" Margin="0,0,0,8" />
+                <TextBlock Text="{Binding ModelDirectoryText}" Classes="stat-caption" TextWrapping="Wrap" MaxLines="2"
+                           TextTrimming="CharacterEllipsis" Margin="2,0" />
+                <TextBlock Text="{Binding VersionText}" Classes="stat-caption" Margin="2,0" />
+              </StackPanel>
+
+              <ItemsControl ItemsSource="{Binding NavItems}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:NavItemViewModel">
+                    <Button Classes="nav" Classes.active="{Binding IsActive}" Command="{Binding SelectCommand}"
+                            Margin="0,0,0,4">
+                      <Grid ColumnDefinitions="16,*,Auto">
+                        <icons:SymbolIcon Symbol="{Binding Icon}" FontSize="16" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                        <Border Grid.Column="2" Classes="chip sm" IsVisible="{Binding HasCount}">
+                          <TextBlock Text="{Binding CountText}" />
+                        </Border>
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </DockPanel>
+          </Border>
+
+          <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" />
+        </Grid>
+
+        <!-- 参数覆盖浮层 -->
+        <Grid Grid.RowSpan="2" IsVisible="{Binding IsOverrideOpen}" Background="{DynamicResource OverlayScrim}">
+          <ContentControl Content="{Binding Override}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+
+        <!-- 瞬时反馈（规则 §18：操作不静默）：全局统一从顶部居中弹出 -->
+        <ItemsControl ItemsSource="{Binding Toasts}" Grid.RowSpan="2"
+                      ItemTemplate="{DynamicResource ToastItem}"
+                      HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Margin="0,52,0,0" MaxWidth="460" IsHitTestVisible="False" />
+      </Grid>
+
+      <!--
+        窗口描边单独叠在内容之上：Border 的描边先于子元素绘制，
+        标题栏/侧栏/页面的实心背景会盖住四角的圆角弧线，只剩直边可见。
+      -->
+      <Border x:Name="RootBorder"
+              BorderBrush="{DynamicResource StrokeStrong}"
+              BorderThickness="1"
+              CornerRadius="{DynamicResource RadiusWindow}"
+              IsHitTestVisible="False" />
+    </Panel>
+  </Border>
+</Window>

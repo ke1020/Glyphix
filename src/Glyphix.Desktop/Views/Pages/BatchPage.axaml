@@ -1,0 +1,194 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.BatchPage"
+             x:DataType="vm:BatchViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="14" Margin="{DynamicResource PagePadding}">
+
+    <!-- 页头 -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}" Classes="page-title" />
+        <TextBlock Text="{Binding Description}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Content="{Binding ClearLabel}" Command="{Binding ClearQueueCommand}"
+                IsEnabled="{Binding CanClear}" />
+        <Button Classes="primary" Command="{Binding AddFilesCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding AddFilesLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- 批次参数 -->
+    <Border Grid.Row="1" Classes="card" Padding="14,12">
+      <Grid ColumnDefinitions="*,*,104,Auto,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding EngineLabel}" Classes="stat-label" />
+          <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding SelectedEngineOption}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:EngineOption">
+                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="{Binding LanguageLabel}" Classes="stat-label" />
+          <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LanguageOption">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Grid.Column="2" Spacing="4">
+          <TextBlock Text="{Binding ConcurrencyLabel}" Classes="stat-label" />
+          <ComboBox ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding SelectedConcurrency}" />
+        </StackPanel>
+        <!-- 原型「版面」采用开关 + 文字，与右侧按钮统一底部对齐 -->
+        <ToggleSwitch Grid.Column="3" Grid.Row="0" IsChecked="{Binding PreserveLayout}"
+                      Content="{Binding PreserveLayoutLabel}"
+                      VerticalAlignment="Bottom" Margin="0,0,0,5" />
+        <Button Grid.Column="4" Classes="ghost" Content="{Binding ResetLabel}" Command="{Binding ResetParametersCommand}"
+                VerticalAlignment="Bottom" Margin="0,0,0,3" />
+      </Grid>
+    </Border>
+
+    <!-- 队列 -->
+    <Border Grid.Row="2" Classes="card" Padding="0" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Grid ColumnDefinitions="*,Auto" Margin="14,12,14,8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding QueueTitle}" Classes="card-title" />
+            <Border Classes="chip sm">
+              <TextBlock Text="{Binding TaskCountBadge}" />
+            </Border>
+          </StackPanel>
+          <TextBlock Grid.Column="1" Text="{Binding ExecutionStatus}" Classes="hint" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid Grid.Row="1" ColumnDefinitions="*,88,150,124,88,150,112" Margin="14,0" Height="30">
+          <TextBlock Text="{Binding FileHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding SizeHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="2" Text="{Binding EngineHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="3" Text="{Binding LanguageHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="4" Text="{Binding StatusHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="5" Text="{Binding ProgressHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="6" Text="{Binding ActionsHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+        </Grid>
+
+        <Grid Grid.Row="2">
+          <ListBox ItemsSource="{Binding Tasks}"
+                   Background="Transparent" Padding="0" BorderThickness="0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:BatchTaskItemViewModel">
+                <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+                  <Grid ColumnDefinitions="*,88,150,124,88,150,112" Height="50" Margin="14,0">
+                    <StackPanel VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding FileName}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding AddedAtText}" FontSize="10" Foreground="{DynamicResource TextMuted}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="11"
+                               Foreground="{DynamicResource TextBody}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Text="{Binding EngineText}" Classes="hint" VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding LanguageText}" Classes="hint" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding OverrideLabel}" FontSize="10" Foreground="{DynamicResource Accent}"
+                                 IsVisible="{Binding HasOverride}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="4" VerticalAlignment="Center" Spacing="1">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Border Classes="dot" Classes.ready="{Binding IsSucceeded}" Classes.warning="{Binding IsRunning}"
+                                Classes.danger="{Binding IsFailedState}" />
+                        <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextBody}" />
+                      </StackPanel>
+                      <TextBlock Text="{Binding ErrorMessage}" FontSize="10" Foreground="{DynamicResource Danger}"
+                                 IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
+                    </StackPanel>
+                    <Grid Grid.Column="5" VerticalAlignment="Center" Margin="0,0,12,0">
+                      <ProgressBar IsVisible="{Binding ShowProgress}" Maximum="100"
+                                   Value="{Binding Progress, Converter={StaticResource ProgressToPercent}}" />
+                      <TextBlock Text="{Binding ProgressText}" Classes="stat-caption" VerticalAlignment="Center"
+                                 IsVisible="{Binding ShowProgress}" HorizontalAlignment="Right" Margin="0,8,0,0" />
+                    </Grid>
+                    <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                      <Button Classes="icon sm" Command="{Binding OpenResultCommand}" IsVisible="{Binding CanOpenResult}"
+                              ToolTip.Tip="{DynamicResource L.Batch.Action.ViewResult}">
+                        <icons:SymbolIcon Symbol="Eye" FontSize="13" />
+                      </Button>
+                      <Button Classes="icon sm" Command="{Binding OverrideCommand}" IsEnabled="{Binding IsOverrideEnabled}"
+                              ToolTip.Tip="{DynamicResource L.Batch.Action.Override}">
+                        <icons:SymbolIcon Symbol="Options" FontSize="13" />
+                      </Button>
+                      <Button Classes="icon sm" Command="{Binding RemoveCommand}" IsVisible="{Binding CanRemove}"
+                              ToolTip.Tip="{DynamicResource L.Batch.Action.Remove}">
+                        <icons:SymbolIcon Symbol="Delete" FontSize="13" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <StackPanel IsVisible="{Binding IsEmpty}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+            <icons:SymbolIcon Symbol="Document" FontSize="22" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding EmptyHint}" Classes="hint" HorizontalAlignment="Center" TextWrapping="Wrap" MaxWidth="420"
+                       TextAlignment="Center" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Border>
+
+    <!-- 执行条 -->
+    <Border Grid.Row="3" Classes="card" Padding="14,12">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="14">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <Border Classes="dot ready" />
+          <TextBlock Text="{Binding SucceededLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding SucceededCount}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <Border Classes="dot accent" />
+          <TextBlock Text="{Binding RunningLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding RunningCount}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+          <Border Classes="dot" />
+          <TextBlock Text="{Binding PendingLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding PendingCount}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6">
+          <Border Classes="dot danger" />
+          <TextBlock Text="{Binding FailedLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding FailedCount}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasCanceled}">
+          <Border Classes="dot" />
+          <TextBlock Text="{Binding CanceledLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding CanceledCount}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+        </StackPanel>
+        <ProgressBar Grid.Column="5" VerticalAlignment="Center" Maximum="100" Margin="8,0"
+                     Value="{Binding OverallProgress, Converter={StaticResource ProgressToPercent}}" />
+        <Button Grid.Column="6" Classes="ghost" Content="{Binding CancelLabel}" Command="{Binding CancelBatchCommand}"
+                IsVisible="{Binding CanCancel}" />
+        <Button Grid.Column="7" Classes="ghost" Content="{Binding RetryLabel}" Command="{Binding RetryFailedCommand}"
+                IsVisible="{Binding CanRetryFailed}" />
+        <Button Grid.Column="8" Classes="primary" Content="{Binding StartLabel}" Command="{Binding StartBatchCommand}"
+                IsEnabled="{Binding CanStart}" />
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

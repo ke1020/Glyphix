@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.OverrideDialogView"
+             x:DataType="vm:OverrideDialogViewModel">
+
+  <Border Classes="card" Background="{DynamicResource BgOverlay}" Width="520" Padding="18" BoxShadow="0 18 40 0 #66000000">
+    <StackPanel Spacing="12">
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Spacing="2">
+          <TextBlock Text="{Binding Title}" Classes="card-title" />
+          <TextBlock Text="{Binding Description}" Classes="stat-caption" TextWrapping="Wrap" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="icon sm" Command="{Binding CancelCommand}" VerticalAlignment="Top">
+          <icons:SymbolIcon Symbol="Dismiss" FontSize="13" />
+        </Button>
+      </Grid>
+
+      <Border Classes="divider" Margin="0,2" />
+
+      <Grid ColumnDefinitions="88,*">
+        <TextBlock Text="{Binding FileLabel}" Classes="stat-label" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding FileName}" Classes="mono" FontSize="11" TextTrimming="CharacterEllipsis" />
+      </Grid>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding EngineLabel}" Classes="stat-label" />
+          <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding SelectedEngine}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:EngineOption">
+                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="{Binding LanguageLabel}" Classes="stat-label" />
+          <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LanguageOption">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+
+      <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding PageRangeLabel}" Classes="stat-label" />
+          <TextBox Text="{Binding PageRange}" PlaceholderText="{Binding PageRangePlaceholder}" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Spacing="4">
+          <TextBlock Text="{Binding LayoutLabel}" Classes="stat-label" />
+          <ComboBox ItemsSource="{Binding LayoutOptions}" SelectedItem="{Binding SelectedLayout}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LayoutOption">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+      </Grid>
+
+      <TextBlock Text="{Binding ValidationMessage}" Classes="danger" FontSize="11" TextWrapping="Wrap"
+                 IsVisible="{Binding HasValidationError}" />
+
+      <Border Classes="sunken" Padding="12,10">
+        <StackPanel Spacing="4">
+          <TextBlock Text="{Binding EffectiveLabel}" Classes="stat-label" />
+          <TextBlock Text="{Binding EffectiveText}" FontSize="11.5" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+      <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+        <Button Classes="ghost" Content="{Binding CancelLabel}" Command="{Binding CancelCommand}" />
+        <Button Classes="primary" Content="{Binding ApplyLabel}" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApply}" />
+      </StackPanel>
+
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Glyphix.Tests</RootNamespace>
+    <AssemblyName>Glyphix.Tests</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Glyphix.Core\Glyphix.Core.csproj" />
+    <ProjectReference Include="..\..\src\Glyphix.Platform\Glyphix.Platform.csproj" />
+    <ProjectReference Include="..\..\src\Glyphix.Ai\Glyphix.Ai.csproj" />
+    <ProjectReference Include="..\..\src\Glyphix.Media\Glyphix.Media.csproj" />
+    <!-- 架构测试需要反射窗口类型（规范 §16.1：所有窗口继承 ChromeWindow）。 -->
+    <ProjectReference Include="..\..\src\Glyphix.Desktop\Glyphix.Desktop.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+</Project>

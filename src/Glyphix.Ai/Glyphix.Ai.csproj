@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Glyphix.Ai</RootNamespace>
+    <AssemblyName>Glyphix.Ai</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Glyphix.Core\Glyphix.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <!-- Downloader 5.10.1 仅在本程序集内部使用（Q-12：当前实现以 HttpClient 断点续传落地，见差异报告）。 -->
+    <PackageReference Include="Downloader" />
+  </ItemGroup>
+
+  <!-- 内置离线清单（唯一真源在仓库根 catalog/，此处链接打包，避免双份漂移）。 -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\catalog\catalog.json" LogicalName="Glyphix.Ai.Catalog.catalog.json" />
+    <!-- 引擎清单与模型清单各合并为单文件，资源名按相对路径（engines.json / models.json）映射。 -->
+    <EmbeddedResource Include="..\..\catalog\engines.json" LogicalName="Glyphix.Ai.Catalog.engines.json" />
+    <EmbeddedResource Include="..\..\catalog\models.json" LogicalName="Glyphix.Ai.Catalog.models.json" />
+  </ItemGroup>
+
+</Project>

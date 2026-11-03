@@ -1,0 +1,54 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <RootNamespace>Glyphix.Desktop</RootNamespace>
+    <AssemblyName>Glyphix.Desktop</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- MainWindow 由 DI 构造（无无参构造），不通过 avares 运行时加载，该分析器警告为误报。 -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Glyphix.Core\Glyphix.Core.csproj" />
+    <ProjectReference Include="..\Glyphix.Platform\Glyphix.Platform.csproj" />
+    <ProjectReference Include="..\Glyphix.Ai\Glyphix.Ai.csproj" />
+    <ProjectReference Include="..\Glyphix.Media\Glyphix.Media.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="FluentIcons.Avalonia" />
+    <PackageReference Include="Svg.Skia" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="Serilog" />
+    <PackageReference Include="Serilog.Extensions.Logging" />
+    <PackageReference Include="Serilog.Sinks.File" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+    <EmbeddedResource Include="..\..\.res\logo.svg" Link="Assets\logo.svg" LogicalName="Glyphix.Desktop.Assets.logo.svg" />
+    <!--
+      语言包文件名含文化名（zh-CN 等），MSBuild 默认会把它们拆到卫星程序集，
+      导致主程序集里取不到资源（界面回退成键名）。必须显式 WithCulture=false。
+    -->
+    <EmbeddedResource Include="Localization\Strings.*.json" LogicalName="Glyphix.Desktop.Localization.%(Filename)%(Extension)">
+      <WithCulture>false</WithCulture>
+    </EmbeddedResource>
+  </ItemGroup>
+
+</Project>

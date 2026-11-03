@@ -1,0 +1,98 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.TaskLogPage"
+             x:DataType="vm:TaskLogViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}" Classes="page-title" />
+        <TextBlock Text="{Binding Description}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Command="{Binding CopyAllCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="Copy" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding CopyAllLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Command="{Binding ClearCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="Broom" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ClearLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Command="{Binding OpenDirectoryCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="FolderOpen" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding OpenDirectoryLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Border Grid.Row="1" Classes="card" Padding="0" ClipToBounds="True">
+      <Grid RowDefinitions="Auto,Auto,*">
+
+        <Grid ColumnDefinitions="*,Auto,Auto" Margin="14,12,14,8" ColumnSpacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Text="{Binding CardTitle}" Classes="card-title" />
+            <TextBlock Text="{Binding CountText}" Classes="stat-caption" VerticalAlignment="Center" />
+          </StackPanel>
+          <ListBox Grid.Column="2" Classes="segmented" ItemsSource="{Binding Filters}"
+                   SelectedItem="{Binding SelectedFilter}" VerticalAlignment="Center">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="2" />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LogFilterOption">
+                <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
+
+        <Border Grid.Row="1" Classes="divider" />
+
+        <Grid Grid.Row="2">
+          <ListBox Classes="log" ItemsSource="{Binding VisibleEntries}" Background="Transparent">
+            <ListBox.ItemsPanel>
+              <ItemsPanelTemplate>
+                <VirtualizingStackPanel />
+              </ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:LogLineViewModel">
+                <!-- 原型 .log-line：gap 12、左右 16、时间弱化、等级 42 定宽、消息等宽 -->
+                <Grid ColumnDefinitions="Auto,42,*" ColumnSpacing="12" Margin="16,3">
+                  <TextBlock Text="{Binding Time}" Classes="mono" FontSize="11" Opacity="0.8"
+                             Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                  <Border Grid.Column="1" Classes="level"
+                          Classes.success="{Binding IsSuccess}"
+                          Classes.warning="{Binding IsWarning}"
+                          Classes.danger="{Binding IsError}">
+                    <TextBlock Text="{Binding LevelText}" />
+                  </Border>
+                  <TextBlock Grid.Column="2" Text="{Binding Message}" Classes="mono" FontSize="11.5"
+                             TextWrapping="Wrap" Foreground="{DynamicResource TextBody}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+
+          <TextBlock Text="{Binding EmptyHint}" Classes="hint" IsVisible="{Binding IsEmpty}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

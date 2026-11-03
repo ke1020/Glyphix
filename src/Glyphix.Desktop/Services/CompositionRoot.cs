@@ -1,0 +1,104 @@
+using System.Diagnostics;
+using Glyphix.Ai;
+using Glyphix.Core;
+using Glyphix.Core.Contracts;
+using Glyphix.Desktop.Services.Feedback;
+using Glyphix.Desktop.Services.Localization;
+using Glyphix.Desktop.Services.Logging;
+using Glyphix.Desktop.Services.Platform;
+using Glyphix.Desktop.ViewModels;
+using Glyphix.Media;
+using Glyphix.Platform;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Serilog;
+
+namespace Glyphix.Desktop.Services;
+
+/// <summary>
+/// 组合根（设计文档 §17.10）：唯一构造对象图与平台分支的地方，ViewModel 通过构造函数注入依赖。
+/// </summary>
+public static class CompositionRoot
+{
+    public static ServiceProvider Build()
+    {
+        var paths = AppPaths.Create();
+        var loggerFactory = AppLogger.CreateLoggerFactory();
+
+        var services = new ServiceCollection();
+        services.AddSingleton<ILoggerFactory>(loggerFactory);
+        services.AddLogging();
+
+        services.AddSingleton<IAppPaths>(paths);
+        services.AddGlyphixCore();
+        services.AddGlyphixPlatform();
+
+        var settingsStore = new JsonSettingsStore(paths, loggerFactory.CreateLogger<JsonSettingsStore>());
+        services.AddSingleton<ISettingsStore>(settingsStore);
+
+        services.AddSingleton<IProxyEndpointProvider, PlatformProxyEndpointProvider>();
+        services.AddGlyphixAi(new AiOptions
+        {
+            CacheDirectory = Path.Combine(paths.CacheDirectory, "catalog"),
+            RuntimeIdentifier = PlatformRuntime.RuntimeIdentifier,
+            CatalogSourceOverride = settingsStore.Current.CatalogSource
+        });
+
+        services.AddGlyphixMedia(new MediaOptions
+        {
+            // Q-05 未闭环：仅 Debug 构建允许演示结果，Release 对非文本文件返回可行动失败。
+            EnableDemoEngine = DemoEngineEnabled,
+            // PP-OCR 等本地运行时从这里解析已安装的模型（{engineId}/{modelId}/{version}/）。
+            ModelDirectory = paths.ModelDirectory
+        });
+
+        AddInfrastructure(services);
+        AddViewModels(services);
+
+        Log.Information("组合根初始化完成：{Rid}，数据目录 {Data}", PlatformRuntime.RuntimeIdentifier, paths.DataDirectory);
+        return services.BuildServiceProvider();
+    }
+
+    private static bool DemoEngineEnabled
+    {
+        get
+        {
+#if DEBUG
+            return true;
+#else
+            return false;
+#endif
+        }
+    }
+
+    private static void AddInfrastructure(IServiceCollection services)
+    {
+        services.AddSingleton<ILocalizer, JsonLocalizer>();
+        services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IAppWindowAccessor, AppWindowAccessor>();
+        services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<IClipboardService, ClipboardService>();
+        services.AddSingleton<IToastService, ToastService>();
+        services.AddSingleton<ITaskLogService, TaskLogService>();
+        services.AddSingleton<IResultStore, ResultStore>();
+        services.AddSingleton<IBatchRunner, BatchRunner>();
+        services.AddSingleton<IModelInstallService, ModelInstallService>();
+        services.AddSingleton<IExportService, ExportService>();
+        services.AddSingleton<NavigationService>();
+        services.AddSingleton<INavigationService>(sp => sp.GetRequiredService<NavigationService>());
+        services.AddSingleton<IResultWindowService, ResultWindowService>();
+        services.AddSingleton<ThemeManager>();
+        services.AddSingleton<ITrayService, TrayService>();
+        services.AddSingleton<AppBootstrap>();
+    }
+
+    private static void AddViewModels(IServiceCollection services)
+    {
+        services.AddSingleton<EngineCenterViewModel>();
+        services.AddSingleton<BatchViewModel>();
+        services.AddSingleton<ResultPreviewViewModel>();
+        services.AddSingleton<TaskLogViewModel>();
+        services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<MainViewModel>();
+    }
+}

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>Glyphix.Platform</RootNamespace>
+    <AssemblyName>Glyphix.Platform</AssemblyName>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Glyphix.Core\Glyphix.Core.csproj" />
+  </ItemGroup>
+
+</Project>

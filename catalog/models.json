@@ -1,0 +1,503 @@
+{
+  "schemaVersion": 1,
+  "models": [
+    {
+      "schemaVersion": 1,
+      "modelId": "glm-ocr-0.9b",
+      "engineId": "glm-ocr",
+      "version": "0.9.0",
+      "descriptionKey": "Model.GlmBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
+        "minimumGpuVram": "4 GB",
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/glm-ocr-0.9b/0.9.0/win-x64.zip",
+          "size": 1610612736,
+          "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/glm-ocr-0.9b/0.9.0/osx-arm64.zip",
+          "size": 1610612736,
+          "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/glm-ocr-0.9b/0.9.0/linux-x64.zip",
+          "size": 1610612736,
+          "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
+          "format": "zip",
+          "runtime": "gguf"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "lfm2-5-vl-450m-base",
+      "engineId": "lfm2-5-vl-450m",
+      "version": "0.4.5",
+      "descriptionKey": "Model.LfmBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/lfm2-5-vl-450m-base/0.4.5/win-x64.zip",
+          "size": 817889280,
+          "sha256": "c58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58d",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/lfm2-5-vl-450m-base/0.4.5/osx-arm64.zip",
+          "size": 817889280,
+          "sha256": "c58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58d",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/lfm2-5-vl-450m-base/0.4.5/linux-x64.zip",
+          "size": 817889280,
+          "sha256": "c58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58d",
+          "format": "zip",
+          "runtime": "gguf"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "minicpm-ocr-1.3b",
+      "engineId": "minicpm-ocr",
+      "version": "1.3.0",
+      "descriptionKey": "Model.MiniCpmBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP"
+      ],
+      "requirements": {
+        "minimumRamBytes": 8589934592,
+        "requiresAvx2": true,
+        "minimumGpuVram": "4 GB",
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/minicpm-ocr-1.3b/1.3.0/win-x64.zip",
+          "size": 2254857830,
+          "sha256": "d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/minicpm-ocr-1.3b/1.3.0/osx-arm64.zip",
+          "size": 2254857830,
+          "sha256": "d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/minicpm-ocr-1.3b/1.3.0/linux-x64.zip",
+          "size": 2254857830,
+          "sha256": "d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1d4f1",
+          "format": "zip",
+          "runtime": "gguf"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v5-handwriting",
+      "engineId": "ppocr-v5-mobile",
+      "version": "5.0.2",
+      "descriptionKey": "Model.PpOcrHandwriting.Description",
+      "languages": [
+        "zh-CN"
+      ],
+      "requirements": {
+        "minimumRamBytes": 1073741824,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/ppocr-v5-handwriting/5.0.2/win-x64.zip",
+          "size": 38587596,
+          "sha256": "5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/ppocr-v5-handwriting/5.0.2/osx-arm64.zip",
+          "size": 38377881,
+          "sha256": "5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/ppocr-v5-handwriting/5.0.2/linux-x64.zip",
+          "size": 38797312,
+          "sha256": "5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a",
+          "format": "zip",
+          "runtime": "onnx"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v5-mobile-cn",
+      "engineId": "ppocr-v5-mobile",
+      "version": "5.0.2",
+      "descriptionKey": "Model.PpOcrCn.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 536870912,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/ppocr-v5-mobile-cn/5.0.2/win-x64.zip",
+          "size": 13002342,
+          "sha256": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/ppocr-v5-mobile-cn/5.0.2/osx-arm64.zip",
+          "size": 12888120,
+          "sha256": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/ppocr-v5-mobile-cn/5.0.2/linux-x64.zip",
+          "size": 13107200,
+          "sha256": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
+          "format": "zip",
+          "runtime": "onnx"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v5-mobile-multi",
+      "engineId": "ppocr-v5-mobile",
+      "version": "5.0.2",
+      "descriptionKey": "Model.PpOcrMulti.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR",
+        "fr-FR",
+        "de-DE",
+        "es-ES",
+        "ru-RU"
+      ],
+      "requirements": {
+        "minimumRamBytes": 805306368,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/ppocr-v5-mobile-multi/5.0.2/win-x64.zip",
+          "size": 29989274,
+          "sha256": "a71da71da71da71da71da71da71da71da71da71da71da71da71da71da71da71d",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/ppocr-v5-mobile-multi/5.0.2/osx-arm64.zip",
+          "size": 29884416,
+          "sha256": "a71da71da71da71da71da71da71da71da71da71da71da71da71da71da71da71d",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/ppocr-v5-mobile-multi/5.0.2/linux-x64.zip",
+          "size": 30146560,
+          "sha256": "a71da71da71da71da71da71da71da71da71da71da71da71da71da71da71da71d",
+          "format": "zip",
+          "runtime": "onnx"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v5-table",
+      "engineId": "ppocr-v5-mobile",
+      "version": "5.0.2",
+      "descriptionKey": "Model.PpOcrTable.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 1073741824,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/ppocr-v5-table/5.0.2/win-x64.zip",
+          "size": 43201331,
+          "sha256": "0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/ppocr-v5-table/5.0.2/osx-arm64.zip",
+          "size": 42991616,
+          "sha256": "0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e",
+          "format": "zip",
+          "runtime": "onnx"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/ppocr-v5-table/5.0.2/linux-x64.zip",
+          "size": 43411046,
+          "sha256": "0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e",
+          "format": "zip",
+          "runtime": "onnx"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v6-medium",
+      "engineId": "ppocr-v6",
+      "version": "6.0.0",
+      "displayNameKey": "Model.PpOcrV6Medium.Name",
+      "descriptionKey": "Model.PpOcrV6Medium.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP"
+      ],
+      "requirements": {
+        "minimumRamBytes": 2147483648,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "det.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx?download=true",
+          "size": 65011712
+        },
+        {
+          "path": "rec.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx?download=true",
+          "size": 80311962
+        },
+        {
+          "path": "keys.txt",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml?download=true",
+          "size": 154624,
+          "transform": "paddle-charset"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v6-small",
+      "engineId": "ppocr-v6",
+      "version": "6.0.0",
+      "displayNameKey": "Model.PpOcrV6Small.Name",
+      "descriptionKey": "Model.PpOcrV6Small.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP"
+      ],
+      "requirements": {
+        "minimumRamBytes": 1073741824,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "det.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx?download=true",
+          "size": 10359931
+        },
+        {
+          "path": "rec.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx?download=true",
+          "size": 22229811
+        },
+        {
+          "path": "keys.txt",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml?download=true",
+          "size": 154624,
+          "transform": "paddle-charset"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppocr-v6-tiny",
+      "engineId": "ppocr-v6",
+      "version": "6.0.0",
+      "displayNameKey": "Model.PpOcrV6Tiny.Name",
+      "descriptionKey": "Model.PpOcrV6Tiny.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP"
+      ],
+      "requirements": {
+        "minimumRamBytes": 536870912,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "det.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true",
+          "size": 1866465
+        },
+        {
+          "path": "rec.onnx",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx?download=true",
+          "size": 4676649
+        },
+        {
+          "path": "keys.txt",
+          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml?download=true",
+          "size": 56934,
+          "transform": "paddle-charset"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "qwen3-vl-2b-base",
+      "engineId": "qwen3-vl-2b",
+      "version": "3.0.0",
+      "descriptionKey": "Model.Qwen3Base.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR"
+      ],
+      "requirements": {
+        "minimumRamBytes": 12884901888,
+        "requiresAvx2": true,
+        "minimumGpuVram": "8 GB",
+        "minimumMacOSVersion": "14.0"
+      },
+      "packages": [
+        {
+          "rid": "osx-arm64",
+          "url": "packages/qwen3-vl-2b-base/3.0.0/osx-arm64.zip",
+          "size": 3650722201,
+          "sha256": "1f741f741f741f741f741f741f741f741f741f741f741f741f741f741f741f74",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/qwen3-vl-2b-base/3.0.0/linux-x64.zip",
+          "size": 3650722201,
+          "sha256": "1f741f741f741f741f741f741f741f741f741f741f741f741f741f741f741f74",
+          "format": "zip",
+          "runtime": "gguf"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "xiaomi-ocr-0-base",
+      "engineId": "xiaomi-ocr-0",
+      "version": "0.8.0",
+      "descriptionKey": "Model.XiaomiBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
+        "minimumGpuVram": "4 GB",
+        "minimumMacOSVersion": "13.0"
+      },
+      "packages": [
+        {
+          "rid": "win-x64",
+          "url": "packages/xiaomi-ocr-0-base/0.8.0/win-x64.zip",
+          "size": 1363148800,
+          "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "osx-arm64",
+          "url": "packages/xiaomi-ocr-0-base/0.8.0/osx-arm64.zip",
+          "size": 1363148800,
+          "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
+          "format": "zip",
+          "runtime": "gguf"
+        },
+        {
+          "rid": "linux-x64",
+          "url": "packages/xiaomi-ocr-0-base/0.8.0/linux-x64.zip",
+          "size": 1363148800,
+          "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
+          "format": "zip",
+          "runtime": "gguf"
+        }
+      ]
+    }
+  ]
+}

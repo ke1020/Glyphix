@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.ResultPreviewPage"
+             x:DataType="vm:ResultPreviewViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel Spacing="2">
+        <TextBlock Text="{Binding Title}" Classes="page-title" />
+        <TextBlock Text="{Binding CurrentFileName}" FontSize="12" FontWeight="Medium"
+                   Foreground="{DynamicResource TextBody}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Text="{Binding CurrentSummary}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="ghost" Command="{Binding CopyCommand}" IsEnabled="{Binding CanCopy}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="Copy" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Classes="ghost" Command="{Binding OpenResultDirectoryCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <icons:SymbolIcon Symbol="FolderOpen" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding OpenOutputLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,300" ColumnSpacing="14">
+
+      <!-- 预览：窗口只显示当前这一条结果，不再提供结果列表 -->
+      <Border Grid.Column="0" Classes="card" Padding="0" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,10" ColumnSpacing="10">
+            <Border Background="{DynamicResource BgSunken}" CornerRadius="{DynamicResource RadiusControl}" Padding="2">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding TextModeLabel}"
+                             IsChecked="{Binding IsTextMode, Mode=TwoWay}" />
+                <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding LayoutModeLabel}"
+                             IsChecked="{Binding IsLayoutMode, Mode=TwoWay}" />
+                <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding RawModeLabel}"
+                             IsChecked="{Binding IsRawMode, Mode=TwoWay}" />
+              </StackPanel>
+            </Border>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Classes="icon sm" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanPrevious}">
+                <icons:SymbolIcon Symbol="ChevronLeft" FontSize="13" />
+              </Button>
+              <TextBlock Text="{Binding PageLabel}" Classes="hint" VerticalAlignment="Center" MinWidth="82"
+                         TextAlignment="Center" />
+              <Button Classes="icon sm" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNext}">
+                <icons:SymbolIcon Symbol="ChevronRight" FontSize="13" />
+              </Button>
+            </StackPanel>
+          </Grid>
+
+          <Border Grid.Row="1" Classes="divider" />
+
+          <Grid Grid.Row="2">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Lines}" Margin="0,8">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:PreviewLineViewModel">
+                    <Border Classes="preview-line" Classes.low="{Binding IsLowConfidence}" Margin="4,1">
+                      <Grid ColumnDefinitions="36,Auto,*,Auto" Margin="6,0" MinHeight="24">
+                        <TextBlock Text="{Binding Number}" Classes="stat-caption" VerticalAlignment="Top"
+                                   TextAlignment="Right" Margin="0,4,8,0" />
+                        <Border Grid.Column="1" Width="{Binding Indent}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap" FontSize="12.5"
+                                   LineHeight="22" Foreground="{DynamicResource TextPrimary}" />
+                        <TextBlock Grid.Column="3" Text="{Binding Meta}" Classes="stat-caption" Margin="8,4,10,0"
+                                   IsVisible="{Binding Meta, Converter={StaticResource StringNotEmpty}}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+
+            <StackPanel IsVisible="{Binding HasSelection, Converter={StaticResource InverseBool}}"
+                        VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+              <icons:SymbolIcon Symbol="DocumentText" FontSize="22" Foreground="{DynamicResource TextMuted}"
+                                HorizontalAlignment="Center" />
+              <TextBlock Text="{Binding EmptyHint}" Classes="hint" TextWrapping="Wrap" MaxWidth="360"
+                         TextAlignment="Center" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- 右侧信息 -->
+      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12">
+
+          <Border Classes="card" Padding="14">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding InfoTitle}" Classes="card-title" />
+              <Grid ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
+                <TextBlock Text="{Binding InfoEngineLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding EngineText}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Row="1" Text="{Binding InfoLanguageLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LanguageText}" FontSize="11" />
+                <TextBlock Grid.Row="2" Text="{Binding InfoPagesLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PageCountText}" FontSize="11" />
+                <TextBlock Grid.Row="3" Text="{Binding InfoDurationLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DurationText}" FontSize="11" />
+                <TextBlock Grid.Row="4" Text="{Binding InfoConfidenceLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ConfidenceText}" FontSize="11" />
+                <TextBlock Grid.Row="5" Text="{Binding InfoCompletedLabel}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CompletedText}" FontSize="11" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Padding="14" IsVisible="{Binding HasWarnings}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="{Binding WarningsTitle}" Classes="card-title" />
+              <ItemsControl ItemsSource="{Binding Warnings}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:WarningItemViewModel">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,3">
+                      <icons:SymbolIcon Symbol="Warning" FontSize="12" Foreground="{DynamicResource Warn}"
+                                        VerticalAlignment="Top" Margin="0,2,0,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource TextBody}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" Padding="14">
+            <StackPanel Spacing="10">
+              <TextBlock Text="{Binding ExportTitle}" Classes="card-title" />
+              <StackPanel Spacing="4">
+                <TextBlock Text="{Binding FormatLabel}" Classes="stat-label" />
+                <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FormatOption">
+                      <TextBlock Text="{Binding DisplayName}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </StackPanel>
+              <CheckBox Content="{Binding CoordinatesLabel}" IsChecked="{Binding IncludeCoordinates}" />
+              <CheckBox Content="{Binding ConfidenceLabel}" IsChecked="{Binding IncludeConfidence}" />
+              <CheckBox Content="{Binding MergePagesLabel}" IsChecked="{Binding MergePages}" />
+              <Button Classes="primary" Content="{Binding ExportLabel}" Command="{Binding ExportCommand}"
+                      IsEnabled="{Binding CanExport}" HorizontalAlignment="Stretch" />
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,71 @@
+# ============================================================
+# Subline / 声刻 —— 仓库忽略规则
+# 说明：本文件位于仓库根目录；源码位于 src/（App / Core / Media / Ai / Cli）。
+# ============================================================
+
+# ---------- .NET / MSBuild 构建产物 ----------
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+artifacts/
+publish/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.userprefs
+*.cache
+*.pdb
+*.nupkg
+*.snupkg
+project.lock.json
+project.fragment.lock.json
+msbuild.log
+*.tlog
+*.binlog
+
+# ---------- 测试与覆盖率 ----------
+[Tt]est[Rr]esult*/
+coverage/
+coverage.*
+*.coverage
+*.trx
+*.received.*
+
+# ---------- IDE / 编辑器 ----------
+.vs/
+.idea/
+.vscode/
+*.swp
+*~
+*.DotSettings.user
+
+# ---------- 本项目调试与测试临时产物 ----------
+# 按 AGENTS.md 约定：调试日志、脚本、截图、导出数据统一写入 .tmp/，不提交
+.tmp/
+*.log
+*.dmp
+*.stackdump
+
+# ---------- 操作系统 ----------
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# ---------- 本地发布/打包产物 ----------
+*.msi
+*.msix
+*.appx
+*.pkg
+
+src/SamStudio.Native/sam3/
+
+# ---------- 原生库产物（scripts/build-native.ps1 生成） ----------
+# 二进制由本地/CI 构建产生，不进版本库；打包时随安装包提供。
+src/SamStudio.Desktop/runtimes/

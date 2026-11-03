@@ -1,0 +1,330 @@
+using System.Text;
+using Glyphix.Core.Contracts;
+using Glyphix.Core.Domain;
+using Glyphix.Core.Manifests;
+using Microsoft.Extensions.Logging;
+
+namespace Glyphix.Ai;
+
+/// <summary>
+/// 模型目录客户端（设计文档 §10.2、§13.3）：
+/// 读取 catalog → 逐个拉取引擎/模型清单 → 组装领域描述；支持本地文件、远程清单、镜像回退与离线缓存。
+/// </summary>
+public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
+{
+    private const string CatalogFileName = "catalog.json";
+
+    private readonly ICatalogSourceProvider _sourceProvider;
+    private readonly IProxyEndpointProvider _proxy;
+    private readonly AiOptions _options;
+    private readonly ILogger<ModelCatalogClient> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public ModelCatalogClient(
+        ICatalogSourceProvider sourceProvider,
+        IProxyEndpointProvider proxy,
+        AiOptions options,
+        ILogger<ModelCatalogClient> logger)
+    {
+        _sourceProvider = sourceProvider;
+        _proxy = proxy;
+        _options = options;
+        _logger = logger;
+    }
+
+    public string? SourceDescription { get; private set; }
+
+    public bool UsingCache { get; private set; }
+
+    public bool UsingEmbedded { get; private set; }
+
+    public string? LastErrorMessageKey { get; private set; }
+
+    public async Task<IReadOnlyList<EngineDescriptor>> FetchCatalogAsync(CatalogQuery query, CancellationToken token)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            return await FetchCoreAsync(query, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private async Task<IReadOnlyList<EngineDescriptor>> FetchCoreAsync(CatalogQuery query, CancellationToken token)
+    {
+        var source = await _sourceProvider.ResolveAsync(token).ConfigureAwait(false);
+        var isEmbeddedSource = source.LocalPath is { } local && local == CatalogSourceProvider.EmbeddedMarker;
+
+        SourceDescription = isEmbeddedSource ? "embedded" : source.Description;
+        UsingCache = false;
+        UsingEmbedded = isEmbeddedSource;
+        LastErrorMessageKey = null;
+
+        var catalogText = await ReadCatalogAsync(source, query.ForceRefresh, token).ConfigureAwait(false);
+        var catalogResult = ManifestParser.ParseCatalog(catalogText);
+        if (!catalogResult.IsSuccess)
+        {
+            LastErrorMessageKey = catalogResult.Errors[0].MessageKey;
+            throw new CatalogException(catalogResult.Errors[0].MessageKey, catalogResult.Errors[0].Detail);
+        }
+
+        var catalog = catalogResult.Value!;
+        var baseDirectory = source.LocalPath is { } path && path != CatalogSourceProvider.EmbeddedMarker
+            ? Path.GetDirectoryName(Path.GetFullPath(path))
+            : null;
+
+        var enginesText = await ReadRelativeAsync(
+            catalog.EnginesManifest, source, baseDirectory, catalog.Mirrors, token).ConfigureAwait(false);
+        if (enginesText is null)
+        {
+            LastErrorMessageKey = "Catalog.Error.Unavailable";
+            throw new CatalogException("Catalog.Error.Unavailable", catalog.EnginesManifest);
+        }
+
+        var enginesResult = ManifestParser.ParseEngines(enginesText);
+        if (!enginesResult.IsSuccess)
+        {
+            LastErrorMessageKey = enginesResult.Errors[0].MessageKey;
+            throw new CatalogException(enginesResult.Errors[0].MessageKey, enginesResult.Errors[0].Detail);
+        }
+
+        var modelsText = await ReadRelativeAsync(
+            catalog.ModelsManifest, source, baseDirectory, catalog.Mirrors, token).ConfigureAwait(false);
+        if (modelsText is null)
+        {
+            LastErrorMessageKey = "Catalog.Error.Unavailable";
+            throw new CatalogException("Catalog.Error.Unavailable", catalog.ModelsManifest);
+        }
+
+        var modelsResult = ManifestParser.ParseModels(
+            modelsText, catalog.DownloadBaseUrl, catalog.Mirrors, catalog.MirrorRules);
+        if (!modelsResult.IsSuccess)
+        {
+            LastErrorMessageKey = modelsResult.Errors[0].MessageKey;
+            throw new CatalogException(modelsResult.Errors[0].MessageKey, modelsResult.Errors[0].Detail);
+        }
+
+        var catalogModels = modelsResult.Value!;
+        var engines = new List<EngineDescriptor>();
+        foreach (var engine in enginesResult.Value!)
+        {
+            token.ThrowIfCancellationRequested();
+
+            var models = new List<ModelManifest>(engine.Models.Count);
+            foreach (var modelId in engine.Models)
+            {
+                var manifest = catalogModels.FirstOrDefault(
+                    m => string.Equals(m.ModelId, modelId, StringComparison.Ordinal));
+
+                if (manifest is null)
+                {
+                    _logger.LogWarning("模型清单缺失：{ModelId}", modelId);
+                    continue;
+                }
+
+                models.Add(manifest);
+            }
+
+            engines.Add(ManifestParser.ToDescriptor(engine, models, query.Rid));
+        }
+
+        if (engines.Count == 0)
+        {
+            LastErrorMessageKey = "Catalog.Error.Empty";
+            throw new CatalogException("Catalog.Error.Empty");
+        }
+
+        return engines;
+    }
+
+    private async Task<string> ReadCatalogAsync(CatalogSource source, bool forceRefresh, CancellationToken token)
+    {
+        if (source.LocalPath is { } local)
+        {
+            if (local == CatalogSourceProvider.EmbeddedMarker)
+            {
+                return EmbeddedCatalog.TryRead(CatalogFileName)
+                       ?? throw new CatalogException("Catalog.Error.Unavailable", "embedded catalog missing");
+            }
+
+            if (!File.Exists(local))
+            {
+                throw new CatalogException("Catalog.Error.NotFound", local);
+            }
+
+            return await File.ReadAllTextAsync(local, Encoding.UTF8, token).ConfigureAwait(false);
+        }
+
+        var cachePath = Path.Combine(_options.CacheDirectory, CatalogFileName);
+        if (!forceRefresh && TryReadCache(cachePath, out var cached) && IsUsableCatalog(cached))
+        {
+            UsingCache = true;
+            LastErrorMessageKey = "Catalog.Status.UsingCache";
+            return cached;
+        }
+
+        if (source.RemoteUri is { } remote)
+        {
+            var text = await TryFetchAsync(remote, token).ConfigureAwait(false);
+            if (text is not null)
+            {
+                WriteCache(cachePath, text);
+                return text;
+            }
+
+            _logger.LogWarning("清单拉取失败，尝试缓存/内置清单：{Uri}", remote);
+
+            if (TryReadCache(cachePath, out cached, ignoreAge: true) && IsUsableCatalog(cached))
+            {
+                UsingCache = true;
+                LastErrorMessageKey = "Catalog.Status.UsingCache";
+                return cached;
+            }
+
+            if (EmbeddedCatalog.TryRead(CatalogFileName) is { } embedded)
+            {
+                UsingEmbedded = true;
+                SourceDescription = "embedded";
+                LastErrorMessageKey = "Catalog.Status.UsingEmbedded";
+                return embedded;
+            }
+        }
+
+        throw new CatalogException("Catalog.Error.Unavailable");
+    }
+
+    /// <summary>
+    /// 旧版本缓存可能是合并前的清单格式（engines[] 索引 + 分文件），解析失败即视为无效缓存，
+    /// 避免升级后启动直接报错；无效缓存会继续走远端/内置清单。
+    /// </summary>
+    private static bool IsUsableCatalog(string json) => ManifestParser.ParseCatalog(json).IsSuccess;
+
+    private async Task<string?> ReadRelativeAsync(
+        string relativePath,
+        CatalogSource source,
+        string? baseDirectory,
+        IReadOnlyList<string> mirrors,
+        CancellationToken token)
+    {
+        var embedded = EmbeddedCatalog.TryRead(relativePath);
+        if (embedded is not null && source.LocalPath == CatalogSourceProvider.EmbeddedMarker)
+        {
+            UsingEmbedded = true;
+            return embedded;
+        }
+
+        if (baseDirectory is not null)
+        {
+            var localFile = Path.Combine(baseDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(localFile))
+            {
+                return await File.ReadAllTextAsync(localFile, Encoding.UTF8, token).ConfigureAwait(false);
+            }
+
+            return embedded;
+        }
+
+        var cachePath = Path.Combine(_options.CacheDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        var primary = ManifestParser.ResolveUrl(source.RemoteUri?.ToString(), relativePath);
+        var urls = new List<string>();
+        if (primary is not null)
+        {
+            urls.Add(primary);
+        }
+
+        foreach (var mirror in mirrors)
+        {
+            if (ManifestParser.ResolveUrl(mirror, relativePath) is { } mirrored)
+            {
+                urls.Add(mirrored);
+            }
+        }
+
+        foreach (var url in urls)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
+            {
+                continue;
+            }
+
+            var text = await TryFetchAsync(uri, token).ConfigureAwait(false);
+            if (text is not null)
+            {
+                WriteCache(cachePath, text);
+                return text;
+            }
+
+            _logger.LogWarning("清单镜像失败：{Uri}", uri);
+        }
+
+        if (TryReadCache(cachePath, out var cached, ignoreAge: true))
+        {
+            UsingCache = true;
+            return cached;
+        }
+
+        return embedded;
+    }
+
+    private async Task<string?> TryFetchAsync(Uri uri, CancellationToken token)
+    {
+        try
+        {
+            var proxy = await _proxy.ResolveAsync(token).ConfigureAwait(false);
+            using var client = HttpClientFactory.Create(proxy, _options.HttpTimeout);
+            return await client.GetStringAsync(uri, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        {
+            _logger.LogWarning(ex, "清单 HTTP 请求失败：{Uri}", uri);
+            return null;
+        }
+    }
+
+    private bool TryReadCache(string path, out string text, bool ignoreAge = false)
+    {
+        text = string.Empty;
+        if (!File.Exists(path))
+        {
+            return false;
+        }
+
+        if (!ignoreAge && DateTimeOffset.UtcNow - File.GetLastWriteTimeUtc(path) > _options.CacheMaxAge)
+        {
+            return false;
+        }
+
+        try
+        {
+            text = File.ReadAllText(path, Encoding.UTF8);
+            return true;
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "读取清单缓存失败：{Path}", path);
+            return false;
+        }
+    }
+
+    private void WriteCache(string path, string text)
+    {
+        try
+        {
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.WriteAllText(path, text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch (IOException ex)
+        {
+            // 缓存写盘失败只影响下次启动速度，可回退（规范 §14）。
+            _logger.LogWarning(ex, "写入清单缓存失败：{Path}", path);
+        }
+    }
+}

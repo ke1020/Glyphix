@@ -1,0 +1,211 @@
+{
+  "schemaVersion": 1,
+  "engines": [
+    {
+      "schemaVersion": 1,
+      "id": "glm-ocr",
+      "displayNameKey": "Engine.GlmOcr.Name",
+      "version": "0.9.0",
+      "runtimeKind": "QuantizedLlm",
+      "capabilities": [
+        "PrintedText",
+        "Formula",
+        "Table",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "glm-ocr-0.9b"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "0.9B",
+      "distribution": "OnDemand"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "lfm2-5-vl-450m",
+      "displayNameKey": "Engine.Lfm25Vl.Name",
+      "version": "0.4.5",
+      "runtimeKind": "OptionalLarge",
+      "capabilities": [
+        "PrintedText",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "lfm2-5-vl-450m-base"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "0.45B",
+      "distribution": "OnDemand"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "minicpm-ocr",
+      "displayNameKey": "Engine.MiniCpmOcr.Name",
+      "version": "1.3.0",
+      "runtimeKind": "QuantizedLlm",
+      "capabilities": [
+        "PrintedText",
+        "Table",
+        "Formula",
+        "KeyValue",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "minicpm-ocr-1.3b"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "1.3B",
+      "distribution": "OnDemand"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "ppocr-v5-mobile",
+      "displayNameKey": "Engine.PpOcrV5Mobile.Name",
+      "version": "5.0.2",
+      "runtimeKind": "NativeCpu",
+      "capabilities": [
+        "PrintedText",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "ppocr-v5-mobile-cn",
+        "ppocr-v5-mobile-multi",
+        "ppocr-v5-table",
+        "ppocr-v5-handwriting"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "0.07B",
+      "distribution": "Bundled"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "ppocr-v6",
+      "displayNameKey": "Engine.PpOcrV6.Name",
+      "version": "6.0.0",
+      "runtimeKind": "NativeCpu",
+      "capabilities": [
+        "PrintedText",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "ppocr-v6-tiny",
+        "ppocr-v6-small",
+        "ppocr-v6-medium"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "det+rec",
+      "distribution": "OnDemand",
+      "adapter": "ppocr-onnx"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "qwen3-vl-2b",
+      "displayNameKey": "Engine.Qwen3Vl.Name",
+      "version": "3.0.0",
+      "runtimeKind": "OptionalLarge",
+      "capabilities": [
+        "PrintedText",
+        "MultiLanguage",
+        "KeyValue"
+      ],
+      "supportedRids": [
+        "osx-arm64",
+        "linux-x64"
+      ],
+      "models": [
+        "qwen3-vl-2b-base"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "2B",
+      "distribution": "OnDemand"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "xiaomi-ocr-0",
+      "displayNameKey": "Engine.XiaomiOcr.Name",
+      "version": "0.8.0",
+      "runtimeKind": "QuantizedLlm",
+      "capabilities": [
+        "PrintedText",
+        "Table",
+        "KeyValue",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "xiaomi-ocr-0-base"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "0.8B",
+      "distribution": "OnDemand"
+    }
+  ]
+}

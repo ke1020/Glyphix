@@ -1,0 +1,45 @@
+using Glyphix.Core.Domain;
+
+namespace Glyphix.Core.Contracts;
+
+/// <summary>清单源解析（设计文档 §10.2）：远程 URL、本地文件或内置离线清单。</summary>
+public interface ICatalogSourceProvider
+{
+    Task<CatalogSource> ResolveAsync(CancellationToken token);
+}
+
+/// <summary>模型目录客户端：拉取 catalog + engine/model 清单并组装为领域描述。</summary>
+public interface IModelCatalogClient
+{
+    Task<IReadOnlyList<EngineDescriptor>> FetchCatalogAsync(CatalogQuery query, CancellationToken token);
+}
+
+/// <summary>下载服务（内部封装断点续传、SHA-256 校验与 RID 校验）。</summary>
+public interface IDownloadService
+{
+    Task<DownloadResult> DownloadAsync(
+        DownloadRequest request,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken token);
+}
+
+/// <summary>模型安装服务：staging → 校验 → 原子切换（设计文档 §10.3）。</summary>
+public interface IModelInstallService
+{
+    Task<ModelInstallState> GetStateAsync(string modelId, CancellationToken token);
+
+    Task InstallAsync(string modelId, IProgress<ModelInstallProgress>? progress, CancellationToken token);
+
+    Task UpdateAsync(string modelId, IProgress<ModelInstallProgress>? progress, CancellationToken token);
+
+    Task UninstallAsync(string modelId, CancellationToken token);
+
+    /// <summary>随包安装的模型标记为已安装（首次启动时调用一次）。</summary>
+    Task EnsureBundledModelsAsync(CancellationToken token);
+}
+
+/// <summary>导出服务：落盘由实现负责，格式化在 Core（设计文档 §10.5）。</summary>
+public interface IExportService
+{
+    Task<ExportResult> ExportAsync(OcrResult result, ExportRequest request, CancellationToken token);
+}

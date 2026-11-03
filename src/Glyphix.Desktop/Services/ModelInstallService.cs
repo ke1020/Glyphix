@@ -1,0 +1,637 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using Glyphix.Core.Contracts;
+using Glyphix.Core.Domain;
+using Glyphix.Core.Manifests;
+using Glyphix.Core.Services;
+using Glyphix.Platform;
+using Microsoft.Extensions.Logging;
+
+namespace Glyphix.Desktop.Services;
+
+/// <summary>
+/// 模型安装（设计文档 §10.3、§13.4）：下载 → 校验 → 解压到 staging → 原子切换 → 清理旧版本。
+/// 目录布局：{ModelDirectory}/{engineId}/{modelId}/{version}/ + active.json。
+/// 随包模型（Distribution=Bundled）在首次启动时写入安装标记（真实权重随安装包分发）。
+/// </summary>
+public sealed class ModelInstallService : IModelInstallService
+{
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
+
+    private readonly IEngineRegistry _registry;
+    private readonly IDownloadService _downloads;
+    private readonly IAppPaths _paths;
+    private readonly IPlatformService _platform;
+    private readonly ILogger<ModelInstallService> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public ModelInstallService(
+        IEngineRegistry registry,
+        IDownloadService downloads,
+        IAppPaths paths,
+        IPlatformService platform,
+        ILogger<ModelInstallService> logger)
+    {
+        _registry = registry;
+        _downloads = downloads;
+        _paths = paths;
+        _platform = platform;
+        _logger = logger;
+    }
+
+    public async Task<ModelInstallState> GetStateAsync(string modelId, CancellationToken token)
+    {
+        var (engine, model) = Find(modelId);
+        if (engine is null || model is null)
+        {
+            return ModelInstallState.NotInstalled;
+        }
+
+        var root = ModelRoot(engine.Id, model.ModelId);
+        var active = await ReadActiveAsync(root, token).ConfigureAwait(false);
+        if (active?.Version is { Length: > 0 } installedVersion)
+        {
+            return VersionComparer.IsNewer(model.Version, installedVersion)
+                ? ModelInstallState.UpdateAvailable
+                : ModelInstallState.Installed;
+        }
+
+        // 手工 sideload（把模型文件直接放到目录里）没有 active.json，
+        // 此时文件已存在就应视为可用，避免“能识别但界面显示未安装”的矛盾。
+        if (HasModelFiles(root))
+        {
+            return ModelInstallState.Installed;
+        }
+
+        return model.Files.Count == 0
+               && string.IsNullOrWhiteSpace(model.DownloadUrl)
+               && engine.Distribution != EngineDistribution.Bundled
+            ? ModelInstallState.Unsupported
+            : ModelInstallState.NotInstalled;
+    }
+
+    private static bool HasModelFiles(string root) =>
+        Directory.Exists(root) &&
+        Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories).Any();
+
+    public async Task InstallAsync(
+        string modelId,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token)
+    {
+        await _gate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            var (engine, model) = Find(modelId);
+            if (engine is null || model is null)
+            {
+                throw new ModelInstallException("Install.Error.ModelNotFound", detail: modelId);
+            }
+
+            if (model.Files.Count == 0 && string.IsNullOrWhiteSpace(model.DownloadUrl))
+            {
+                if (engine.Distribution == EngineDistribution.Bundled)
+                {
+                    await MarkBundledAsync(engine, model, token).ConfigureAwait(false);
+                    progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
+                    return;
+                }
+
+                throw new ModelInstallException("Install.Error.PackageMissing", detail: model.ModelId);
+            }
+
+            var root = ModelRoot(engine.Id, model.ModelId);
+            var staging = Path.Combine(_paths.StagingDirectory, model.ModelId, model.Version);
+
+            // 清单声明 files 时按文件逐个下载（det/rec/字典），否则回落到整包 zip 流程。
+            if (model.Files.Count > 0)
+            {
+                await InstallFilesAsync(engine, model, root, staging, progress, token).ConfigureAwait(false);
+                return;
+            }
+
+            var packagePath = Path.Combine(
+                _paths.DownloadDirectory,
+                FileNameSanitizer.Sanitize($"{model.ModelId}-{model.Version}.zip", FileNamePlatformOf(_platform.Kind)));
+
+            try
+            {
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, 0, null));
+
+                var downloadProgress = new Progress<DownloadProgress>(value =>
+                    progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, value.Progress, null)));
+
+                var downloaded = await DownloadWithMirrorsAsync(
+                    model.DownloadUrl,
+                    model.DownloadMirrors,
+                    string.IsNullOrWhiteSpace(model.Sha256) ? null : model.Sha256,
+                    packagePath,
+                    downloadProgress,
+                    token,
+                    _platform.RuntimeIdentifier).ConfigureAwait(false);
+
+                if (!downloaded.Success)
+                {
+                    throw new ModelInstallException(downloaded.ErrorMessageKey ?? "Install.Error.DownloadFailed");
+                }
+
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.85, null));
+
+                if (Directory.Exists(staging))
+                {
+                    Directory.Delete(staging, recursive: true);
+                }
+
+                Directory.CreateDirectory(staging);
+                ZipFile.ExtractToDirectory(packagePath, staging, overwriteFiles: true);
+
+                var metadata = new InstallMetadata(
+                    model.ModelId, engine.Id, model.Version, downloaded.Sha256 ?? model.Sha256, false, DateTimeOffset.UtcNow);
+                await File.WriteAllTextAsync(
+                    Path.Combine(staging, "install.json"),
+                    JsonSerializer.Serialize(metadata, JsonOptions),
+                    new UTF8Encoding(false),
+                    token).ConfigureAwait(false);
+
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0.92, null));
+
+                var versionDirectory = Path.Combine(root, model.Version);
+                if (Directory.Exists(versionDirectory))
+                {
+                    Directory.Delete(versionDirectory, recursive: true);
+                }
+
+                Directory.CreateDirectory(root);
+                Directory.Move(staging, versionDirectory);
+
+                await WriteActiveAsync(root, model.Version, token).ConfigureAwait(false);
+                CleanupOldVersions(root, model.Version);
+
+                TryDelete(packagePath);
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
+                _logger.LogInformation("模型安装完成：{ModelId} v{Version}", model.ModelId, model.Version);
+            }
+            catch (OperationCanceledException)
+            {
+                TryDeleteDirectory(staging);
+                throw;
+            }
+            catch (ModelInstallException)
+            {
+                TryDeleteDirectory(staging);
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                TryDeleteDirectory(staging);
+                _logger.LogError(ex, "模型安装失败：{ModelId}", model.ModelId);
+                throw new ModelInstallException("Install.Error.ExtractFailed", detail: ex.Message);
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// 按清单声明的 files 逐文件安装：下载到下载目录（保留 .part 以支持断点续传）→
+    /// 校验 SHA-256 → 转换（Paddle 字典）→ 复制到 staging → 原子切换。
+    /// </summary>
+    private async Task InstallFilesAsync(
+        EngineDescriptor engine,
+        ModelDescriptor model,
+        string root,
+        string staging,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token)
+    {
+        var cacheRoot = Path.Combine(
+            _paths.DownloadDirectory,
+            FileNameSanitizer.Sanitize($"{model.ModelId}-{model.Version}", FileNamePlatformOf(_platform.Kind)));
+
+        var installed = new List<InstalledFile>(model.Files.Count);
+        var totalBytes = model.Files.Sum(static file => Math.Max(file.Size, 0));
+        var completedBytes = 0d;
+
+        try
+        {
+            progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, 0, null));
+            Directory.CreateDirectory(cacheRoot);
+
+            if (Directory.Exists(staging))
+            {
+                Directory.Delete(staging, recursive: true);
+            }
+
+            Directory.CreateDirectory(staging);
+
+            for (var index = 0; index < model.Files.Count; index++)
+            {
+                token.ThrowIfCancellationRequested();
+                var file = model.Files[index];
+
+                var localPath = Path.Combine(cacheRoot, file.Path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
+
+                var start = completedBytes;
+                var fileBytes = Math.Max(file.Size, 0);
+                var lastReported = -1d;
+
+                // 每个文件按 90% 下载 + 10% 落盘分配进度区间，文件切换时进度条不会长时间不动。
+                const double downloadShare = 0.9;
+
+                void Report(double within, double fallback)
+                {
+                    var fraction = totalBytes > 0
+                        ? Math.Clamp((start + within) / totalBytes, 0, 1)
+                        : Math.Clamp(fallback, 0, 1);
+
+                    // 下载层每 80KB 回调一次，直接转发会把 UI 线程淹没（进度条卡住后跳变）。
+                    if (fraction < 1 && Math.Abs(fraction - lastReported) < 0.005)
+                    {
+                        return;
+                    }
+
+                    lastReported = fraction;
+                    progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, fraction, null));
+                }
+
+                var fileProgress = new SyncProgress<DownloadProgress>(value =>
+                {
+                    // 服务端不返回 Content-Length 时 DownloadService 的 Progress 恒为 0，
+                    // 用清单声明的大小按已收字节兜底，避免进度条一直停在 0%。
+                    var received = value.Progress > 0
+                        ? value.Progress * fileBytes
+                        : fileBytes > 0
+                            ? Math.Min(value.BytesReceived, fileBytes)
+                            : 0;
+
+                    Report(received * downloadShare, value.Progress);
+                });
+
+                var downloaded = await DownloadWithMirrorsAsync(
+                    file.Url, file.Mirrors, file.Sha256, localPath, fileProgress, token).ConfigureAwait(false);
+                if (!downloaded.Success)
+                {
+                    throw new ModelInstallException(
+                        downloaded.ErrorMessageKey ?? "Install.Error.DownloadFailed",
+                        detail: file.Path);
+                }
+
+                Report(fileBytes * downloadShare, downloadShare);
+
+                var targetPath = Path.Combine(staging, file.Path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+
+                if (file.IsPaddleCharset)
+                {
+                    // inference.yml 内联 character_dict，转成每行一个 token 的字典。
+                    var yaml = await File.ReadAllTextAsync(localPath, Encoding.UTF8, token).ConfigureAwait(false);
+                    if (!PaddleCharsetExtractor.TryExtract(yaml, out var charset))
+                    {
+                        throw new ModelInstallException("Install.Error.ExtractFailed", detail: file.Path);
+                    }
+
+                    await File.WriteAllTextAsync(
+                        targetPath,
+                        PaddleCharsetExtractor.ToKeysFile(charset),
+                        new UTF8Encoding(false),
+                        token).ConfigureAwait(false);
+                }
+                else
+                {
+                    // 同步 File.Copy 会阻塞调用线程（安装通常仍在 UI 线程），大模型会卡住进度条。
+                    await CopyFileAsync(
+                        localPath,
+                        targetPath,
+                        copied => Report(
+                            fileBytes * downloadShare + copied * (1 - downloadShare),
+                            fileBytes > 0 ? (double)copied / fileBytes : 0),
+                        token).ConfigureAwait(false);
+                }
+
+                installed.Add(new InstalledFile(file.Path, downloaded.Sha256 ?? string.Empty, new FileInfo(targetPath).Length));
+                completedBytes += fileBytes;
+                Report(fileBytes, 1);
+            }
+
+            progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.85, null));
+
+            var metadata = new InstallMetadata(
+                model.ModelId, engine.Id, model.Version, string.Empty, false, DateTimeOffset.UtcNow)
+            {
+                Files = installed
+            };
+
+            await File.WriteAllTextAsync(
+                Path.Combine(staging, "install.json"),
+                JsonSerializer.Serialize(metadata, JsonOptions),
+                new UTF8Encoding(false),
+                token).ConfigureAwait(false);
+
+            progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0.92, null));
+
+            var versionDirectory = Path.Combine(root, model.Version);
+            if (Directory.Exists(versionDirectory))
+            {
+                Directory.Delete(versionDirectory, recursive: true);
+            }
+
+            Directory.CreateDirectory(root);
+            Directory.Move(staging, versionDirectory);
+
+            await WriteActiveAsync(root, model.Version, token).ConfigureAwait(false);
+            CleanupOldVersions(root, model.Version);
+
+            TryDeleteDirectory(cacheRoot);
+            progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
+            _logger.LogInformation(
+                "模型安装完成（按文件）：{ModelId} v{Version}，{Count} 个文件",
+                model.ModelId,
+                model.Version,
+                installed.Count);
+        }
+        catch (OperationCanceledException)
+        {
+            TryDeleteDirectory(staging);
+            throw;
+        }
+        catch (ModelInstallException)
+        {
+            TryDeleteDirectory(staging);
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            TryDeleteDirectory(staging);
+            _logger.LogError(ex, "模型安装失败：{ModelId}", model.ModelId);
+            throw new ModelInstallException("Install.Error.ExtractFailed", detail: ex.Message);
+        }
+    }
+
+    /// <summary>主地址失败时按镜像列表顺序回退；.part 保留以支持续传。</summary>
+    private async Task<DownloadResult> DownloadWithMirrorsAsync(
+        string url,
+        IReadOnlyList<string> mirrors,
+        string? sha256,
+        string destination,
+        IProgress<DownloadProgress>? progress,
+        CancellationToken token,
+        string? expectedRid = null)
+    {
+        var urls = new List<string> { url };
+        urls.AddRange(mirrors.Where(mirror => !urls.Contains(mirror, StringComparer.Ordinal)));
+
+        DownloadResult? last = null;
+        foreach (var candidate in urls)
+        {
+            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
+            {
+                continue;
+            }
+
+            var result = await _downloads.DownloadAsync(
+                new DownloadRequest(uri, destination, sha256, AllowResume: true, ExpectedRid: expectedRid),
+                progress,
+                token).ConfigureAwait(false);
+
+            if (result.Success)
+            {
+                return result;
+            }
+
+            last = result;
+            _logger.LogWarning("下载失败，尝试备用地址：{Url}（{Error}）", candidate, result.ErrorMessageKey);
+        }
+
+        return last ?? new DownloadResult(false, null, null, 0, null, "Download.Error.Network");
+    }
+
+    public Task UpdateAsync(string modelId, IProgress<ModelInstallProgress>? progress, CancellationToken token) =>
+        InstallAsync(modelId, progress, token);
+
+    public Task UninstallAsync(string modelId, CancellationToken token)
+    {
+        var (engine, model) = Find(modelId);
+        if (engine is null || model is null)
+        {
+            return Task.CompletedTask;
+        }
+
+        var root = ModelRoot(engine.Id, model.ModelId);
+        try
+        {
+            if (Directory.Exists(root))
+            {
+                Directory.Delete(root, recursive: true);
+            }
+
+            _logger.LogInformation("模型已卸载：{ModelId}", model.ModelId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "卸载模型失败：{ModelId}", model.ModelId);
+            throw new ModelInstallException("Install.Error.UninstallFailed", detail: ex.Message);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public async Task EnsureBundledModelsAsync(CancellationToken token)
+    {
+        foreach (var engine in _registry.GetEngines())
+        {
+            if (engine.Distribution != EngineDistribution.Bundled)
+            {
+                continue;
+            }
+
+            foreach (var model in engine.Models)
+            {
+                var root = ModelRoot(engine.Id, model.ModelId);
+                var active = await ReadActiveAsync(root, token).ConfigureAwait(false);
+                if (active is not null)
+                {
+                    continue;
+                }
+
+                await MarkBundledAsync(engine, model, token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private async Task MarkBundledAsync(EngineDescriptor engine, ModelDescriptor model, CancellationToken token)
+    {
+        var root = ModelRoot(engine.Id, model.ModelId);
+        var versionDirectory = Path.Combine(root, model.Version);
+        Directory.CreateDirectory(versionDirectory);
+
+        var metadata = new InstallMetadata(
+            model.ModelId, engine.Id, model.Version, model.Sha256, true, DateTimeOffset.UtcNow);
+        await File.WriteAllTextAsync(
+            Path.Combine(versionDirectory, "install.json"),
+            JsonSerializer.Serialize(metadata, JsonOptions),
+            new UTF8Encoding(false),
+            token).ConfigureAwait(false);
+
+        await WriteActiveAsync(root, model.Version, token).ConfigureAwait(false);
+        _logger.LogInformation("随包模型标记为已安装：{ModelId} v{Version}", model.ModelId, model.Version);
+    }
+
+    private static async Task<ActiveModel?> ReadActiveAsync(string root, CancellationToken token)
+    {
+        var path = Path.Combine(root, "active.json");
+        if (!File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var text = await File.ReadAllTextAsync(path, Encoding.UTF8, token).ConfigureAwait(false);
+            return JsonSerializer.Deserialize<ActiveModel>(text, JsonOptions);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static Task WriteActiveAsync(string root, string version, CancellationToken token)
+    {
+        Directory.CreateDirectory(root);
+        var path = Path.Combine(root, "active.json");
+        var payload = new ActiveModel(version, DateTimeOffset.UtcNow);
+        return File.WriteAllTextAsync(
+            path,
+            JsonSerializer.Serialize(payload, JsonOptions),
+            new UTF8Encoding(false),
+            token);
+    }
+
+    private void CleanupOldVersions(string root, string keepVersion)
+    {
+        try
+        {
+            foreach (var directory in Directory.EnumerateDirectories(root))
+            {
+                if (!string.Equals(Path.GetFileName(directory), keepVersion, StringComparison.Ordinal))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 旧版本清理失败不影响新版本可用（规范 §14）。
+            _logger.LogWarning(ex, "清理旧模型版本失败：{Root}", root);
+        }
+    }
+
+    private (EngineDescriptor? Engine, ModelDescriptor? Model) Find(string modelId)
+    {
+        foreach (var engine in _registry.GetEngines())
+        {
+            var model = engine.Models.FirstOrDefault(
+                item => string.Equals(item.ModelId, modelId, StringComparison.Ordinal));
+            if (model is not null)
+            {
+                return (engine, model);
+            }
+        }
+
+        return (null, null);
+    }
+
+    private string ModelRoot(string engineId, string modelId) =>
+        Path.Combine(_paths.ModelDirectory, engineId, modelId);
+
+    private static FileNamePlatform FileNamePlatformOf(PlatformKind kind) => kind switch
+    {
+        PlatformKind.Windows => FileNamePlatform.Windows,
+        PlatformKind.MacOS => FileNamePlatform.MacOS,
+        _ => FileNamePlatform.Linux
+    };
+
+    private static void TryDelete(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 忽略：下次安装会覆盖。
+        }
+    }
+
+    /// <summary>流式异步复制，避免大模型安装时阻塞 UI 线程；逐块回调已复制字节数以驱动进度。</summary>
+    private static async Task CopyFileAsync(
+        string source,
+        string destination,
+        Action<long>? onProgress,
+        CancellationToken token)
+    {
+        const int bufferSize = 81920;
+
+        await using var input = new FileStream(
+            source, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize, useAsync: true);
+        await using var output = new FileStream(
+            destination, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize, useAsync: true);
+
+        var buffer = new byte[bufferSize];
+        long copied = 0;
+        int read;
+        while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+        {
+            await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+            copied += read;
+            onProgress?.Invoke(copied);
+        }
+    }
+
+    private static void TryDeleteDirectory(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                Directory.Delete(path, recursive: true);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 忽略：staging 由后续安装清理。
+        }
+    }
+
+    /// <summary>
+    /// 同步转发的进度实现：下载线程直接调用，不再经过 <see cref="Progress{T}"/> 的同步上下文投递，
+    /// 避免“下载线程 → UI → 再投递”的双重排队把 UI 卡住。
+    /// </summary>
+    private sealed class SyncProgress<T>(Action<T> handler) : IProgress<T>
+    {
+        public void Report(T value) => handler(value);
+    }
+
+    private sealed record ActiveModel(string Version, DateTimeOffset InstalledAt);
+
+    private sealed record InstallMetadata(
+        string ModelId,
+        string EngineId,
+        string Version,
+        string Sha256,
+        bool Bundled,
+        DateTimeOffset InstalledAt)
+    {
+        /// <summary>按文件安装时记录每个文件的哈希与落盘大小；整包安装为 null。</summary>
+        public IReadOnlyList<InstalledFile>? Files { get; init; }
+    }
+
+    private sealed record InstalledFile(string Path, string Sha256, long Size);
+}

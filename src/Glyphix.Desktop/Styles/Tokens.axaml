@@ -1,0 +1,118 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="using:System">
+
+  <!--
+    设计令牌（规范 §7）：颜色全部带语义名，深浅色只在 ThemeDictionaries 内覆盖。
+    间距/圆角/字号为固定令牌，不随主题变化。
+  -->
+  <ResourceDictionary.ThemeDictionaries>
+
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="BgApp" Color="#141619" />
+      <SolidColorBrush x:Key="BgRaised" Color="#1A1D22" />
+      <SolidColorBrush x:Key="BgOverlay" Color="#20242A" />
+      <SolidColorBrush x:Key="BgCard" Color="#20242A" />
+      <SolidColorBrush x:Key="BgHover" Color="#272C33" />
+      <SolidColorBrush x:Key="BgSunken" Color="#121418" />
+      <SolidColorBrush x:Key="BgInput" Color="#1B1F24" />
+      <SolidColorBrush x:Key="Stroke" Color="#2C323A" />
+      <SolidColorBrush x:Key="StrokeStrong" Color="#3A414B" />
+
+      <SolidColorBrush x:Key="TextPrimary" Color="#E7EAF0" />
+      <SolidColorBrush x:Key="TextBody" Color="#B3BAC6" />
+      <SolidColorBrush x:Key="TextMuted" Color="#7B8492" />
+      <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF" />
+
+      <SolidColorBrush x:Key="Accent" Color="#4F8CFF" />
+      <SolidColorBrush x:Key="AccentHover" Color="#6BA0FF" />
+      <SolidColorBrush x:Key="AccentPressed" Color="#3D74D8" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#244F8CFF" />
+      <SolidColorBrush x:Key="AccentSoftStrong" Color="#3D4F8CFF" />
+      <!-- 列表选中项：实心强调底 + 白字（不用半透明叠加，避免出现蓝灰混色） -->
+      <SolidColorBrush x:Key="AccentSelection" Color="#1967D2" />
+
+      <SolidColorBrush x:Key="Success" Color="#3FB950" />
+      <SolidColorBrush x:Key="SuccessSoft" Color="#243FB950" />
+      <SolidColorBrush x:Key="Warn" Color="#D9A53A" />
+      <SolidColorBrush x:Key="WarnSoft" Color="#24D9A53A" />
+      <SolidColorBrush x:Key="Danger" Color="#F0616D" />
+      <SolidColorBrush x:Key="DangerSoft" Color="#24F0616D" />
+      <SolidColorBrush x:Key="DangerHover" Color="#E5484D" />
+
+      <SolidColorBrush x:Key="OverlayScrim" Color="#B3050608" />
+      <SolidColorBrush x:Key="Shadow" Color="#40000000" />
+
+      <Color x:Key="SystemAccentColor">#4F8CFF</Color>
+      <Color x:Key="SystemAccentColorLight1">#6BA0FF</Color>
+      <Color x:Key="SystemAccentColorDark1">#3D74D8</Color>
+    </ResourceDictionary>
+
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="BgApp" Color="#F3F4F7" />
+      <SolidColorBrush x:Key="BgRaised" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="BgOverlay" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="BgCard" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="BgHover" Color="#EDF0F5" />
+      <SolidColorBrush x:Key="BgSunken" Color="#E9ECF1" />
+      <SolidColorBrush x:Key="BgInput" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Stroke" Color="#DDE2EA" />
+      <SolidColorBrush x:Key="StrokeStrong" Color="#C6CEDA" />
+
+      <SolidColorBrush x:Key="TextPrimary" Color="#16191F" />
+      <SolidColorBrush x:Key="TextBody" Color="#444C5A" />
+      <SolidColorBrush x:Key="TextMuted" Color="#6B7484" />
+      <SolidColorBrush x:Key="TextOnAccent" Color="#FFFFFF" />
+
+      <SolidColorBrush x:Key="Accent" Color="#2F6BE0" />
+      <SolidColorBrush x:Key="AccentHover" Color="#4A82EC" />
+      <SolidColorBrush x:Key="AccentPressed" Color="#2456B8" />
+      <SolidColorBrush x:Key="AccentSoft" Color="#1A2F6BE0" />
+      <SolidColorBrush x:Key="AccentSoftStrong" Color="#2E2F6BE0" />
+      <!-- 列表选中项：实心强调底 + 白字（不用半透明叠加，避免出现蓝灰混色） -->
+      <SolidColorBrush x:Key="AccentSelection" Color="#1967D2" />
+
+      <SolidColorBrush x:Key="Success" Color="#1A7F37" />
+      <SolidColorBrush x:Key="SuccessSoft" Color="#1A1A7F37" />
+      <SolidColorBrush x:Key="Warn" Color="#A06A00" />
+      <SolidColorBrush x:Key="WarnSoft" Color="#1AA06A00" />
+      <SolidColorBrush x:Key="Danger" Color="#C8404B" />
+      <SolidColorBrush x:Key="DangerSoft" Color="#1AC8404B" />
+      <SolidColorBrush x:Key="DangerHover" Color="#B4383F" />
+
+      <SolidColorBrush x:Key="OverlayScrim" Color="#59000000" />
+      <SolidColorBrush x:Key="Shadow" Color="#26000000" />
+
+      <Color x:Key="SystemAccentColor">#2F6BE0</Color>
+      <Color x:Key="SystemAccentColorLight1">#4A82EC</Color>
+      <Color x:Key="SystemAccentColorDark1">#2456B8</Color>
+    </ResourceDictionary>
+
+  </ResourceDictionary.ThemeDictionaries>
+
+  <!-- 字体 -->
+  <FontFamily x:Key="FontFamilyUi">Segoe UI Variable Text, Segoe UI, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, Inter, sans-serif</FontFamily>
+  <FontFamily x:Key="FontFamilyMono">Cascadia Mono, JetBrains Mono, Consolas, SF Mono, Menlo, monospace</FontFamily>
+
+  <!-- 字号（原型的 .page-title 为 18px） -->
+  <sys:Double x:Key="FontSizePageTitle">18</sys:Double>
+  <sys:Double x:Key="FontSizeSection">14</sys:Double>
+  <sys:Double x:Key="FontSizeBody">12</sys:Double>
+  <sys:Double x:Key="FontSizeSmall">11</sys:Double>
+  <sys:Double x:Key="FontSizeTiny">10</sys:Double>
+  <sys:Double x:Key="FontSizeStat">16</sys:Double>
+
+  <!-- 圆角（原型：window 12 / card 12 / button 8 / input 8 / chip pill / dialog 16 / small 6） -->
+  <CornerRadius x:Key="RadiusWindow">12</CornerRadius>
+  <CornerRadius x:Key="RadiusCard">12</CornerRadius>
+  <CornerRadius x:Key="RadiusControl">8</CornerRadius>
+  <CornerRadius x:Key="RadiusSmall">6</CornerRadius>
+  <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+  <!-- 间距（原型 .page: padding 22px 24px） -->
+  <Thickness x:Key="PagePadding">24,22</Thickness>
+  <Thickness x:Key="CardPadding">14</Thickness>
+  <Thickness x:Key="ControlPadding">12,6</Thickness>
+  <Thickness x:Key="SmallPadding">8,4</Thickness>
+
+</ResourceDictionary>
