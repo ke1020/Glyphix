@@ -19,7 +19,8 @@ public sealed class OverrideDialogViewModel : ViewModelBase
     private readonly IReadOnlyList<LanguageOption> _languageOptions;
 
     private BatchTaskItemViewModel? _task;
-    private BatchOptions _batchOptions = new("ppocr-v5-mobile", "auto", true, 1, new Dictionary<string, string>());
+    private BatchOptions _batchOptions =
+        new(ParameterMergeService.FallbackEngineId, "auto", true, 1, new Dictionary<string, string>());
     private EngineOption? _selectedEngine;
     private LanguageOption? _selectedLanguage;
     private LayoutOption? _selectedLayout;

@@ -70,9 +70,44 @@ public sealed class NavItemViewModel : ObservableObject, IDisposable
 }
 
 /// <summary>引擎下拉项；“继承应用默认”用 EngineId=null 表示。</summary>
-public sealed record EngineOption(string? EngineId, string DisplayName)
+public sealed record EngineOption(string? EngineId, string DisplayName, string? Adapter = null)
 {
     public bool IsInherit => EngineId is null;
+}
+
+/// <summary>引擎独有的推理参数项（批次级，写入 EngineOptions）。</summary>
+public sealed class InferenceParameterOption : ObservableObject
+{
+    private string _value = string.Empty;
+
+    public InferenceParameterOption(EngineOptionSpec spec, string label)
+    {
+        Key = spec.Key;
+        Label = label;
+        Placeholder = spec.Placeholder ?? string.Empty;
+        Kind = spec.Kind;
+        Width = spec.Wide ? 420 : 190;
+    }
+
+    /// <summary>引擎选项键，与 <c>{引擎}.meta.json</c> 字段同名。</summary>
+    public string Key { get; }
+
+    public string Label { get; }
+
+    public string Placeholder { get; }
+
+    /// <summary>文本 / 数值；数值项留空或非法时不写入引擎选项。</summary>
+    public EngineOptionKind Kind { get; }
+
+    /// <summary>输入框宽度：提示词等长文本占两列，数值项单列。</summary>
+    public double Width { get; }
+
+    /// <summary>输入文本；留空表示沿用引擎默认。</summary>
+    public string Value
+    {
+        get => _value;
+        set => SetProperty(ref _value, value);
+    }
 }
 
 /// <summary>语言下拉项。</summary>
@@ -87,11 +122,25 @@ public sealed record ProxyModeOption(Glyphix.Core.Configuration.ProxyMode Value,
 /// <summary>结果列表项。</summary>
 public sealed class ResultItemViewModel : ViewModelBase
 {
-    private readonly ResultRecord _record;
+    private ResultRecord _record;
 
     public ResultItemViewModel(ResultRecord record, ILocalizer localizer) : base(localizer) => _record = record;
 
     public ResultRecord Record => _record;
+
+    /// <summary>人工编辑回写后替换记录（IR 变更），列表项同步刷新。</summary>
+    public void UpdateRecord(ResultRecord record)
+    {
+        if (ReferenceEquals(_record, record))
+        {
+            return;
+        }
+
+        _record = record;
+        OnPropertyChanged(nameof(Record));
+        OnPropertyChanged(nameof(Subtitle));
+        OnPropertyChanged(nameof(PageText));
+    }
 
     public string FileName => _record.FileName;
 

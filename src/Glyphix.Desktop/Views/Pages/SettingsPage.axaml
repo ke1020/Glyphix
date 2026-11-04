@@ -81,6 +81,7 @@
               <ComboBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
                         ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding MaxConcurrency}" />
             </Grid>
+
           </StackPanel>
         </Border>
 
@@ -171,6 +172,20 @@
                 <Button Classes="sm" Content="{Binding OpenLabel}" Command="{Binding OpenLogDirectoryCommand}" />
               </StackPanel>
             </Grid>
+
+            <!-- 调试模式：记录下载/校验/安装细节，排查完建议关闭 -->
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding DebugModeLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" HorizontalAlignment="Right" IsChecked="{Binding DebugMode}"
+                            Content="{Binding DebugModeHint}" />
+            </Grid>
+
+            <Border Classes="notice" IsVisible="{Binding IsDebugMode}">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="13" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding DebugModeNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
+              </StackPanel>
+            </Border>
 
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
               <TextBlock Text="{Binding ExportFormatLabel}" Classes="setting-label" VerticalAlignment="Center" />

@@ -163,53 +163,17 @@ public static class ExportFormatter
         return builder.ToString().TrimEnd('\r', '\n');
     }
 
-    private static string FormatMarkdown(OcrResult result, ExportOptions options)
-    {
-        var builder = new StringBuilder();
-        builder.Append("# ").Append(result.EngineId).Append(" · ").AppendLine(result.Language);
-        builder.AppendLine();
-
-        foreach (var page in result.Pages)
+    /// <summary>
+    /// Markdown 导出与预览 Markdown 同源（规范 §5.1.1 / §6）：
+    /// 统一走 <see cref="ResultMarkdownRenderer"/>，保证导出与预览逐字符一致。
+    /// </summary>
+    private static string FormatMarkdown(OcrResult result, ExportOptions options) =>
+        ResultMarkdownRenderer.Render(result, new MarkdownRenderOptions
         {
-            if (result.Pages.Count > 1)
-            {
-                builder.Append("## Page ").AppendLine(page.PageNumber.ToString(CultureInfo.InvariantCulture));
-                builder.AppendLine();
-            }
-
-            foreach (var block in page.Blocks)
-            {
-                if (block.Kind == OcrBlockKind.Title)
-                {
-                    builder.Append("### ").AppendLine(block.Text);
-                }
-                else
-                {
-                    builder.AppendLine(block.Text);
-                }
-
-                if (options.IncludeConfidence && block.Confidence is { } confidence)
-                {
-                    builder.Append("<!-- confidence: ")
-                        .Append(confidence.ToString("0.####", CultureInfo.InvariantCulture))
-                        .AppendLine(" -->");
-                }
-
-                if (options.IncludeCoordinates)
-                {
-                    builder.Append("<!-- bbox: ")
-                        .Append(FormatNumber(block.X)).Append(',')
-                        .Append(FormatNumber(block.Y)).Append(',')
-                        .Append(FormatNumber(block.Width)).Append(',')
-                        .Append(FormatNumber(block.Height)).AppendLine(" -->");
-                }
-
-                builder.AppendLine();
-            }
-        }
-
-        return builder.ToString().TrimEnd('\r', '\n');
-    }
+            PageHeadingFormat = "## Page {0}",
+            IncludeConfidence = options.IncludeConfidence,
+            IncludeCoordinates = options.IncludeCoordinates
+        });
 
     private static string EscapeCsv(string? value)
     {

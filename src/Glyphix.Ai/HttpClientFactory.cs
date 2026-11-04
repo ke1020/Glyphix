@@ -6,7 +6,7 @@ namespace Glyphix.Ai;
 /// <summary>
 /// HttpClient 工厂：代理变更即时生效（规范 §11），同时复用底层连接池。
 /// 旧实现每次下载都新建 <see cref="HttpClientHandler"/>，每个文件都要重新 TCP + TLS 握手，
-/// 大文件断点续传/切镜像时会反复付这份开销；现在按「代理 + 是否自动解压」缓存 handler。
+/// 大文件断点续传/重试时会反复付这份开销；现在按「代理 + 是否自动解压」缓存 handler。
 /// </summary>
 internal static class HttpClientFactory
 {

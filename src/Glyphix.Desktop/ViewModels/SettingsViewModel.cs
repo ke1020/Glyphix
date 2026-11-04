@@ -9,6 +9,7 @@ using Glyphix.Desktop.Services;
 using Glyphix.Media;
 using Glyphix.Desktop.Services.Feedback;
 using Glyphix.Desktop.Services.Localization;
+using Glyphix.Desktop.Services.Logging;
 using Glyphix.Platform;
 using Microsoft.Extensions.Logging;
 
@@ -48,6 +49,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private string _catalogSourceStatus = string.Empty;
     private FormatOption? _selectedExportFormat;
     private bool _checkUpdatesOnStartup = true;
+    private bool _debugMode;
     private string _updateStatus = string.Empty;
 
     public SettingsViewModel(
@@ -416,6 +418,36 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// 调试模式开关：立即切换日志级别并落盘；开启期间下载/校验/安装会输出逐步耗时。
+    /// </summary>
+    public bool DebugMode
+    {
+        get => _debugMode;
+        set
+        {
+            if (!SetProperty(ref _debugMode, value))
+            {
+                return;
+            }
+
+            Settings.DebugMode = value;
+            SaveSettings();
+            AppLogger.SetDebugMode(value);
+
+            OnPropertyChanged(nameof(IsDebugMode));
+            _log.Write(TaskLogLevel.Info, value ? "Log.Settings.DebugEnabled" : "Log.Settings.DebugDisabled");
+        }
+    }
+
+    public bool IsDebugMode => _debugMode;
+
+    public string DebugModeLabel => L("Settings.Debug.Label");
+
+    public string DebugModeHint => L("Settings.Debug.Hint");
+
+    public string DebugModeNotice => L("Settings.Debug.Notice");
+
     public string UpdateStatus
     {
         get => _updateStatus;
@@ -473,6 +505,12 @@ public sealed class SettingsViewModel : ViewModelBase
 
         foreach (var engine in _registry.GetEngines())
         {
+            // 辅助组件（如版面模型）只参与安装，不作为识别引擎出现在默认引擎下拉框。
+            if (engine.Auxiliary)
+            {
+                continue;
+            }
+
             DefaultEngineOptions.Add(new EngineOption(engine.Id, L(engine.DisplayNameKey)));
         }
 
@@ -499,6 +537,7 @@ public sealed class SettingsViewModel : ViewModelBase
         _selectedExportFormat = ExportFormats.FirstOrDefault(option =>
             string.Equals(option.Code, Settings.LastExportFormat, StringComparison.OrdinalIgnoreCase)) ?? ExportFormats[0];
         _checkUpdatesOnStartup = Settings.CheckUpdatesOnStartup;
+        _debugMode = Settings.DebugMode;
 
         OnPropertyChanged(nameof(SelectedLanguageOption));
         OnPropertyChanged(nameof(SelectedThemeOption));
@@ -512,6 +551,8 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(CatalogSource));
         OnPropertyChanged(nameof(SelectedExportFormat));
         OnPropertyChanged(nameof(CheckUpdatesOnStartup));
+        OnPropertyChanged(nameof(DebugMode));
+        OnPropertyChanged(nameof(IsDebugMode));
     }
 
     private void SaveProxy()
@@ -632,6 +673,9 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(RestoreDefaultLabel));
         OnPropertyChanged(nameof(ResetProxyLabel));
         OnPropertyChanged(nameof(CheckNowLabel));
+        OnPropertyChanged(nameof(DebugModeLabel));
+        OnPropertyChanged(nameof(DebugModeHint));
+        OnPropertyChanged(nameof(DebugModeNotice));
         OnPropertyChanged(nameof(ProxyHostPlaceholder));
         OnPropertyChanged(nameof(ProxyPortPlaceholder));
         OnPropertyChanged(nameof(ProxyNoProxyPlaceholder));

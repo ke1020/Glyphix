@@ -28,6 +28,14 @@ internal static class PpOcrImage
         }
     }
 
+    /// <summary>编码为 PNG 字节，供版面模型（按字节解码）复用同一张页面图。</summary>
+    public static byte[] EncodePng(SKBitmap source)
+    {
+        using var image = SKImage.FromBitmap(source);
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
     /// <summary>按最长边限制缩放，并把宽高对齐到 32 的倍数。</summary>
     public static SKBitmap ResizeForDetection(SKBitmap source, int limitSideLen)
     {

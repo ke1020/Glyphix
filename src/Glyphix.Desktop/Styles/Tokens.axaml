@@ -90,6 +90,10 @@
 
   </ResourceDictionary.ThemeDictionaries>
 
+  <!-- 表格：半透明中性灰，与 HTML 视图的 CSS（rgba(127,127,127,.10) / .045）保持一致，深浅主题通用 -->
+  <SolidColorBrush x:Key="TableHeaderFill" Color="#1A7F7F7F" />
+  <SolidColorBrush x:Key="TableStripeFill" Color="#0B7F7F7F" />
+
   <!-- 字体 -->
   <FontFamily x:Key="FontFamilyUi">Segoe UI Variable Text, Segoe UI, PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, Inter, sans-serif</FontFamily>
   <FontFamily x:Key="FontFamilyMono">Cascadia Mono, JetBrains Mono, Consolas, SF Mono, Menlo, monospace</FontFamily>

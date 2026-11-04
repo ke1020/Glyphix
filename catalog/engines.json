@@ -33,34 +33,6 @@
     },
     {
       "schemaVersion": 1,
-      "id": "lfm2-5-vl-450m",
-      "displayNameKey": "Engine.Lfm25Vl.Name",
-      "version": "0.4.5",
-      "runtimeKind": "OptionalLarge",
-      "capabilities": [
-        "PrintedText",
-        "MultiLanguage"
-      ],
-      "supportedRids": [
-        "win-x64",
-        "win-arm64",
-        "osx-arm64",
-        "osx-x64",
-        "linux-x64",
-        "linux-arm64"
-      ],
-      "models": [
-        "lfm2-5-vl-450m-base"
-      ],
-      "defaults": {
-        "language": "auto",
-        "preserveLayout": true
-      },
-      "parameterSize": "0.45B",
-      "distribution": "OnDemand"
-    },
-    {
-      "schemaVersion": 1,
       "id": "minicpm-ocr",
       "displayNameKey": "Engine.MiniCpmOcr.Name",
       "version": "1.0.0",
@@ -81,7 +53,11 @@
         "linux-arm64"
       ],
       "models": [
-        "minicpm-ocr-1-0-q4km"
+        "minicpm-ocr-1-0-q4km",
+        "minicpm-ocr-1-0-q5km",
+        "minicpm-ocr-1-0-q6k",
+        "minicpm-ocr-1-0-q8",
+        "minicpm-ocr-1-0-f16"
       ],
       "defaults": {
         "language": "auto",
@@ -114,6 +90,11 @@
         "linux-arm64"
       ],
       "models": [
+        "paddleocr-vl-16-gguf-q4km",
+        "paddleocr-vl-16-gguf-q5km",
+        "paddleocr-vl-16-gguf-q6k",
+        "paddleocr-vl-16-gguf-q8",
+        "paddleocr-vl-16-gguf-iq4xs",
         "paddleocr-vl-16-gguf"
       ],
       "defaults": {
@@ -124,37 +105,6 @@
       "distribution": "OnDemand",
       "adapter": "paddleocr-vl-llamacpp",
       "runtimeId": "llama-cpp"
-    },
-    {
-      "schemaVersion": 1,
-      "id": "ppocr-v5-mobile",
-      "displayNameKey": "Engine.PpOcrV5Mobile.Name",
-      "version": "5.0.2",
-      "runtimeKind": "NativeCpu",
-      "capabilities": [
-        "PrintedText",
-        "MultiLanguage"
-      ],
-      "supportedRids": [
-        "win-x64",
-        "win-arm64",
-        "osx-arm64",
-        "osx-x64",
-        "linux-x64",
-        "linux-arm64"
-      ],
-      "models": [
-        "ppocr-v5-mobile-cn",
-        "ppocr-v5-mobile-multi",
-        "ppocr-v5-table",
-        "ppocr-v5-handwriting"
-      ],
-      "defaults": {
-        "language": "auto",
-        "preserveLayout": true
-      },
-      "parameterSize": "0.07B",
-      "distribution": "Bundled"
     },
     {
       "schemaVersion": 1,
@@ -189,31 +139,6 @@
     },
     {
       "schemaVersion": 1,
-      "id": "qwen3-vl-2b",
-      "displayNameKey": "Engine.Qwen3Vl.Name",
-      "version": "3.0.0",
-      "runtimeKind": "OptionalLarge",
-      "capabilities": [
-        "PrintedText",
-        "MultiLanguage",
-        "KeyValue"
-      ],
-      "supportedRids": [
-        "osx-arm64",
-        "linux-x64"
-      ],
-      "models": [
-        "qwen3-vl-2b-base"
-      ],
-      "defaults": {
-        "language": "auto",
-        "preserveLayout": true
-      },
-      "parameterSize": "2B",
-      "distribution": "OnDemand"
-    },
-    {
-      "schemaVersion": 1,
       "id": "xiaomi-ocr-0",
       "displayNameKey": "Engine.XiaomiOcr.Name",
       "version": "0.8.0",
@@ -233,6 +158,10 @@
         "linux-arm64"
       ],
       "models": [
+        "xiaomi-ocr-0-gguf-q4km",
+        "xiaomi-ocr-0-gguf-q5km",
+        "xiaomi-ocr-0-gguf-q6k",
+        "xiaomi-ocr-0-gguf-bf16",
         "xiaomi-ocr-0-base"
       ],
       "defaults": {
@@ -240,7 +169,38 @@
         "preserveLayout": true
       },
       "parameterSize": "0.8B",
-      "distribution": "OnDemand"
+      "distribution": "OnDemand",
+      "adapter": "xiaomi-ocr-llamacpp",
+      "runtimeId": "llama-cpp"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "ppdoclayout-v3",
+      "displayNameKey": "Engine.PpDocLayoutV3.Name",
+      "version": "1.0.0",
+      "runtimeKind": "NativeCpu",
+      "capabilities": [
+        "PrintedText"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "ppdoclayout-v3-onnx"
+      ],
+      "defaults": {
+        "language": null,
+        "preserveLayout": null
+      },
+      "parameterSize": "130 MB",
+      "distribution": "OnDemand",
+      "adapter": "ppdoclayout-onnx",
+      "auxiliary": true
     }
   ]
 }

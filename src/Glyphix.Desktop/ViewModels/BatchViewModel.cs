@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
+using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
@@ -37,6 +38,10 @@ public sealed class BatchViewModel : ViewModelBase
     private int _selectedConcurrency = 1;
     private bool _preserveLayout = true;
     private bool _isRunning;
+    private bool _showInferenceOptions;
+    private bool _showRegionOptions = true;
+    private bool _inferenceRecognizeSeals;
+    private bool _inferenceRecognizeCharts;
     private CancellationTokenSource? _cts;
     private BatchTaskItemViewModel? _overrideTask;
 
@@ -75,7 +80,8 @@ public sealed class BatchViewModel : ViewModelBase
         StartBatchCommand = new AsyncRelayCommand(StartBatchAsync);
         CancelBatchCommand = new RelayCommand(CancelBatch);
         RetryFailedCommand = new AsyncRelayCommand(RetryFailedAsync);
-        ResetParametersCommand = new RelayCommand(ResetParameters);
+        ToggleInferenceCommand = new RelayCommand(ToggleInference);
+        ApplyRecommendedInferenceCommand = new RelayCommand(ApplyRecommendedInference);
 
         Tasks.CollectionChanged += HandleTasksChanged;
         _updater.Changed += HandleRegistryChanged;
@@ -95,6 +101,9 @@ public sealed class BatchViewModel : ViewModelBase
 
     public ObservableCollection<LanguageOption> LanguageOptions { get; } = [];
 
+    /// <summary>当前引擎的推理参数（随引擎下拉选择重建）。</summary>
+    public ObservableCollection<InferenceParameterOption> InferenceModelParameters { get; } = [];
+
     public IReadOnlyList<int> ConcurrencyOptions { get; } = [1, 2, 3];
 
     public OverrideDialogViewModel Override { get; }
@@ -109,7 +118,11 @@ public sealed class BatchViewModel : ViewModelBase
 
     public IAsyncRelayCommand RetryFailedCommand { get; }
 
-    public IRelayCommand ResetParametersCommand { get; }
+    /// <summary>展开 / 收起引擎推理参数区域。</summary>
+    public IRelayCommand ToggleInferenceCommand { get; }
+
+    /// <summary>填入 MiniCPM-OCR 官方部署文档推荐的推理参数。</summary>
+    public IRelayCommand ApplyRecommendedInferenceCommand { get; }
 
     public EngineOption? SelectedEngineOption
     {
@@ -119,6 +132,7 @@ public sealed class BatchViewModel : ViewModelBase
             if (SetProperty(ref _selectedEngineOption, value))
             {
                 OnPropertyChanged(nameof(ParameterSummary));
+                RebuildModelParameters();
             }
         }
     }
@@ -145,6 +159,55 @@ public sealed class BatchViewModel : ViewModelBase
     {
         get => _preserveLayout;
         set => SetProperty(ref _preserveLayout, value);
+    }
+
+    /// <summary>是否展开「推理参数」区域（默认收起，批次级覆盖该批次所有任务）。</summary>
+    public bool ShowInferenceOptions
+    {
+        get => _showInferenceOptions;
+        set
+        {
+            if (SetProperty(ref _showInferenceOptions, value))
+            {
+                OnPropertyChanged(nameof(InferenceToggleText));
+                OnPropertyChanged(nameof(InferenceToggleIcon));
+            }
+        }
+    }
+
+    /// <summary>展开 / 收起按钮的文字：收起时「展开」，展开后「收起」。</summary>
+    public string InferenceToggleText =>
+        L(ShowInferenceOptions ? "Batch.Inference.Collapse" : "Batch.Inference.Expand");
+
+    /// <summary>展开 / 收起按钮的箭头图标。</summary>
+    public FluentIcons.Common.Symbol InferenceToggleIcon => ShowInferenceOptions
+        ? FluentIcons.Common.Symbol.ChevronUp
+        : FluentIcons.Common.Symbol.ChevronDown;
+
+    /// <summary>当前引擎是否支持区域级开关（印章 / 图表）。</summary>
+    public bool ShowRegionOptions
+    {
+        get => _showRegionOptions;
+        private set => SetProperty(ref _showRegionOptions, value);
+    }
+
+    /// <summary>当前引擎是采样型 VLM（有 temperature），才提供「填入官方推荐值」。</summary>
+    public bool CanApplyRecommended =>
+        InferenceModelParameters.Any(parameter =>
+            string.Equals(parameter.Key, "temperature", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>识别印章区域（<c>Seal Recognition:</c>）；默认关闭。</summary>
+    public bool RecognizeSealsEnabled
+    {
+        get => _inferenceRecognizeSeals;
+        set => SetProperty(ref _inferenceRecognizeSeals, value);
+    }
+
+    /// <summary>把图表区域转成表格（<c>Chart to Table:</c>）；默认关闭。</summary>
+    public bool RecognizeChartsEnabled
+    {
+        get => _inferenceRecognizeCharts;
+        set => SetProperty(ref _inferenceRecognizeCharts, value);
     }
 
     public bool IsRunning
@@ -231,11 +294,21 @@ public sealed class BatchViewModel : ViewModelBase
 
     public string AddFilesLabel => L("Batch.Action.AddFiles");
 
-    public string ResetLabel => L("Batch.Action.Reset");
-
     public string EngineLabel => L("Batch.Params.Engine");
 
     public string LanguageLabel => L("Batch.Params.Language");
+
+    public string InferenceToggleLabel => L("Batch.Inference.Toggle");
+
+    public string InferenceHint => L("Batch.Inference.Hint");
+
+    public string InferenceRecommendedLabel => L("Batch.Inference.Recommended");
+
+    public string InferenceRecommendedHint => L("Batch.Inference.RecommendedHint");
+
+    public string InferenceRecognizeSealsLabel => L("Batch.Inference.RecognizeSeals");
+
+    public string InferenceRecognizeChartsLabel => L("Batch.Inference.RecognizeCharts");
 
     public string ConcurrencyLabel => L("Batch.Params.Concurrency");
 
@@ -299,12 +372,13 @@ public sealed class BatchViewModel : ViewModelBase
 
         foreach (var engine in engines)
         {
-            if (!engine.SupportsRid(PlatformRuntime.RuntimeIdentifier))
+            // 辅助组件（如版面模型）只参与安装，不作为识别引擎出现在下拉框。
+            if (engine.Auxiliary || !engine.SupportsRid(PlatformRuntime.RuntimeIdentifier))
             {
                 continue;
             }
 
-            EngineOptions.Add(new EngineOption(engine.Id, L(engine.DisplayNameKey)));
+            EngineOptions.Add(new EngineOption(engine.Id, L(engine.DisplayNameKey), engine.Adapter));
         }
 
         _selectedEngineOption = EngineOptions.FirstOrDefault(option => option.EngineId == previous) ?? EngineOptions[0];
@@ -321,21 +395,71 @@ public sealed class BatchViewModel : ViewModelBase
         _selectedLanguage = LanguageOptions.FirstOrDefault(option => option.Code == previousLanguage) ?? LanguageOptions[0];
         OnPropertyChanged(nameof(SelectedLanguage));
         OnPropertyChanged(nameof(ParameterSummary));
+        RebuildModelParameters();
+    }
+
+    /// <summary>按当前引擎的 adapter 重建推理参数面板；切换引擎时清空旧值。</summary>
+    private void RebuildModelParameters()
+    {
+        InferenceModelParameters.Clear();
+
+        var adapter = SelectedEngineOption?.Adapter ?? ResolveDefaultAdapter();
+        foreach (var spec in EngineOptionCatalog.ForAdapter(adapter))
+        {
+            InferenceModelParameters.Add(new InferenceParameterOption(spec, L(spec.LabelKey)));
+        }
+
+        ShowRegionOptions = EngineOptionCatalog.SupportsRegionOptions(adapter);
+        OnPropertyChanged(nameof(CanApplyRecommended));
+    }
+
+    /// <summary>“跟随应用默认”时取默认引擎的 adapter，与批次执行时的解析口径一致。</summary>
+    private string? ResolveDefaultAdapter()
+    {
+        var configured = _settings.Current.DefaultEngineId;
+        var engine = (!string.IsNullOrWhiteSpace(configured) ? _registry.Find(configured) : null)
+                     ?? _registry.GetEngines().FirstOrDefault(item => !item.Auxiliary
+                                                                     && item.SupportsRid(PlatformRuntime.RuntimeIdentifier));
+        return engine?.Adapter;
     }
 
     private string BuildDefaultEngineName(IReadOnlyList<EngineDescriptor> engines)
     {
         var id = _settings.Current.DefaultEngineId;
-        var engine = engines.FirstOrDefault(item => item.Id == id)
-                     ?? engines.FirstOrDefault(item => item.SupportsRid(PlatformRuntime.RuntimeIdentifier));
+        var engine = engines.FirstOrDefault(item => !item.Auxiliary && item.Id == id)
+                     ?? engines.FirstOrDefault(item => !item.Auxiliary
+                                                       && item.SupportsRid(PlatformRuntime.RuntimeIdentifier));
 
         return engine is null ? "—" : L(engine.DisplayNameKey);
     }
 
-    public void ResetParameters()
+    private void ToggleInference() => ShowInferenceOptions = !ShowInferenceOptions;
+
+    /// <summary>
+    /// 填入 MiniCPM-OCR 官方部署文档（vllm_deploy.md）给出的推荐采样参数，
+    /// 便于对照官方基线复现问题。
+    /// </summary>
+    public void ApplyRecommendedInference()
     {
-        ApplyDefaults();
-        _toast.Show("Toast.ParametersReset", ToastLevel.Info);
+        var recommended = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["prompt"] = "Text Recognition:",
+            ["temperature"] = "0.01",
+            ["topP"] = "0.001",
+            ["topK"] = "1",
+            ["repeatPenalty"] = "1.0",
+            ["maxTokens"] = "2048"
+        };
+
+        foreach (var parameter in InferenceModelParameters)
+        {
+            if (recommended.TryGetValue(parameter.Key, out var value))
+            {
+                parameter.Value = value;
+            }
+        }
+
+        ShowInferenceOptions = true;
     }
 
     private void ApplyDefaults()
@@ -345,6 +469,15 @@ public sealed class BatchViewModel : ViewModelBase
         SelectedLanguage = LanguageOptions.FirstOrDefault();
         SelectedConcurrency = _settings.Current.MaxConcurrency;
         PreserveLayout = true;
+        _inferenceRecognizeSeals = false;
+        _inferenceRecognizeCharts = false;
+        OnPropertyChanged(nameof(RecognizeSealsEnabled));
+        OnPropertyChanged(nameof(RecognizeChartsEnabled));
+
+        foreach (var parameter in InferenceModelParameters)
+        {
+            parameter.Value = string.Empty;
+        }
     }
 
     private async Task AddFilesAsync()
@@ -592,6 +725,13 @@ public sealed class BatchViewModel : ViewModelBase
 
     private void HandleProgress(BatchProgress progress)
     {
+        // 引擎线程的进度经 Progress<T> 异步投递，批次结束后仍可能排到 UI 队列；
+        // 迟到的「识别中」不得覆盖已完成 / 已取消的终态。
+        if (!IsRunning && progress.State == BatchItemState.Running)
+        {
+            return;
+        }
+
         var task = Tasks.FirstOrDefault(item =>
             string.Equals(item.SourcePath, progress.TaskId, StringComparison.Ordinal));
 
@@ -633,7 +773,9 @@ public sealed class BatchViewModel : ViewModelBase
 
     private BatchOptions BuildBatchOptions()
     {
-        var fallbackEngine = _registry.GetEngines().FirstOrDefault()?.Id ?? "ppocr-v5-mobile";
+        var fallbackEngine = _registry.GetEngines()
+                                 .FirstOrDefault(engine => !engine.Auxiliary && engine.SupportsRid(PlatformRuntime.RuntimeIdentifier))?.Id
+                             ?? ParameterMergeService.FallbackEngineId;
         return new BatchOptions(
             DefaultEngineId: SelectedEngineOption?.EngineId
                              ?? _settings.Current.DefaultEngineId
@@ -641,7 +783,77 @@ public sealed class BatchViewModel : ViewModelBase
             DefaultLanguage: SelectedLanguage?.Code ?? "auto",
             PreserveLayout: PreserveLayout,
             MaxConcurrency: SelectedConcurrency,
-            EngineOptions: new Dictionary<string, string>());
+            EngineOptions: BuildEngineOptions());
+    }
+
+    /// <summary>
+    /// 批次级引擎推理参数：留空表示沿用引擎/模型默认；数值非法时忽略该项并记日志。
+    /// </summary>
+    private Dictionary<string, string> BuildEngineOptions()
+    {
+        var options = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        // 面板只展示当前引擎的参数（提示词 / 采样 / PP-OCR 阈值），留空即不覆盖
+        foreach (var parameter in InferenceModelParameters)
+        {
+            if (parameter.Kind == EngineOptionKind.Text)
+            {
+                if (!string.IsNullOrWhiteSpace(parameter.Value))
+                {
+                    options[parameter.Key] = parameter.Value.Trim();
+                }
+            }
+            else
+            {
+                AddNumber(options, parameter.Key, parameter.Value, double.MinValue, double.MaxValue);
+            }
+        }
+
+        // 区域级开关默认全部关闭，显式下发（不再依赖模型默认值）；
+        // 方向分类恒开启、EXIF 方向恒按模型 meta 处理，不再有批次开关。
+        if (ShowRegionOptions)
+        {
+            AddFlag(options, "recognizeSeals", _inferenceRecognizeSeals);
+            AddFlag(options, "recognizeCharts", _inferenceRecognizeCharts);
+        }
+
+        return options;
+    }
+
+    private static void AddFlag(Dictionary<string, string> options, string key, bool? value)
+    {
+        if (value is { } flag)
+        {
+            options[key] = flag ? "true" : "false";
+        }
+    }
+
+    private void AddNumber(
+        Dictionary<string, string> options,
+        string key,
+        string text,
+        double min,
+        double max)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        if (!double.TryParse(
+                text.Trim(),
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out var value)
+            || !double.IsFinite(value)
+            || value < min
+            || value > max)
+        {
+            _logger.LogWarning("忽略非法的推理参数 {Key}：{Value}", key, text);
+            return;
+        }
+
+        options[key] = value.ToString(CultureInfo.InvariantCulture);
     }
 
     private string ResolveEngineName(string? engineId)
@@ -725,8 +937,15 @@ public sealed class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(RetryLabel));
         OnPropertyChanged(nameof(ClearLabel));
         OnPropertyChanged(nameof(AddFilesLabel));
-        OnPropertyChanged(nameof(ResetLabel));
         OnPropertyChanged(nameof(EngineLabel));
+        OnPropertyChanged(nameof(InferenceToggleText));
+        OnPropertyChanged(nameof(InferenceToggleIcon));
+        OnPropertyChanged(nameof(InferenceToggleLabel));
+        OnPropertyChanged(nameof(InferenceHint));
+        OnPropertyChanged(nameof(InferenceRecommendedLabel));
+        OnPropertyChanged(nameof(InferenceRecommendedHint));
+        OnPropertyChanged(nameof(InferenceRecognizeSealsLabel));
+        OnPropertyChanged(nameof(InferenceRecognizeChartsLabel));
         OnPropertyChanged(nameof(LanguageLabel));
         OnPropertyChanged(nameof(ConcurrencyLabel));
         OnPropertyChanged(nameof(LayoutLabel));

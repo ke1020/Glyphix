@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
+using Glyphix.Core.Services;
 using Glyphix.Platform;
 using Microsoft.Extensions.Logging;
 
@@ -89,26 +91,55 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             var staging = Path.Combine(
                 _paths.DataDirectory, "tools", ".staging", runtime.Kind, $"{package.Rid}-{Guid.NewGuid():N}");
 
+            var installWatch = Stopwatch.StartNew();
             try
             {
+                _logger.LogDebug(
+                    "运行时安装开始：{RuntimeId} v{Version}（{Rid}，{Bytes} 字节，格式 {Format}，目标 {Target}）",
+                    runtime.Id,
+                    runtime.Version,
+                    package.Rid,
+                    package.Size,
+                    package.Format,
+                    target);
+
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, 0, null));
                 var downloadProgress = new Progress<DownloadProgress>(value =>
                     progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, value.Progress, null)));
 
-                var downloaded = await _download.DownloadAsync(
-                    new DownloadRequest(
-                        new Uri(package.Url, UriKind.Absolute),
-                        packagePath,
-                        package.Sha256,
-                        AllowResume: true,
-                        ExpectedRid: package.Rid),
+                var attempt = await MultiUrlDownloader.DownloadAsync(
+                    _download,
+                    package.Urls,
+                    packagePath,
+                    package.Sha256,
                     downloadProgress,
-                    token).ConfigureAwait(false);
+                    token,
+                    package.Rid,
+                    (url, result) => _logger.LogWarning(
+                        "运行时下载地址失败，尝试下一个：{Url}（{RuntimeId} / {Rid}，{Error}）",
+                        url,
+                        runtime.Id,
+                        package.Rid,
+                        result.ErrorMessageKey)).ConfigureAwait(false);
 
+                var downloaded = attempt.Result;
                 if (!downloaded.Success)
                 {
                     throw new ModelInstallException(downloaded.ErrorMessageKey ?? "Install.Error.DownloadFailed");
                 }
+
+                if (attempt.SuccessfulUrl is { } usedUrl
+                    && !string.Equals(usedUrl, package.Urls[0], StringComparison.Ordinal))
+                {
+                    _logger.LogInformation(
+                        "已切换到备用下载地址：{Url}（{RuntimeId} / {Rid}）", usedUrl, runtime.Id, package.Rid);
+                }
+
+                _logger.LogDebug(
+                    "运行时包下载完成：{Path}（{Bytes} 字节，耗时 {Elapsed} ms）",
+                    packagePath,
+                    downloaded.BytesWritten,
+                    installWatch.ElapsedMilliseconds);
 
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.85, null));
 
@@ -118,7 +149,13 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 }
 
                 Directory.CreateDirectory(staging);
+                var extractWatch = Stopwatch.StartNew();
                 Extract(packagePath, package.Format, staging);
+                _logger.LogDebug(
+                    "运行时解压完成：{Format} → {Staging}（耗时 {Elapsed} ms）",
+                    package.Format,
+                    staging,
+                    extractWatch.ElapsedMilliseconds);
 
                 if (!Directory.EnumerateFileSystemEntries(staging).Any())
                 {
@@ -134,7 +171,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                             runtime.Version,
                             package.Rid,
                             downloaded.Sha256 ?? package.Sha256,
-                            package.Url,
+                            attempt.SuccessfulUrl ?? package.Urls[0],
                             DateTimeOffset.UtcNow),
                         JsonOptions),
                     new UTF8Encoding(false),
@@ -155,11 +192,12 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                     runtime.Version,
                     package.Rid,
                     target);
+                _logger.LogDebug("运行时安装总耗时：{Elapsed} ms", installWatch.ElapsedMilliseconds);
             }
             catch (OperationCanceledException)
             {
+                // 取消按“暂停”处理：已下完的安装包保留，下次安装校验通过即可直接复用。
                 TryDeleteDirectory(staging);
-                TryDelete(packagePath);
                 throw;
             }
             catch (ModelInstallException)

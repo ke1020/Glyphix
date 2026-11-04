@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -65,7 +66,7 @@ public sealed class ModelInstallService : IModelInstallService
         }
 
         return model.Files.Count == 0
-               && string.IsNullOrWhiteSpace(model.DownloadUrl)
+               && model.DownloadUrls.Count == 0
                && engine.Distribution != EngineDistribution.Bundled
             ? ModelInstallState.Unsupported
             : ModelInstallState.NotInstalled;
@@ -89,7 +90,16 @@ public sealed class ModelInstallService : IModelInstallService
                 throw new ModelInstallException("Install.Error.ModelNotFound", detail: modelId);
             }
 
-            if (model.Files.Count == 0 && string.IsNullOrWhiteSpace(model.DownloadUrl))
+            _logger.LogDebug(
+                "开始安装模型：{ModelId} v{Version}（引擎 {EngineId}，{FileCount} 个文件，{Bytes} 字节，RID {Rid}）",
+                model.ModelId,
+                model.Version,
+                engine.Id,
+                model.Files.Count,
+                model.PackageSize,
+                _platform.RuntimeIdentifier);
+
+            if (model.Files.Count == 0 && model.DownloadUrls.Count == 0)
             {
                 if (engine.Distribution == EngineDistribution.Bundled)
                 {
@@ -122,18 +132,30 @@ public sealed class ModelInstallService : IModelInstallService
                 var downloadProgress = new Progress<DownloadProgress>(value =>
                     progress?.Report(new ModelInstallProgress(ModelInstallState.Downloading, value.Progress, null)));
 
-                var downloaded = await DownloadWithMirrorsAsync(
-                    model.DownloadUrl,
-                    model.DownloadMirrors,
-                    string.IsNullOrWhiteSpace(model.Sha256) ? null : model.Sha256,
+                var attempt = await MultiUrlDownloader.DownloadAsync(
+                    _downloads,
+                    model.DownloadUrls,
                     packagePath,
+                    string.IsNullOrWhiteSpace(model.Sha256) ? null : model.Sha256,
                     downloadProgress,
                     token,
-                    _platform.RuntimeIdentifier).ConfigureAwait(false);
+                    _platform.RuntimeIdentifier,
+                    (url, result) => _logger.LogWarning(
+                        "下载地址失败，尝试下一个：{Url}（{ModelId}，{Error}）",
+                        url,
+                        model.ModelId,
+                        result.ErrorMessageKey)).ConfigureAwait(false);
 
+                var downloaded = attempt.Result;
                 if (!downloaded.Success)
                 {
                     throw new ModelInstallException(downloaded.ErrorMessageKey ?? "Install.Error.DownloadFailed");
+                }
+
+                if (attempt.SuccessfulUrl is { } usedUrl
+                    && !string.Equals(usedUrl, model.DownloadUrls[0], StringComparison.Ordinal))
+                {
+                    _logger.LogInformation("已切换到备用下载地址：{Url}（{ModelId}）", usedUrl, model.ModelId);
                 }
 
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.85, null));
@@ -214,6 +236,7 @@ public sealed class ModelInstallService : IModelInstallService
         var installed = new List<InstalledFile>(model.Files.Count);
         var totalBytes = model.Files.Sum(static file => Math.Max(file.Size, 0));
         var completedBytes = 0d;
+        var filesWatch = Stopwatch.StartNew();
 
         try
         {
@@ -231,6 +254,7 @@ public sealed class ModelInstallService : IModelInstallService
             {
                 token.ThrowIfCancellationRequested();
                 var file = model.Files[index];
+                var fileWatch = Stopwatch.StartNew();
 
                 var localPath = Path.Combine(cacheRoot, file.Path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(localPath)!);
@@ -271,8 +295,20 @@ public sealed class ModelInstallService : IModelInstallService
                     Report(received * downloadShare, value.Progress);
                 });
 
-                var downloaded = await DownloadWithMirrorsAsync(
-                    file.Url, file.Mirrors, file.Sha256, localPath, fileProgress, token).ConfigureAwait(false);
+                var attempt = await MultiUrlDownloader.DownloadAsync(
+                    _downloads,
+                    file.Urls,
+                    localPath,
+                    file.Sha256,
+                    fileProgress,
+                    token,
+                    onAttemptFailed: (url, result) => _logger.LogWarning(
+                        "下载地址失败，尝试下一个：{Url}（{File}，{Error}）",
+                        url,
+                        file.Path,
+                        result.ErrorMessageKey)).ConfigureAwait(false);
+
+                var downloaded = attempt.Result;
                 if (!downloaded.Success)
                 {
                     throw new ModelInstallException(
@@ -280,10 +316,18 @@ public sealed class ModelInstallService : IModelInstallService
                         detail: file.Path);
                 }
 
+                _logger.LogDebug(
+                    "文件下载完成：{File}（{Bytes} 字节，sha256 {Sha}，耗时 {Elapsed} ms）",
+                    file.Path,
+                    downloaded.BytesWritten,
+                    downloaded.Sha256 ?? "未声明",
+                    fileWatch.ElapsedMilliseconds);
+
                 Report(fileBytes * downloadShare, downloadShare);
 
                 var targetPath = Path.Combine(staging, file.Path.Replace('/', Path.DirectorySeparatorChar));
                 Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                var copyWatch = Stopwatch.StartNew();
 
                 if (file.IsPaddleCharset)
                 {
@@ -311,6 +355,11 @@ public sealed class ModelInstallService : IModelInstallService
                             fileBytes > 0 ? (double)copied / fileBytes : 0),
                         token).ConfigureAwait(false);
                 }
+
+                _logger.LogDebug(
+                    "文件落盘：{File}（复制耗时 {Elapsed} ms）",
+                    file.Path,
+                    copyWatch.ElapsedMilliseconds);
 
                 installed.Add(new InstalledFile(file.Path, downloaded.Sha256 ?? string.Empty, new FileInfo(targetPath).Length));
                 completedBytes += fileBytes;
@@ -352,6 +401,11 @@ public sealed class ModelInstallService : IModelInstallService
                 model.ModelId,
                 model.Version,
                 installed.Count);
+            _logger.LogDebug(
+                "模型安装总耗时：{Elapsed} ms（{Bytes} 字节，目标 {Directory}）",
+                filesWatch.ElapsedMilliseconds,
+                totalBytes,
+                versionDirectory);
         }
         catch (OperationCanceledException)
         {
@@ -369,44 +423,6 @@ public sealed class ModelInstallService : IModelInstallService
             _logger.LogError(ex, "模型安装失败：{ModelId}", model.ModelId);
             throw new ModelInstallException("Install.Error.ExtractFailed", detail: ex.Message);
         }
-    }
-
-    /// <summary>主地址失败时按镜像列表顺序回退；.part 保留以支持续传。</summary>
-    private async Task<DownloadResult> DownloadWithMirrorsAsync(
-        string url,
-        IReadOnlyList<string> mirrors,
-        string? sha256,
-        string destination,
-        IProgress<DownloadProgress>? progress,
-        CancellationToken token,
-        string? expectedRid = null)
-    {
-        var urls = new List<string> { url };
-        urls.AddRange(mirrors.Where(mirror => !urls.Contains(mirror, StringComparer.Ordinal)));
-
-        DownloadResult? last = null;
-        foreach (var candidate in urls)
-        {
-            if (!Uri.TryCreate(candidate, UriKind.Absolute, out var uri))
-            {
-                continue;
-            }
-
-            var result = await _downloads.DownloadAsync(
-                new DownloadRequest(uri, destination, sha256, AllowResume: true, ExpectedRid: expectedRid),
-                progress,
-                token).ConfigureAwait(false);
-
-            if (result.Success)
-            {
-                return result;
-            }
-
-            last = result;
-            _logger.LogWarning("下载失败，尝试备用地址：{Url}（{Error}）", candidate, result.ErrorMessageKey);
-        }
-
-        return last ?? new DownloadResult(false, null, null, 0, null, "Download.Error.Network");
     }
 
     public Task UpdateAsync(string modelId, IProgress<ModelInstallProgress>? progress, CancellationToken token) =>

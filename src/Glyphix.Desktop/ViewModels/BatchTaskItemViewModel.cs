@@ -14,6 +14,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     private readonly Action<BatchTaskItemViewModel> _onOpenResult;
 
     private BatchItemState _state = BatchItemState.Pending;
+    private OcrStage? _stage;
     private double _progress;
     private bool _isOverrideEnabled = true;
     private OcrResult? _result;
@@ -112,10 +113,32 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
 
     public bool ShowProgress => State == BatchItemState.Running;
 
+    /// <summary>引擎上报的细化阶段；终态与非运行时为 null。</summary>
+    public OcrStage? Stage
+    {
+        get => _stage;
+        private set
+        {
+            if (SetProperty(ref _stage, value))
+            {
+                OnPropertyChanged(nameof(StatusText));
+            }
+        }
+    }
+
     public string StatusText => State switch
     {
         BatchItemState.Succeeded => L("Batch.Status.Succeeded"),
-        BatchItemState.Running => L("Batch.Status.Running"),
+        BatchItemState.Running => Stage switch
+        {
+            OcrStage.Preparing => L("Batch.Status.Optimizing"),
+            OcrStage.Orientation => L("Batch.Status.Orientation"),
+            OcrStage.Layout => L("Batch.Status.Layout"),
+            OcrStage.Recognition => L("Batch.Status.Recognizing"),
+            OcrStage.Postprocess => L("Batch.Status.Postprocess"),
+            OcrStage.Finalizing => L("Batch.Status.Finalizing"),
+            _ => L("Batch.Status.Running")
+        },
         BatchItemState.Failed => L("Batch.Status.Failed"),
         BatchItemState.Canceled => L("Batch.Status.Canceled"),
         BatchItemState.Skipped => L("Batch.Status.Skipped"),
@@ -170,6 +193,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         _errorKey = null;
         _result = null;
         _record = null;
+        Stage = null;
         Progress = 0;
         State = BatchItemState.Pending;
         OnPropertyChanged(nameof(ErrorMessage));
@@ -181,7 +205,16 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
 
     public void Apply(BatchProgress progress, ResultRecord? record)
     {
+        // 引擎线程的进度经 Progress<T> 异步投递，可能晚于终态报告到达；
+        // 进入终态后不再接受「识别中」，否则状态会从已完成回退成识别中。
+        if (progress.State == BatchItemState.Running
+            && State is not (BatchItemState.Pending or BatchItemState.Running))
+        {
+            return;
+        }
+
         State = progress.State;
+        Stage = progress.State == BatchItemState.Running ? progress.Stage : null;
         Progress = progress.Progress;
 
         switch (progress.State)
@@ -214,6 +247,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         if (State is BatchItemState.Pending or BatchItemState.Running)
         {
             State = BatchItemState.Canceled;
+            Stage = null;
             Progress = 0;
         }
     }

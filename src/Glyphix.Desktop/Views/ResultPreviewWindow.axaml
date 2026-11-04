@@ -4,14 +4,14 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="using:Glyphix.Desktop.ViewModels"
         xmlns:pages="using:Glyphix.Desktop.Views.Pages"
-        xmlns:services="using:Glyphix.Desktop.Services"
+        xmlns:icons="using:FluentIcons.Avalonia"
         mc:Ignorable="d"
         x:Class="Glyphix.Desktop.Views.ResultPreviewWindow"
         x:DataType="vm:ResultPreviewViewModel"
         Title="{Binding CurrentFileName}"
-        Width="1000"
-        Height="700"
-        MinWidth="840"
+        Width="1220"
+        Height="720"
+        MinWidth="1040"
         MinHeight="560"
         WindowStartupLocation="CenterOwner"
         FontFamily="{DynamicResource FontFamilyUi}"
@@ -22,23 +22,94 @@
           CornerRadius="{DynamicResource RadiusWindow}"
           ClipToBounds="True">
     <Panel>
-      <Grid RowDefinitions="40,*">
+      <!-- 预览窗口只保留「标签栏 + 预览主体」：左侧标签，右侧复制 / 导出格式 / 关闭 -->
+      <Grid RowDefinitions="44,*">
 
-        <!-- 自绘标题栏（规范 §16.1：子窗口同样不使用系统标题栏） -->
         <Grid Grid.Row="0"
-              ColumnDefinitions="Auto,*,Auto"
-              Background="{DynamicResource BgRaised}"
-              PointerPressed="OnTitleBarPointerPressed">
-          <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
-            <Image Source="{x:Static services:AppIcon.Logo}" Width="18" Height="18" />
-            <TextBlock Text="{Binding Title}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
-          </StackPanel>
+              ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto"
+              ColumnSpacing="8"
+              Background="{DynamicResource BgRaised}">
 
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" Margin="0,0,6,0" VerticalAlignment="Center">
-            <Button Classes="icon win close" Click="OnCloseClick" ToolTip.Tip="{DynamicResource L.Window.Close}">
-              <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" Stretch="None" />
-            </Button>
-          </StackPanel>
+          <Border Margin="10,0,0,0" VerticalAlignment="Center"
+                  Background="{DynamicResource BgSunken}"
+                  CornerRadius="{DynamicResource RadiusControl}" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding MarkdownModeLabel}"
+                           IsChecked="{Binding IsMarkdownMode, Mode=TwoWay}" />
+              <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding HtmlModeLabel}"
+                           IsChecked="{Binding IsHtmlMode, Mode=TwoWay}"
+                           IsVisible="{Binding IsHtmlUnavailable, Converter={StaticResource InverseBool}}" />
+              <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding OverlayModeLabel}"
+                           IsChecked="{Binding IsOverlayMode, Mode=TwoWay}" />
+              <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding TextModeLabel}"
+                           IsChecked="{Binding IsTextMode, Mode=TwoWay}" />
+              <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding BlocksModeLabel}"
+                           IsChecked="{Binding IsBlocksMode, Mode=TwoWay}" />
+              <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding RawModeLabel}"
+                           IsChecked="{Binding IsRawMode, Mode=TwoWay}" />
+            </StackPanel>
+          </Border>
+
+          <!-- 只有空白处接收拖动：挂在整条标题栏上会抢走下拉/按钮的点击 -->
+          <Border Grid.Column="1" Background="Transparent"
+                  PointerPressed="OnTitleBarPointerPressed" />
+
+          <Button Grid.Column="2" Classes="ghost" VerticalAlignment="Center"
+                  Command="{Binding CopyCommand}" IsEnabled="{Binding CanCopy}"
+                  ToolTip.Tip="{Binding CopyLabel}">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:SymbolIcon Symbol="Copy" FontSize="13" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+
+          <!-- 导出选项：收进浮层，格式下拉仍是「选中即导出」；
+               选项偏离默认值时按钮右上角显示小圆点 -->
+          <Button Grid.Column="3" Classes="icon sm" VerticalAlignment="Center"
+                  ToolTip.Tip="{Binding ExportOptionsTooltip}">
+            <Panel>
+              <icons:SymbolIcon Symbol="Options" FontSize="14" />
+              <Border Width="5" Height="5" CornerRadius="3"
+                      Background="{DynamicResource Accent}"
+                      HorizontalAlignment="Right" VerticalAlignment="Top"
+                      Margin="0,0,-1,0"
+                      IsVisible="{Binding HasCustomExportOptions}" />
+            </Panel>
+            <Button.Flyout>
+              <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Spacing="10" MinWidth="170">
+                  <TextBlock Text="{Binding ExportOptionsTitle}" Classes="card-title" />
+                  <CheckBox Content="{Binding CoordinatesLabel}"
+                            IsChecked="{Binding IncludeCoordinates, Mode=TwoWay}" />
+                  <CheckBox Content="{Binding ConfidenceLabel}"
+                            IsChecked="{Binding IncludeConfidence, Mode=TwoWay}" />
+                  <CheckBox Content="{Binding MergePagesLabel}"
+                            IsChecked="{Binding MergePages, Mode=TwoWay}" />
+                  <Border Classes="divider" />
+                  <Button Classes="ghost" HorizontalAlignment="Left"
+                          Content="{Binding ExportOptionsResetLabel}"
+                          Command="{Binding ResetExportOptionsCommand}" />
+                </StackPanel>
+              </Flyout>
+            </Button.Flyout>
+          </Button>
+
+          <!-- 选中即导出：格式变化由 ViewModel 直接触发导出 -->
+          <ComboBox Grid.Column="4" Width="132" VerticalAlignment="Center"
+                    ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}"
+                    ToolTip.Tip="{Binding FormatLabel}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FormatOption">
+                <TextBlock Text="{Binding DisplayName}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <Button Grid.Column="5" Classes="icon win close" VerticalAlignment="Center"
+                  Margin="0,0,6,0" Click="OnCloseClick"
+                  ToolTip.Tip="{DynamicResource L.Window.Close}">
+            <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" Stretch="None" />
+          </Button>
         </Grid>
 
         <pages:ResultPreviewPage Grid.Row="1" />
@@ -47,7 +118,7 @@
         <ItemsControl ItemsSource="{Binding Toasts}" Grid.RowSpan="2"
                       ItemTemplate="{DynamicResource ToastItem}"
                       HorizontalAlignment="Center" VerticalAlignment="Top"
-                      Margin="0,52,0,0" MaxWidth="460" IsHitTestVisible="False" />
+                      Margin="0,56,0,0" MaxWidth="460" IsHitTestVisible="False" />
       </Grid>
 
       <!-- 描边单独叠在上层，避免被实心背景盖住四角圆角 -->

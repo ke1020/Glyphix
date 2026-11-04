@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="using:Glyphix.Desktop.Converters"
         xmlns:icons="using:FluentIcons.Avalonia"
+        xmlns:md="using:Markdown.Avalonia"
         xmlns:fb="using:Glyphix.Desktop.Services.Feedback">
 
   <Styles.Resources>
@@ -103,10 +104,10 @@
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </ControlTheme>
 
-    <!-- 原型 A.2：导航项高度 36px、左右内边距 10px、字号 13px。 -->
+    <!-- 原型 A.2：导航项高度 36px、左右内边距 10px、字号 13px；内容拉满整行，计数徽标才能贴右。 -->
     <ControlTheme x:Key="NavButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
       <Setter Property="HorizontalAlignment" Value="Stretch" />
-      <Setter Property="HorizontalContentAlignment" Value="Left" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="Height" Value="36" />
       <Setter Property="Padding" Value="10,0" />
       <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
@@ -383,11 +384,14 @@
       <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
       <Setter Property="Padding" Value="12,4" />
       <Setter Property="Cursor" Value="Hand" />
+      <!-- 透明背景是命中测试的前提：Background 为 null 时 Border 的 Padding 区域点不到，只剩文本可点 -->
+      <Setter Property="Background" Value="Transparent" />
       <Setter Property="Template">
         <ControlTemplate>
           <Border Background="{TemplateBinding Background}"
                   Padding="{TemplateBinding Padding}"
-                  CornerRadius="{DynamicResource RadiusSmall}">
+                  CornerRadius="{DynamicResource RadiusSmall}"
+                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
             <ContentPresenter Content="{TemplateBinding Content}"
                               HorizontalContentAlignment="Center"
                               VerticalContentAlignment="Center" />
@@ -953,6 +957,16 @@
 
   <Style Selector="RadioButton.tab">
     <Setter Property="Theme" Value="{StaticResource TabRadio}" />
+  </Style>
+
+  <!-- Markdown 渲染预览（Markdown.Avalonia）：字体族对齐界面字体；字号/颜色/链接色由 FluentTheme 样式给出，
+       代码块等内部显式设置的等宽字体属于本地值，不会被这里覆盖。 -->
+  <Style Selector="md|MarkdownScrollViewer TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource FontFamilyUi}" />
+  </Style>
+
+  <Style Selector="md|MarkdownScrollViewer TextBlock.code, md|MarkdownScrollViewer TextBlock.Code">
+    <Setter Property="FontFamily" Value="{DynamicResource FontFamilyMono}" />
   </Style>
 
 </Styles>

@@ -27,8 +27,8 @@ public static class LlamaServerArguments
             "--port", port.ToString(CultureInfo.InvariantCulture),
             // 对外模型名必须与请求里的 model 字段一致
             "--alias", options.Alias,
-            // 贪心解码，保证同一张图输出可复现
-            "--temp", "0",
+            // 默认贪心解码，保证同一张图输出可复现；与请求体 temperature 保持同源
+            "--temp", options.Temperature.ToString(CultureInfo.InvariantCulture),
             "-np", "1",
             "-c", options.ContextSize.ToString(CultureInfo.InvariantCulture),
             "-ngl", options.GpuLayers.ToString(CultureInfo.InvariantCulture)

@@ -17,31 +17,14 @@
     "catalog": {
       "title": "Glyphix catalog index",
       "type": "object",
-      "required": ["schemaVersion", "downloadBaseUrl", "engines", "models"],
+      "required": ["schemaVersion", "engines", "models"],
       "additionalProperties": false,
       "properties": {
         "schemaVersion": { "type": "integer", "minimum": 1 },
         "generatedAt": { "type": "string", "format": "date-time" },
-        "downloadBaseUrl": { "type": "string", "minLength": 1 },
-        "mirrors": {
-          "type": "array",
-          "items": { "type": "string", "minLength": 1 }
-        },
         "engines": { "type": "string", "minLength": 1 },
         "models": { "type": "string", "minLength": 1 },
-        "runtimes": { "type": "string", "minLength": 1 },
-        "mirrorRules": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["from", "to"],
-            "additionalProperties": false,
-            "properties": {
-              "from": { "type": "string", "minLength": 1 },
-              "to": { "type": "string", "minLength": 1 }
-            }
-          }
-        }
+        "runtimes": { "type": "string", "minLength": 1 }
       }
     },
     "engines": {
@@ -143,6 +126,10 @@
         "parameterSize": { "type": "string" },
         "distribution": { "enum": ["Bundled", "OnDemand"] },
         "adapter": { "type": "string", "minLength": 1 },
+        "auxiliary": {
+          "title": "辅助组件（可在引擎中心安装，但不作为识别引擎出现在引擎选择列表）",
+          "type": "boolean"
+        },
         "runtimeId": {
           "title": "依赖的共享运行时 id（指向 runtimes.json，多个引擎可共用同一运行时）",
           "$ref": "#/$defs/id"
@@ -193,31 +180,32 @@
         }
       }
     },
+    "urls": {
+      "title": "下载地址列表：首个为主地址，其余为备用地址，按顺序回退",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 }
+    },
     "file": {
       "title": "Glyphix model file",
       "type": "object",
-      "required": ["path", "url"],
+      "required": ["path", "urls"],
       "additionalProperties": false,
       "properties": {
         "path": { "type": "string", "minLength": 1 },
-        "url": { "type": "string", "minLength": 1 },
+        "urls": { "$ref": "#/$defs/urls" },
         "size": { "type": "integer", "minimum": 0 },
         "sha256": { "type": "string", "pattern": "^(|[a-fA-F0-9]{64})$" },
-        "transform": { "enum": ["paddle-charset"] },
-        "mirrors": {
-          "type": "array",
-          "minItems": 1,
-          "items": { "type": "string", "minLength": 1 }
-        }
+        "transform": { "enum": ["paddle-charset"] }
       }
     },
     "package": {
       "type": "object",
-      "required": ["rid", "url", "size", "sha256", "format", "runtime"],
+      "required": ["rid", "urls", "size", "sha256", "format", "runtime"],
       "additionalProperties": false,
       "properties": {
         "rid": { "type": "string", "minLength": 1 },
-        "url": { "type": "string", "minLength": 1 },
+        "urls": { "$ref": "#/$defs/urls" },
         "size": { "type": "integer", "minimum": 0 },
         "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
         "format": { "type": "string", "minLength": 1 },
@@ -226,11 +214,11 @@
     },
     "runtimePackage": {
       "type": "object",
-      "required": ["rid", "url", "size", "sha256", "format"],
+      "required": ["rid", "urls", "size", "sha256", "format"],
       "additionalProperties": false,
       "properties": {
         "rid": { "type": "string", "minLength": 1 },
-        "url": { "type": "string", "minLength": 1 },
+        "urls": { "$ref": "#/$defs/urls" },
         "size": { "type": "integer", "minimum": 0 },
         "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
         "format": { "enum": ["zip", "tar.gz"] }

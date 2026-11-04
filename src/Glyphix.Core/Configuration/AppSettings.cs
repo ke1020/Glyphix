@@ -61,6 +61,15 @@ public sealed class AppSettings
     /// <summary>上次导出目录；null = 每次询问。</summary>
     public string? LastExportDirectory { get; set; }
 
+    /// <summary>导出是否包含坐标；默认关闭。</summary>
+    public bool ExportIncludeCoordinates { get; set; }
+
+    /// <summary>导出是否包含置信度；默认开启。</summary>
+    public bool ExportIncludeConfidence { get; set; } = true;
+
+    /// <summary>多页导出是否合并为单个文件；默认开启。</summary>
+    public bool ExportMergePages { get; set; } = true;
+
     /// <summary>代理配置；默认直连（None）。</summary>
     public ProxySettings Proxy { get; set; } = new();
 
@@ -72,6 +81,12 @@ public sealed class AppSettings
 
     /// <summary>关闭主窗口收进托盘；默认开启，仅在托盘可用时生效。</summary>
     public bool CloseToTray { get; set; } = true;
+
+    /// <summary>
+    /// 调试模式：日志级别降为 Debug，记录下载/校验/安装的逐步耗时与决策；默认关闭。
+    /// 只影响本地文件日志，不改变界面行为。
+    /// </summary>
+    public bool DebugMode { get; set; }
 
     /// <summary>主窗口位置尺寸；null = 居中。</summary>
     public WindowPlacement? MainWindowPlacement { get; set; }

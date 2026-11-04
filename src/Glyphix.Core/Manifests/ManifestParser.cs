@@ -38,11 +38,6 @@ public static partial class ManifestParser
         var errors = new List<ManifestError>();
         CheckSchemaVersion(dto.SchemaVersion, errors);
 
-        if (string.IsNullOrWhiteSpace(dto.DownloadBaseUrl))
-        {
-            errors.Add(Missing("downloadBaseUrl"));
-        }
-
         if (string.IsNullOrWhiteSpace(dto.Engines))
         {
             errors.Add(Missing("engines"));
@@ -53,24 +48,6 @@ public static partial class ManifestParser
             errors.Add(Missing("models"));
         }
 
-        var mirrorRules = new List<MirrorRule>();
-        foreach (var rule in dto.MirrorRules ?? [])
-        {
-            if (rule is null || string.IsNullOrWhiteSpace(rule.From) || string.IsNullOrWhiteSpace(rule.To))
-            {
-                errors.Add(Missing("mirrorRules[].from/to"));
-                continue;
-            }
-
-            if (!Uri.TryCreate(rule.From, UriKind.Absolute, out _) || !Uri.TryCreate(rule.To, UriKind.Absolute, out _))
-            {
-                errors.Add(new ManifestError(ManifestErrorCodes.InvalidUrl, "Catalog.Error.InvalidUrl", rule.From));
-                continue;
-            }
-
-            mirrorRules.Add(new MirrorRule(EnsureTrailingSlash(rule.From), EnsureTrailingSlash(rule.To)));
-        }
-
         if (errors.Count > 0)
         {
             return ManifestResult<CatalogDocument>.Fail([.. errors]);
@@ -79,11 +56,8 @@ public static partial class ManifestParser
         return ManifestResult<CatalogDocument>.Ok(new CatalogDocument(
             dto.SchemaVersion!.Value,
             dto.GeneratedAt ?? DateTimeOffset.UnixEpoch,
-            dto.DownloadBaseUrl!,
-            dto.Mirrors?.Where(m => !string.IsNullOrWhiteSpace(m)).ToArray() ?? [],
             dto.Engines!,
             dto.Models!,
-            mirrorRules,
             string.IsNullOrWhiteSpace(dto.Runtimes) ? null : dto.Runtimes.Trim()));
     }
 
@@ -137,15 +111,8 @@ public static partial class ManifestParser
             itemErrors.Count > 0 ? [.. itemErrors] : [Missing("engines")]);
     }
 
-    /// <summary>
-    /// 解析合并后的模型清单文件（<c>models.json</c>）；非法条目跳过，全部非法时失败。
-    /// 传入全局 <paramref name="mirrors"/> 与 <paramref name="mirrorRules"/> 时，为每个包/文件预生成镜像地址。
-    /// </summary>
-    public static ManifestResult<IReadOnlyList<ModelManifest>> ParseModels(
-        string json,
-        string? downloadBaseUrl = null,
-        IReadOnlyList<string>? mirrors = null,
-        IReadOnlyList<MirrorRule>? mirrorRules = null)
+    /// <summary>解析合并后的模型清单文件（<c>models.json</c>）；非法条目跳过，全部非法时失败。</summary>
+    public static ManifestResult<IReadOnlyList<ModelManifest>> ParseModels(string json)
     {
         var dto = Deserialize<ModelsFileDto>(json, out var error);
         if (dto is null)
@@ -174,7 +141,7 @@ public static partial class ManifestParser
                 continue;
             }
 
-            var result = ParseModelDto(item, downloadBaseUrl, mirrors, mirrorRules);
+            var result = ParseModelDto(item);
             if (result.IsSuccess)
             {
                 models.Add(result.Value!);
@@ -273,7 +240,8 @@ public static partial class ManifestParser
             ParameterSize = dto.ParameterSize,
             Distribution = distribution,
             Adapter = string.IsNullOrWhiteSpace(dto.Adapter) ? null : dto.Adapter.Trim(),
-            RuntimeId = string.IsNullOrWhiteSpace(dto.RuntimeId) ? null : dto.RuntimeId.Trim()
+            RuntimeId = string.IsNullOrWhiteSpace(dto.RuntimeId) ? null : dto.RuntimeId.Trim(),
+            Auxiliary = dto.Auxiliary ?? false
         };
 
         return ManifestResult<EngineManifest>.Ok(manifest);
@@ -341,8 +309,7 @@ public static partial class ManifestParser
         {
             if (item is null
                 || string.IsNullOrWhiteSpace(item.Rid)
-                || string.IsNullOrWhiteSpace(item.Url)
-                || !Uri.TryCreate(item.Url.Trim(), UriKind.Absolute, out _)
+                || !TryNormalizeUrls(item.Urls, out var urls)
                 || !Sha256Pattern().IsMatch(item.Sha256 ?? string.Empty)
                 || item.Size is < 0)
             {
@@ -351,7 +318,7 @@ public static partial class ManifestParser
 
             packages.Add(new RuntimePackageManifest(
                 item.Rid.Trim(),
-                item.Url.Trim(),
+                urls,
                 item.Size ?? 0,
                 item.Sha256!.ToLowerInvariant(),
                 NormalizeRuntimeFormat(item.Format)));
@@ -367,23 +334,15 @@ public static partial class ManifestParser
             _ => "zip"
         };
 
-    public static ManifestResult<ModelManifest> ParseModel(
-        string json,
-        string? downloadBaseUrl = null,
-        IReadOnlyList<string>? mirrors = null,
-        IReadOnlyList<MirrorRule>? mirrorRules = null)
+    public static ManifestResult<ModelManifest> ParseModel(string json)
     {
         var dto = Deserialize<ModelDto>(json, out var error);
         return dto is null
             ? ManifestResult<ModelManifest>.Fail(error!)
-            : ParseModelDto(dto, downloadBaseUrl, mirrors, mirrorRules);
+            : ParseModelDto(dto);
     }
 
-    private static ManifestResult<ModelManifest> ParseModelDto(
-        ModelDto dto,
-        string? downloadBaseUrl,
-        IReadOnlyList<string>? mirrors,
-        IReadOnlyList<MirrorRule>? mirrorRules)
+    private static ManifestResult<ModelManifest> ParseModelDto(ModelDto dto)
     {
         var errors = new List<ManifestError>();
         CheckSchemaVersion(dto.SchemaVersion, errors);
@@ -416,9 +375,9 @@ public static partial class ManifestParser
         var packages = new List<PackageArtifact>();
         foreach (var package in dto.Packages ?? [])
         {
-            if (package is null || string.IsNullOrWhiteSpace(package.Rid) || string.IsNullOrWhiteSpace(package.Url))
+            if (package is null || string.IsNullOrWhiteSpace(package.Rid))
             {
-                errors.Add(Missing("packages[].rid/url"));
+                errors.Add(Missing("packages[].rid/urls"));
                 continue;
             }
 
@@ -431,29 +390,30 @@ public static partial class ManifestParser
                 continue;
             }
 
-            var resolved = ResolveUrl(downloadBaseUrl, package.Url);
-            if (resolved is null)
+            if (!TryNormalizeUrls(package.Urls, out var packageUrls))
             {
-                errors.Add(new ManifestError(ManifestErrorCodes.InvalidUrl, "Catalog.Error.InvalidUrl", package.Url));
+                errors.Add(new ManifestError(
+                    ManifestErrorCodes.InvalidUrl,
+                    "Catalog.Error.InvalidUrl",
+                    $"{dto.ModelId}:{package.Rid}"));
                 continue;
             }
 
             packages.Add(new PackageArtifact(
                 package.Rid,
-                resolved,
+                packageUrls,
                 package.Size ?? 0,
                 package.Sha256!.ToLowerInvariant(),
                 package.Format ?? "zip",
-                package.Runtime ?? "unknown",
-                MergeMirrors(resolved, downloadBaseUrl, null, mirrors, mirrorRules)));
+                package.Runtime ?? "unknown"));
         }
 
         var files = new List<ModelFile>();
         foreach (var file in dto.Files ?? [])
         {
-            if (file is null || string.IsNullOrWhiteSpace(file.Path) || string.IsNullOrWhiteSpace(file.Url))
+            if (file is null || string.IsNullOrWhiteSpace(file.Path))
             {
-                errors.Add(Missing("files[].path/url"));
+                errors.Add(Missing("files[].path/urls"));
                 continue;
             }
 
@@ -473,20 +433,21 @@ public static partial class ManifestParser
                 continue;
             }
 
-            var url = ResolveUrl(downloadBaseUrl, file.Url);
-            if (url is null)
+            if (!TryNormalizeUrls(file.Urls, out var fileUrls))
             {
-                errors.Add(new ManifestError(ManifestErrorCodes.InvalidUrl, "Catalog.Error.InvalidUrl", file.Url));
+                errors.Add(new ManifestError(
+                    ManifestErrorCodes.InvalidUrl,
+                    "Catalog.Error.InvalidUrl",
+                    $"{dto.ModelId}:{path}"));
                 continue;
             }
 
             files.Add(new ModelFile(
                 path,
-                url,
+                fileUrls,
                 file.Size ?? 0,
                 string.IsNullOrWhiteSpace(file.Sha256) ? null : file.Sha256.ToLowerInvariant(),
-                string.IsNullOrWhiteSpace(file.Transform) ? null : file.Transform.Trim(),
-                MergeMirrors(url, downloadBaseUrl, file.Mirrors, mirrors, mirrorRules)));
+                string.IsNullOrWhiteSpace(file.Transform) ? null : file.Transform.Trim()));
         }
 
         if (errors.Count > 0)
@@ -540,15 +501,14 @@ public static partial class ManifestParser
                 manifest.Version,
                 package?.Size ?? manifest.Files.Sum(static file => file.Size),
                 package?.Sha256 ?? string.Empty,
-                package?.Url ?? string.Empty,
+                package?.Urls ?? [],
                 manifest.Languages,
                 manifest.Requirements,
                 [.. manifest.Packages.Select(p => p.Rid).Distinct(StringComparer.OrdinalIgnoreCase)])
             {
                 DescriptionKey = manifest.DescriptionKey,
                 DisplayNameKey = manifest.DisplayNameKey,
-                Files = manifest.Files,
-                DownloadMirrors = package?.Mirrors ?? []
+                Files = manifest.Files
             });
         }
 
@@ -568,6 +528,7 @@ public static partial class ManifestParser
             Defaults = engine.Defaults,
             Adapter = engine.Adapter,
             RuntimeId = engine.RuntimeId,
+            Auxiliary = engine.Auxiliary,
             Runtime = engine.RuntimeId is { } runtimeId
                       && runtimes is not null
                       && runtimes.TryGetValue(runtimeId, out var runtimeManifest)
@@ -577,101 +538,42 @@ public static partial class ManifestParser
                     runtimeManifest.Version,
                     runtimeManifest.DisplayNameKey,
                     [.. runtimeManifest.Packages.Select(static p =>
-                        new EngineRuntimePackage(p.Rid, p.Url, p.Size, p.Sha256, p.Format))])
+                        new EngineRuntimePackage(p.Rid, p.Urls, p.Size, p.Sha256, p.Format))])
                 : null
         };
     }
 
-    /// <summary>
-    /// 全局镜像推导：对任意下载地址（含 HuggingFace 等第三方绝对地址）生成备用地址列表。
-    /// 规则按 <c>mirrorRules</c> 前缀替换；<c>downloadBaseUrl</c> 同源地址再按 <c>mirrors</c> 替换前缀。
-    /// </summary>
-    public static IReadOnlyList<string> BuildMirrors(
-        string url,
-        string? downloadBaseUrl,
-        IReadOnlyList<string>? mirrors,
-        IReadOnlyList<MirrorRule>? mirrorRules)
+    /// <summary>清单内的下载地址必须是绝对 URL；相对地址视为非法条目。</summary>
+    private static bool TryResolveAbsoluteUrl(string? url, out string resolved)
     {
-        var candidates = new List<string>();
-        if (string.IsNullOrWhiteSpace(url))
+        if (!string.IsNullOrWhiteSpace(url) && Uri.TryCreate(url.Trim(), UriKind.Absolute, out var absolute))
         {
-            return candidates;
+            resolved = absolute.ToString();
+            return true;
         }
 
-        foreach (var rule in mirrorRules ?? [])
-        {
-            var from = EnsureTrailingSlash(rule.From);
-            if (!url.StartsWith(from, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            Add(ResolveUrl(EnsureTrailingSlash(rule.To), url[from.Length..]));
-        }
-
-        if (!string.IsNullOrWhiteSpace(downloadBaseUrl))
-        {
-            var primary = EnsureTrailingSlash(downloadBaseUrl);
-            if (url.StartsWith(primary, StringComparison.OrdinalIgnoreCase))
-            {
-                var relative = url[primary.Length..];
-                foreach (var mirror in mirrors ?? [])
-                {
-                    Add(ResolveUrl(mirror, relative));
-                }
-            }
-        }
-
-        return candidates;
-
-        void Add(string? candidate)
-        {
-            if (candidate is not null &&
-                !string.Equals(candidate, url, StringComparison.Ordinal) &&
-                !candidates.Contains(candidate, StringComparer.Ordinal))
-            {
-                candidates.Add(candidate);
-            }
-        }
+        resolved = string.Empty;
+        return false;
     }
 
-    /// <summary>合并清单内声明的镜像与全局镜像，并按出现顺序去重。</summary>
-    private static IReadOnlyList<string> MergeMirrors(
-        string url,
-        string? downloadBaseUrl,
-        IReadOnlyList<string>? declared,
-        IReadOnlyList<string>? mirrors,
-        IReadOnlyList<MirrorRule>? mirrorRules)
+    /// <summary>
+    /// 规范化清单中的下载地址数组：逐个校验绝对地址，丢弃非法项并按出现顺序去重；
+    /// 一个可用地址都没有时返回 false（该包/文件按非法条目处理）。
+    /// </summary>
+    private static bool TryNormalizeUrls(IReadOnlyList<string>? urls, out IReadOnlyList<string> normalized)
     {
         var result = new List<string>();
-
-        foreach (var mirror in declared ?? [])
+        foreach (var url in urls ?? [])
         {
-            Add(ResolveUrl(downloadBaseUrl, mirror));
-        }
-
-        foreach (var mirror in BuildMirrors(url, downloadBaseUrl, mirrors, mirrorRules))
-        {
-            Add(mirror);
-        }
-
-        return result;
-
-        void Add(string? candidate)
-        {
-            if (candidate is not null &&
-                !string.Equals(candidate, url, StringComparison.Ordinal) &&
-                !result.Contains(candidate, StringComparer.Ordinal))
+            if (TryResolveAbsoluteUrl(url, out var resolved)
+                && !result.Contains(resolved, StringComparer.Ordinal))
             {
-                result.Add(candidate);
+                result.Add(resolved);
             }
         }
-    }
 
-    private static string EnsureTrailingSlash(string value)
-    {
-        var trimmed = value.Trim();
-        return trimmed.EndsWith('/') ? trimmed : trimmed + "/";
+        normalized = result;
+        return result.Count > 0;
     }
 
     /// <summary>规范化清单中的相对路径；拒绝绝对路径、盘符与目录穿越。</summary>
@@ -689,7 +591,7 @@ public static partial class ManifestParser
             : string.Join('/', segments);
     }
 
-    /// <summary>相对地址基于 downloadBaseUrl 解析；绝对地址直接使用。</summary>
+    /// <summary>相对地址基于 <paramref name="baseUrl"/> 解析；绝对地址直接使用。</summary>
     public static string? ResolveUrl(string? baseUrl, string url)
     {
         if (string.IsNullOrWhiteSpace(url))
@@ -711,24 +613,6 @@ public static partial class ManifestParser
         return Uri.TryCreate(new Uri(normalized, UriKind.Absolute), url, out var combined)
             ? combined.ToString()
             : null;
-    }
-
-    /// <summary>镜像回退：把主源基地址替换为镜像基地址（设计文档 §7.2）。</summary>
-    public static string? ApplyMirror(string? primaryUrl, string? primaryBaseUrl, string mirrorBaseUrl)
-    {
-        if (string.IsNullOrWhiteSpace(primaryUrl) || string.IsNullOrWhiteSpace(primaryBaseUrl))
-        {
-            return null;
-        }
-
-        var normalizedPrimary = primaryBaseUrl.EndsWith('/') ? primaryBaseUrl : primaryBaseUrl + "/";
-        if (!primaryUrl.StartsWith(normalizedPrimary, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var relative = primaryUrl[normalizedPrimary.Length..];
-        return ResolveUrl(mirrorBaseUrl, relative);
     }
 
     private static void CheckSchemaVersion(int? schemaVersion, List<ManifestError> errors)
@@ -779,18 +663,9 @@ public static partial class ManifestParser
     {
         public int? SchemaVersion { get; set; }
         public DateTimeOffset? GeneratedAt { get; set; }
-        public string? DownloadBaseUrl { get; set; }
-        public List<string>? Mirrors { get; set; }
         public string? Engines { get; set; }
         public string? Models { get; set; }
         public string? Runtimes { get; set; }
-        public List<MirrorRuleDto?>? MirrorRules { get; set; }
-    }
-
-    private sealed class MirrorRuleDto
-    {
-        public string? From { get; set; }
-        public string? To { get; set; }
     }
 
     private sealed class EnginesFileDto
@@ -835,12 +710,13 @@ public static partial class ManifestParser
         public string? Distribution { get; set; }
         public string? Adapter { get; set; }
         public string? RuntimeId { get; set; }
+        public bool? Auxiliary { get; set; }
     }
 
     private sealed class RuntimePackageDto
     {
         public string? Rid { get; set; }
-        public string? Url { get; set; }
+        public List<string>? Urls { get; set; }
         public long? Size { get; set; }
         public string? Sha256 { get; set; }
         public string? Format { get; set; }
@@ -869,11 +745,10 @@ public static partial class ManifestParser
     private sealed class ModelFileDto
     {
         public string? Path { get; set; }
-        public string? Url { get; set; }
+        public List<string>? Urls { get; set; }
         public long? Size { get; set; }
         public string? Sha256 { get; set; }
         public string? Transform { get; set; }
-        public List<string>? Mirrors { get; set; }
     }
 
     private sealed class RequirementsDto
@@ -887,7 +762,7 @@ public static partial class ManifestParser
     private sealed class PackageDto
     {
         public string? Rid { get; set; }
-        public string? Url { get; set; }
+        public List<string>? Urls { get; set; }
         public long? Size { get; set; }
         public string? Sha256 { get; set; }
         public string? Format { get; set; }

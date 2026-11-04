@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
@@ -8,7 +9,7 @@ namespace Glyphix.Ai;
 
 /// <summary>
 /// 模型目录客户端（设计文档 §10.2、§13.3）：
-/// 读取 catalog → 逐个拉取引擎/模型清单 → 组装领域描述；支持本地文件、远程清单、镜像回退与离线缓存。
+/// 读取 catalog → 逐个拉取引擎/模型清单 → 组装领域描述；支持本地文件、远程清单与离线缓存。
 /// </summary>
 public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
 {
@@ -55,8 +56,16 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
 
     private async Task<IReadOnlyList<EngineDescriptor>> FetchCoreAsync(CatalogQuery query, CancellationToken token)
     {
+        var fetchWatch = Stopwatch.StartNew();
         var source = await _sourceProvider.ResolveAsync(token).ConfigureAwait(false);
         var isEmbeddedSource = source.LocalPath is { } local && local == CatalogSourceProvider.EmbeddedMarker;
+
+        _logger.LogDebug(
+            "清单加载开始：源 {Source}（{Kind}），RID {Rid}，强制刷新 {ForceRefresh}",
+            source.Description,
+            isEmbeddedSource ? "内置" : source.LocalPath is null ? "远程" : "本地文件",
+            query.Rid,
+            query.ForceRefresh);
 
         SourceDescription = isEmbeddedSource ? "embedded" : source.Description;
         UsingCache = false;
@@ -77,7 +86,7 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
             : null;
 
         var enginesText = await ReadRelativeAsync(
-            catalog.EnginesManifest, source, baseDirectory, catalog.Mirrors, token).ConfigureAwait(false);
+            catalog.EnginesManifest, source, baseDirectory, token).ConfigureAwait(false);
         if (enginesText is null)
         {
             LastErrorMessageKey = "Catalog.Error.Unavailable";
@@ -92,15 +101,14 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
         }
 
         var modelsText = await ReadRelativeAsync(
-            catalog.ModelsManifest, source, baseDirectory, catalog.Mirrors, token).ConfigureAwait(false);
+            catalog.ModelsManifest, source, baseDirectory, token).ConfigureAwait(false);
         if (modelsText is null)
         {
             LastErrorMessageKey = "Catalog.Error.Unavailable";
             throw new CatalogException("Catalog.Error.Unavailable", catalog.ModelsManifest);
         }
 
-        var modelsResult = ManifestParser.ParseModels(
-            modelsText, catalog.DownloadBaseUrl, catalog.Mirrors, catalog.MirrorRules);
+        var modelsResult = ManifestParser.ParseModels(modelsText);
         if (!modelsResult.IsSuccess)
         {
             LastErrorMessageKey = modelsResult.Errors[0].MessageKey;
@@ -113,7 +121,7 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
         if (!string.IsNullOrWhiteSpace(catalog.RuntimesManifest))
         {
             var runtimesText = await ReadRelativeAsync(
-                catalog.RuntimesManifest, source, baseDirectory, catalog.Mirrors, token).ConfigureAwait(false);
+                catalog.RuntimesManifest, source, baseDirectory, token).ConfigureAwait(false);
             if (runtimesText is null)
             {
                 LastErrorMessageKey = "Catalog.Error.Unavailable";
@@ -168,6 +176,14 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
             LastErrorMessageKey = "Catalog.Error.Empty";
             throw new CatalogException("Catalog.Error.Empty");
         }
+
+        _logger.LogDebug(
+            "清单加载完成：{Engines} 个引擎、{Models} 个模型、{Runtimes} 个共享运行时，耗时 {Elapsed} ms（缓存 {Cache}）",
+            engines.Count,
+            catalogModels.Count,
+            runtimes.Count,
+            fetchWatch.ElapsedMilliseconds,
+            UsingCache);
 
         return engines;
     }
@@ -238,7 +254,6 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
         string relativePath,
         CatalogSource source,
         string? baseDirectory,
-        IReadOnlyList<string> mirrors,
         CancellationToken token)
     {
         var embedded = EmbeddedCatalog.TryRead(relativePath);
@@ -260,36 +275,15 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
         }
 
         var cachePath = Path.Combine(_options.CacheDirectory, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        var primary = ManifestParser.ResolveUrl(source.RemoteUri?.ToString(), relativePath);
-        var urls = new List<string>();
-        if (primary is not null)
+        var url = ManifestParser.ResolveUrl(source.RemoteUri?.ToString(), relativePath);
+        if (url is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
-            urls.Add(primary);
-        }
-
-        foreach (var mirror in mirrors)
-        {
-            if (ManifestParser.ResolveUrl(mirror, relativePath) is { } mirrored)
-            {
-                urls.Add(mirrored);
-            }
-        }
-
-        foreach (var url in urls)
-        {
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-            {
-                continue;
-            }
-
             var text = await TryFetchAsync(uri, token).ConfigureAwait(false);
             if (text is not null)
             {
                 WriteCache(cachePath, text);
                 return text;
             }
-
-            _logger.LogWarning("清单镜像失败：{Uri}", uri);
         }
 
         if (TryReadCache(cachePath, out var cached, ignoreAge: true))

@@ -130,7 +130,7 @@ public sealed class PpOcrPostProcessTests
             "Engine.PpOcrV6Tiny.Name",
             "6.0.0",
             EngineCapability.PrintedText,
-            [new ModelDescriptor("ppocr-v6-tiny", "ppocr-v6-tiny", "6.0.0", 0, string.Empty, string.Empty, ["zh-CN"], new ModelRequirements(0, false, null, null), ["win-x64"])],
+            [new ModelDescriptor("ppocr-v6-tiny", "ppocr-v6-tiny", "6.0.0", 0, string.Empty, [], ["zh-CN"], new ModelRequirements(0, false, null, null), ["win-x64"])],
             EngineRuntimeKind.NativeCpu,
             ["win-x64"]);
 
@@ -169,8 +169,8 @@ public sealed class PpOcrPostProcessTests
             "6.0.0",
             EngineCapability.PrintedText,
             [
-                new ModelDescriptor("lite", "ppocr-v6", "6.0.0", 0, string.Empty, string.Empty, ["zh-CN"], new ModelRequirements(0, false, null, null), ["win-x64"]),
-                new ModelDescriptor("server", "ppocr-v6", "6.0.0", 0, string.Empty, string.Empty, ["zh-CN"], new ModelRequirements(0, false, null, null), ["win-x64"])
+                new ModelDescriptor("lite", "ppocr-v6", "6.0.0", 0, string.Empty, [], ["zh-CN"], new ModelRequirements(0, false, null, null), ["win-x64"]),
+                new ModelDescriptor("server", "ppocr-v6", "6.0.0", 0, string.Empty, [], ["zh-CN"], new ModelRequirements(0, false, null, null), ["win-x64"])
             ],
             EngineRuntimeKind.NativeCpu,
             ["win-x64"]);

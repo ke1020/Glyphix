@@ -36,6 +36,9 @@ public static class CompositionRoot
         var settingsStore = new JsonSettingsStore(paths, loggerFactory.CreateLogger<JsonSettingsStore>());
         services.AddSingleton<ISettingsStore>(settingsStore);
 
+        // 设置里的调试模式在启动早期生效：此后所有 Debug 日志才不会被级别开关丢掉。
+        AppLogger.SetDebugMode(settingsStore.Current.DebugMode);
+
         services.AddSingleton<IProxyEndpointProvider, PlatformProxyEndpointProvider>();
         services.AddGlyphixAi(new AiOptions
         {

@@ -20,8 +20,8 @@
 | UI 基线 | 编译绑定、设计令牌、FluentIcons、自绘标题栏、一页一个 UserControl、统一圆角设计 |
 | 跨平台基线 | 平台差异收敛到 `IPlatformService` 及其子接口；VM 与 Core 零平台分支；打包与签名按平台分别交付 |
 | 原型基线 | HTML 原型已确认；附录 A 为结构拆解，差异按附录 B 报告 |
-| 工程基线 | .NET 10（SDK 10.0.100，`rollForward: latestFeature`）、Avalonia 12.1.4、CommunityToolkit.Mvvm 8.4.2、SkiaSharp 4.154.0、Downloader 5.10.1 |
-| 清单基线 | 引擎与模型使用 JSON 清单，下载源、镜像与包地址通过清单配置，便于替换下载源 |
+| 工程基线 | .NET 10（SDK 10.0.100，`rollForward: latestFeature`）、Avalonia 12.1.4、Avalonia.Controls.WebView 12.1.1（原生 WebView）、CommunityToolkit.Mvvm 8.4.2、SkiaSharp 4.154.0、Downloader 5.10.1 |
+| 清单基线 | 引擎与模型使用 JSON 清单，清单源与包地址通过清单配置，便于替换下载源 |
 | 视觉基线 | 应用界面使用圆角设计；窗口、卡片、按钮、输入框、浮层、Chips 均走全局圆角令牌 |
 
 ---
@@ -45,7 +45,7 @@
 
 1. **跨平台一致的功能集**：Windows、macOS、Linux 上提供相同的引擎管理、批量任务、预览导出能力；平台差异只体现在外壳与系统集成。
 2. **多引擎可插拔**：内置多款端侧 OCR 引擎，用户可在引擎中心查看状态、设为默认、安装/更新/卸载模型。
-3. **JSON 清单驱动模型目录**：引擎清单与模型清单均为 JSON，下载源、镜像、相对包路径、SHA-256、RID 列表可在清单中配置，替换下载源不需要改代码。
+3. **JSON 清单驱动模型目录**：引擎清单与模型清单均为 JSON，包下载地址、SHA-256、RID 列表可在清单中配置，替换下载源不需要改代码。
 4. **模型在线安装与更新**：模型目录、下载、SHA-256 校验、staging 解包、活动版本切换形成闭环；代理配置对下载生效。
 5. **批量任务可靠执行**：批次级参数 + 单任务覆盖，执行可取消、可观察、失败可重试。
 6. **结果可预览、可导出**：结构化结果按页展示，支持 TXT / JSON / CSV / Markdown 导出，导出选项可配置。
@@ -436,15 +436,14 @@ public sealed record NativeCapabilities(
 
 | 引擎 | 版本 | 参数量/体量 | 定位 | 能力标志 | Windows | macOS | Linux |
 |---|---|---|---|---|---|---|---|
-| **PP-OCRv5 Mobile** | 5.0.2 | 0.07B | 极致轻量、规整印刷体、实时取词 | `PrintedText, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
+| **PP-OCRv6** | 6.0.0 | det+rec | 轻量印刷体、实时取词；det/rec/字典按文件分发 | `PrintedText, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **MiniCPM-OCR 1.0** | 1.0.0 | 0.75B | 复杂版面、弯曲/翻拍、表格/公式；GGUF + llama.cpp | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **Xiaomi-OCR-0** | 0.8.0 | 0.8B | 轻量全能：版面、KIE、VQA | `PrintedText, Table, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **GLM-OCR** | 0.9.0 | 0.9B | 公式、印章、代码文档 | `PrintedText, Formula, Table, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
-| **LFM2.5-VL-450M** | 0.4.5 | 0.45B | 超低延迟多模态、视频逐帧 OCR | `PrintedText, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
-| **Qwen3-VL-2B** | 3.0.0 | 2B | 多语言 OCR、GUI 元素、通用视觉理解 | `PrintedText, MultiLanguage, KeyValue` | x64/arm64 | AS/Intel | x64/arm64 |
 | **PaddleOCR-VL 1.6** | 1.6.0 | 0.9B | 端到端文档解析：表格/公式/图表/印章 | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 
-> 说明：`PP-OCRv5 Mobile` 随应用内置基础模型，保证首次启动即可用；其余引擎默认按需下载。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
+> 说明：所有引擎默认按需下载模型包，安装后即可用。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
+> Xiaomi-OCR-0、MiniCPM-OCR、PaddleOCR-VL 均提供 GGUF 量化系列（Xiaomi：Q4_K_M / Q5_K_M / Q6_K / BF16；MiniCPM：Q4_K_M / Q5_K_M / Q6_K / Q8_0 / F16；PaddleOCR-VL：Q4_K_M / Q5_K_M / Q6_K / Q8_0 / IQ4_XS / F16），共用 `llama-cpp` 运行时；每个量化包 = 一个主模型 GGUF + 视觉投影 mmproj，批参数 `model` 可指定使用哪个量化。引擎清单 `models` 的顺序即优先级，默认量化（Q4_K_M）排首位。
 > `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。
 
 ### 7.2 JSON 清单设计
@@ -453,7 +452,7 @@ public sealed record NativeCapabilities(
 
 ```text
 catalog/
-├── catalog.json                    # 根索引：下载源、镜像、清单文件名
+├── catalog.json                    # 根索引：清单文件名
 ├── engines.json                    # 全部引擎清单（单文件，内含 engines 数组）
 ├── models.json                     # 全部模型清单（单文件，内含 models 数组）
 ├── runtimes.json                   # 共享运行时清单（llama.cpp 等，按 runtimeId 被多个引擎引用）
@@ -468,14 +467,6 @@ catalog/
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-02T00:00:00Z",
-  "downloadBaseUrl": "https://models.example.com/glyphix/",
-  "mirrors": [
-    "https://mirror1.example.com/glyphix/",
-    "https://mirror2.example.com/glyphix/"
-  ],
-  "mirrorRules": [
-    { "from": "https://huggingface.co/", "to": "https://hf-mirror.com/" }
-  ],
   "engines": "engines.json",
   "models": "models.json"
 }
@@ -489,22 +480,22 @@ catalog/
   "engines": [
     {
       "schemaVersion": 1,
-      "id": "ppocr-v5-mobile",
-      "displayNameKey": "Engine.PpOcrV5Mobile.Name",
-      "version": "5.0.2",
+      "id": "ppocr-v6",
+      "displayNameKey": "Engine.PpOcrV6.Name",
+      "version": "6.0.0",
       "runtimeKind": "NativeCpu",
       "capabilities": ["PrintedText", "MultiLanguage"],
       "supportedRids": ["win-x64", "win-arm64", "osx-arm64", "osx-x64", "linux-x64", "linux-arm64"],
       "models": [
-        "ppocr-v5-mobile-cn",
-        "ppocr-v5-mobile-multi",
-        "ppocr-v5-table",
-        "ppocr-v5-handwriting"
+        "ppocr-v6-tiny",
+        "ppocr-v6-small",
+        "ppocr-v6-medium"
       ],
       "defaults": {
         "language": "auto",
         "preserveLayout": true
-      }
+      },
+      "adapter": "ppocr-onnx"
     }
   ]
 }
@@ -534,7 +525,10 @@ catalog/
       "packages": [
         {
           "rid": "win-x64",
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-cpu-x64.zip",
+          "urls": [
+            "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-cpu-x64.zip",
+            "https://mirror.example.com/llama.cpp/b11960/llama-b11960-bin-win-cpu-x64.zip"
+          ],
           "size": 24407745,
           "sha256": "73f9...",
           "format": "zip"
@@ -553,32 +547,35 @@ catalog/
   "models": [
     {
       "schemaVersion": 1,
-      "modelId": "ppocr-v5-mobile-cn",
-      "engineId": "ppocr-v5-mobile",
-      "version": "5.0.2",
+      "modelId": "glm-ocr-0.9b",
+      "engineId": "glm-ocr",
+      "version": "0.9.0",
       "languages": ["zh-CN", "en-US"],
       "requirements": {
-        "minimumRamBytes": 536870912,
-        "requiresAvx2": false,
-        "minimumGpuVram": null,
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
+        "minimumGpuVram": "4 GB",
         "minimumMacOSVersion": "13.0"
       },
       "packages": [
         {
           "rid": "win-x64",
-          "url": "packages/ppocr-v5-mobile-cn/5.0.2/win-x64.zip",
-          "size": 13002342,
-          "sha256": "9f2c...",
+          "urls": [
+            "https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/win-x64.zip",
+            "https://mirror.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/win-x64.zip"
+          ],
+          "size": 1610612736,
+          "sha256": "3a6b...",
           "format": "zip",
-          "runtime": "onnx"
+          "runtime": "gguf"
         },
         {
           "rid": "osx-arm64",
-          "url": "packages/ppocr-v5-mobile-cn/5.0.2/osx-arm64.zip",
-          "size": 12888120,
-          "sha256": "a71d...",
+          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/osx-arm64.zip"],
+          "size": 1610612736,
+          "sha256": "3a6b...",
           "format": "zip",
-          "runtime": "onnx"
+          "runtime": "gguf"
         }
       ]
     }
@@ -588,25 +585,39 @@ catalog/
 
 规则：
 
-- 包地址优先使用相对 `url`，相对路径基于 `downloadBaseUrl` 解析；也允许绝对 URL。
-- `mirrors` 按顺序回退；主源失败时切换镜像，并记录 `SourceDescription`。
-- `mirrorRules` 提供全局前缀改写（如 `https://huggingface.co/` → `https://hf-mirror.com/`），使清单中的绝对地址也走镜像；`mirrors` 继续作用于 `downloadBaseUrl` 同源地址。备用地址顺序：清单文件级 `mirrors` → `mirrorRules` 改写地址 → `mirrors` 同源改写地址，逐级去重。
-- 模型可用 `files` 取代 `packages`：按文件逐个下载（如 `det.onnx`、`rec.onnx`、`keys.txt`），`path` 为安装目录内的相对路径（禁止绝对路径与 `..`）；`transform: paddle-charset` 表示下载内容是 Paddle 的 `inference.yml`，安装时提取 `PostProcess.character_dict` 并生成字典文件；文件级 `mirrors` 为该文件的备用地址；文件级 `sha256` 可省略，省略时安装后把实际哈希写入 `install.json`。
-- 按文件安装时，下载落在 `{DownloadDirectory}/{modelId}-{version}/` 并保留 `.part`，再次安装可断点续传。
+- 包与文件的下载地址写成 `urls` 数组（至少一个）：首个为主地址，其余为备用地址，安装时按顺序回退。数组内每一项都必须是绝对 URL，非法项被丢弃；一个可用地址都没有时该条目按非法条目跳过（`Catalog.Error.InvalidUrl`）。
+- 模型可用 `files` 取代 `packages`：按文件逐个下载（如 `det.onnx`、`rec.onnx`、`keys.txt`），`path` 为安装目录内的相对路径（禁止绝对路径与 `..`）；`transform: paddle-charset` 表示下载内容是 Paddle 的 `inference.yml`，安装时提取 `PostProcess.character_dict` 并生成字典文件；文件级 `sha256` 可省略，省略时安装后把实际哈希写入 `install.json`。
+- 按文件安装时，下载落在 `{DownloadDirectory}/{modelId}-{version}/` 并保留半包：单流用 `.part`，分段下载用 `.part.N` 分片（分片长度即进度），取消、退出应用、换备用地址后再次安装都能从断点续传；已下完的文件按清单哈希校验后直接复用。
 - 设置页允许覆盖“清单源地址”：远程 URL 或本地文件路径；覆盖值写入 `AppSettings.CatalogSource`。
 - 清单缓存写 `{CacheDirectory}/catalog/`，包含 ETag/Last-Modified 与过期时间；离线时使用缓存并提示“使用缓存清单”。
 - 清单必须通过 JSON Schema 校验；模型 ID 只允许小写字母、数字、连字符。
-- 下载源变更不需要发版：改 `catalog.json` 或模型清单中的 `downloadBaseUrl` / `mirrors` / `url` 即可。
+- 下载源变更不需要发版：改模型清单中的 `packages[].urls` / `files[].urls` 即可。
 - 清单签名作为可选增强；无签名时至少校验每个包的 SHA-256。
 
-### 7.3 模型包清单（以 PP-OCRv5 Mobile 为例）
+### 7.3 模型包清单
 
 | 模型 ID | 语言 | 大小 | 默认状态 | 说明 |
 |---|---|---|---|---|
-| `ppocr-v5-mobile-cn` | 中 / 英 | 12.4 MB | 随包安装 | 基础中文识别 |
-| `ppocr-v5-mobile-multi` | 40+ 语言 | 28.6 MB | 可下载 | 多语言识别 |
-| `ppocr-v5-table` | 中 / 英 | 41.2 MB | 可下载 | 表格结构识别 |
-| `ppocr-v5-handwriting` | 中 | 36.8 MB | 可下载 | 手写体识别 |
+| `ppocr-v6-tiny` | 中 / 英 / 日 | 6.4 MB | 可下载 | 轻量印刷体，det/rec/字典三文件 |
+| `ppocr-v6-small` | 中 / 英 / 日 | 31 MB | 可下载 | 精度与体积平衡 |
+| `ppocr-v6-medium` | 中 / 英 / 日 | 139 MB | 可下载 | 高精度，适合低质量扫描件 |
+| `glm-ocr-0.9b` | 中 / 英 | 1.5 GB | 可下载 | 公式、印章与代码文档 |
+| `xiaomi-ocr-0-base` | 中 / 英 | 1.3 GB | 可下载 | 轻量全能：版面与键值 |
+| `xiaomi-ocr-0-gguf-q4km` | 中 / 英 | 702 MB | 可下载 | GGUF Q4_K_M，默认量化 |
+| `xiaomi-ocr-0-gguf-q5km` | 中 / 英 | 749 MB | 可下载 | GGUF Q5_K_M |
+| `xiaomi-ocr-0-gguf-q6k` | 中 / 英 | 798 MB | 可下载 | GGUF Q6_K |
+| `xiaomi-ocr-0-gguf-bf16` | 中 / 英 | 1.6 GB | 可下载 | GGUF BF16 参考精度 |
+| `minicpm-ocr-1-0-q4km` | 中 / 英 | 1.4 GB | 可下载 | GGUF Q4_K_M，默认量化 |
+| `minicpm-ocr-1-0-q5km` | 中 / 英 | 1.4 GB | 可下载 | GGUF Q5_K_M |
+| `minicpm-ocr-1-0-q6k` | 中 / 英 | 1.5 GB | 可下载 | GGUF Q6_K |
+| `minicpm-ocr-1-0-q8` | 中 / 英 | 1.6 GB | 可下载 | GGUF Q8_0 |
+| `minicpm-ocr-1-0-f16` | 中 / 英 | 2.3 GB | 可下载 | GGUF F16 参考精度 |
+| `paddleocr-vl-16-gguf-q4km` | 中 / 英 / 日 / 韩 | 1.1 GB | 可下载 | GGUF Q4_K_M，默认量化 |
+| `paddleocr-vl-16-gguf-q5km` | 中 / 英 / 日 / 韩 | 1.1 GB | 可下载 | GGUF Q5_K_M |
+| `paddleocr-vl-16-gguf-q6k` | 中 / 英 / 日 / 韩 | 1.2 GB | 可下载 | GGUF Q6_K |
+| `paddleocr-vl-16-gguf-q8` | 中 / 英 / 日 / 韩 | 1.3 GB | 可下载 | GGUF Q8_0 |
+| `paddleocr-vl-16-gguf-iq4xs` | 中 / 英 / 日 / 韩 | 1.1 GB | 可下载 | GGUF IQ4_XS，最省内存 |
+| `paddleocr-vl-16-gguf` | 中 / 英 / 日 / 韩 | 1.7 GB | 可下载 | 端到端文档解析，官方 F16 |
 
 其他引擎的模型包结构相同：每个模型包包含版本号、大小、SHA-256、下载地址、支持语言、运行要求、支持 RID 列表。
 
@@ -614,12 +625,10 @@ catalog/
 
 | 场景 | 推荐引擎 |
 |---|---|
-| 手机/低配端侧实时取词 | PP-OCRv5 Mobile |
+| 手机/低配端侧实时取词 | PP-OCRv6 Tiny |
 | 复杂文档、表格、公式、翻拍 | MiniCPM-OCR 1.0 |
 | 字段抽取与文档问答 | Xiaomi-OCR-0 |
 | 公式、印章、代码文档 | GLM-OCR |
-| 视频逐帧、纯 CPU 低延迟 | LFM2.5-VL-450M |
-| 多语言、GUI 元素 | Qwen3-VL-2B |
 | 端到端文档解析（表格/公式/印章） | PaddleOCR-VL 1.6 |
 
 ### 7.5 平台可用性与降级
@@ -637,7 +646,7 @@ catalog/
 |---|---|---|
 | 引擎与模型在线下载安装 | `EngineCenterPage`、`IModelCatalogClient`、`IDownloadService`、`IModelInstallService` | JSON 清单驱动；下载临时文件写 `{app-data}`，不写 `.tmp/`；安装原子化；校验哈希 |
 | 多引擎支持 | `IEngineRegistry`、`IOcrEngine`、`EngineDescriptor` | VM 只依赖接口与语义枚举；不引用具体引擎 SDK 类型 |
-| JSON 清单与下载源 | `ICatalogSourceProvider`、`IModelCatalogClient`、`CatalogDocument` | 清单可缓存、可覆盖源、镜像回退；替换下载源不改代码 |
+| JSON 清单与下载源 | `ICatalogSourceProvider`、`IModelCatalogClient`、`CatalogDocument` | 清单可缓存、可覆盖源；替换下载源不改代码 |
 | 批量任务 + 单任务参数覆盖 | `BatchPage`、`BatchRunner`、`ParameterMergeService`（Core） | 合并顺序固定；取消后清理中间态；集合只在 UI 线程更新 |
 | 多语言 | `ILocalizer`、`Strings.*.json` | 键集一致；语言切换整本字典替换，VM 缓存文案刷新 |
 | 代理配置 | `SettingsPage`、`IProxyResolver`、`ISecretStore` | 凭证不进配置/选项对象；代理变更对新下载生效 |
@@ -721,10 +730,9 @@ JSON 清单 DTO 与领域模型分离，解析在 `Glyphix.Core`，下载与远�
 public sealed record CatalogDocument(
     int SchemaVersion,
     DateTimeOffset GeneratedAt,
-    string DownloadBaseUrl,
-    IReadOnlyList<string> Mirrors,
     string EnginesManifest,
-    string ModelsManifest);
+    string ModelsManifest,
+    string? RuntimesManifest = null);
 
 public sealed record EngineManifest(
     int SchemaVersion,
@@ -893,12 +901,12 @@ public sealed record DownloadRequest(
     string? ExpectedRid);
 ```
 
-- `Ai` 负责 JSON 清单获取、Schema 校验、镜像回退与 HTTP 下载；`IDownloadService` 内部封装 Downloader 5.10.1。
+- `Ai` 负责 JSON 清单获取、Schema 校验与 HTTP 下载；`IDownloadService` 内部封装 Downloader 5.10.1。
 - `IDownloadService` 使用短生命周期客户端或工厂，确保代理/证书变更可生效（规范 §11）。
 - 下载临时文件与断点信息写 `{app-data}/downloads/`，**不写 `.tmp/`**；`.tmp/` 只用于调试测试临时产物（规范 §3.1）。
 - 代理凭证不进 `DownloadRequest` 或选项对象；认证头由 `ISecretStore` 取出后在服务层构造（规范 §3、§11）。
 - `ExpectedRid` 用于拒绝下载与当前平台不匹配的包。
-- 下载源由 `CatalogSource` 决定：默认远程清单；设置页可改为本地清单或镜像 URL；清单中的 `downloadBaseUrl` 与 `mirrors` 决定包地址。
+- 清单源由 `CatalogSource` 决定：默认远程清单；设置页可改为本地清单；包地址由模型清单的 `packages[].urls` / `files[].urls` 决定（多地址按顺序回退）。
 
 ### 10.3 安装服务
 
@@ -938,6 +946,7 @@ public interface IBatchRunner
 - 批次内单项失败不终止整批，结果记录 `Failed` 与可重试标记。
 - 取消时停止调度、取消当前项、清理临时输出；已完成项保留结果（规范 §13）。
 - `ObservableCollection` 的填充在 UI 线程，后台只产生数据（规范 §13）。
+- 状态分两层：`BatchItemState` 表示生命周期（排队中 / 识别完成 / 识别失败 / 已取消 / 已跳过），`OcrProgress.Stage` 表示运行中的处理阶段（`Preparing` 优化图片 → `Orientation` 校正方向 → `Layout` 分析版面 → `Recognition` 正在识别 → `Postprocess` 校对结果 → `Finalizing` 生成结果），由引擎按实际处理顺序上报、经 `BatchProgress.Stage` 透传；`BatchTaskItemViewModel` 在 `Running` 时按阶段显示对应文案，引擎未上报阶段时回落到「识别中」，终态一律清空阶段。
 
 ### 10.5 导出
 
@@ -1053,7 +1062,7 @@ FontFamilyMono:
 |---|---|---|---|
 | `EngineCenterPage` | `EngineCenterViewModel` | 引擎列表、模型状态、JSON 清单源状态、下载/安装/更新/卸载、平台可用性提示 | 页面 1 |
 | `BatchPage` | `BatchViewModel` | 文件队列、批次参数、单任务覆盖、开始/取消/重试 | 页面 2 |
-| `ResultPreviewPage` | `ResultPreviewViewModel` | 结果页列表、文本/版面预览、警告展示、导出命令 | 页面 3 |
+| `ResultPreviewPage` | `ResultPreviewViewModel` | 结果页列表、HTML 主预览（原生 WebView）、文本/版面/原文预览、警告展示、导出命令 | 页面 3 |
 | `TaskLogPage` | `TaskLogViewModel` | 长任务日志、筛选、复制、清空 | 页面 5 |
 | `SettingsPage` | `SettingsViewModel` | 语言、默认引擎、并发、代理、主题、清单源、存储目录、更新 | 页面 4 |
 | 浮层 `OverrideDialog` | 复用 `BatchViewModel` 子状态 | 单任务参数覆盖 | 浮层 |
@@ -1139,8 +1148,9 @@ public sealed record ProxySettings(
 
 - 默认清单源为远程 `catalog.json`；设置页提供“清单源”输入框与“恢复默认”按钮。
 - 清单源支持 `https://`、`http://`（仅开发）、本地文件路径；本地路径用于离线部署与企业内网。
-- 下载源修改路径：`catalog.json.downloadBaseUrl` → `mirrors[]` → 模型清单 `packages[].url`。
-- 包下载顺序：主源 → 镜像 1 → 镜像 2；每个源记录失败原因，全部失败后提示“切换清单源 / 检查代理 / 打开日志”。
+- 下载源修改路径：模型清单 `packages[].urls` / `files[].urls`（绝对地址数组）。
+- 包下载顺序：按 `urls` 声明顺序依次尝试，每个失败地址写一条警告日志并切到下一个；全部失败后提示“切换清单源 / 检查代理 / 打开日志”。
+- 分段下载按段写独立分片文件：并发被镜像限流时自动降为串行续传，失败时保留分片，换源后从断点继续；服务器忽略 Range（返回 200）时才退回单流。
 - 清单缓存写 `{CacheDirectory}/catalog/`，启动时优先展示缓存，后台刷新；刷新失败不阻塞使用。
 - 清单 Schema 版本不兼容时拒绝加载，提示“清单版本过新，请更新应用”。
 
@@ -1155,9 +1165,8 @@ public sealed record ProxySettings(
 | 代理认证失败 | 提示检查凭证，提供去设置页动作 |
 | 秘钥存储不可用 | 提示“凭证仅本次会话有效”，仍允许继续 |
 | 安装中断 | 清理 staging，不影响活动版本 |
-| 取消 | 清理中间态，状态复位，不残留半包 |
+| 取消 | 按“暂停”处理：`.part` / `.part.N` 与已下完的文件保留，仅清理 staging，下次安装从断点续传 |
 | 清单解析失败 | 保留旧缓存，提示切换清单源或重试 |
-| 镜像全部失败 | 提示检查网络/代理/清单源，提供重试与打开日志 |
 | Linux 符号链接失败 | 回退复制并记录警告；下次启动修复 |
 
 静默只允许配置写盘、调试日志写盘、可回退清理，并必须注释原因（规范 §14）。
@@ -1183,7 +1192,21 @@ Pending → Running → Succeeded
 - 批次参数变更后，仅影响尚未开始的任务；已开始任务使用启动时快照。
 - 单任务覆盖界面必须显示“最终生效值”预览，由 VM 调 Core 计算，不在 XAML 里做转换逻辑（规范 §8.1）。
 
-### 14.3 并发与取消
+### 14.3 批次级引擎推理参数
+
+任务队列的批次参数区提供「引擎推理参数」折叠面板（默认收起，由批次参数栏最右侧的「展开 ˅ / 收起 ˄」按钮切换），写入 `BatchOptions.EngineOptions`，随 `EffectiveOcrParameters.EngineOptions` 下发到引擎。面板**只渲染当前引擎需要调整的参数**，由 `EngineOptionCatalog.ForAdapter(adapter)` 声明（键名与 `{引擎}.meta.json` 字段一致）：
+
+| 引擎（adapter） | 面板参数 | 说明 |
+|---|---|---|
+| llama.cpp 多模态（`paddleocr-vl-llamacpp` / `minicpm-ocr-llamacpp` / `xiaomi-ocr-llamacpp`） | `prompt`、`temperature`、`topP`、`topK`、`repeatPenalty`、`maxTokens`、`layoutThreshold` | 提示词与采样参数；`layoutThreshold` 为 PP-DocLayoutV3 置信度阈值（0.05–0.95），仅「保留版面结构」开启时生效。区域级开关（印章 / 图表）也只在这些引擎显示 |
+| PP-OCR ONNX（`ppocr-onnx`） | `detBoxThreshold`、`layoutThreshold` | 文本框得分阈值与版面阈值；无采样参数，也不显示区域级开关 |
+
+- 普通用户无需调整的参数（`minPixels` / `maxPixels` / `seed`、PP-OCR 的 `detLimitSideLen` / `detBinaryThreshold` / `detUnclipRatio` / `detMinSide` / `recImageHeight` / `recMaxWidth` / `maxBoxes`）不再出现在面板中，仍可通过模型目录的 `{引擎}.meta.json` 配置。
+- 留空表示沿用引擎/模型默认；填写非法数值时该项忽略并记警告，不影响其余项。
+- 参数面板提供「填入官方推荐值」按钮，对应 MiniCPM-OCR 官方部署文档的推荐采样参数：`temperature=0.01`、`top_p=0.001`、`top_k=1`、`repeat_penalty=1.0`、`max_tokens=2048`；这些值同时作为 MiniCPM 引擎的模型级默认值（按参数键填入当前引擎的面板）。
+- 引擎侧由 `PaddleOcrVlRequest.ApplyOverrides`（llama.cpp）与 `PpOcrOptions.ApplyOverrides`（PP-OCR）统一应用并做区间钳制，`top_k` 仅在 > 0 时写入请求体（llama.cpp 语义：0 表示不限制）。
+
+### 14.4 并发与取消
 
 - 并发度来自配置 `MaxConcurrency`，默认 1，避免端侧资源争抢；原型并发下拉为 1 / 2 / 3。
 - 批次级 `CancellationTokenSource`；取消后状态复位、临时输出清理、无残留输出（规范 §13）。
@@ -1191,17 +1214,17 @@ Pending → Running → Succeeded
 - 集合更新回 UI 线程。
 - 不同平台的并发上限可不同：macOS 与 Windows 允许 3，Linux 低配默认 1；由 `INativeDependencyProbe` 提供建议值。
 
-### 14.4 原型中的批次参数栏
+### 14.5 原型中的批次参数栏
 
 对应原型 `params-bar`，字段为：
 
 | 字段 | 默认值 | 可选值 |
 |---|---|---|
-| 批次引擎 | 跟随应用默认（PP-OCRv5 Mobile） | 应用默认 / MiniCPM-OCR / Xiaomi-OCR-0 |
+| 批次引擎 | 跟随应用默认 | 应用默认 / MiniCPM-OCR / Xiaomi-OCR-0 |
 | 识别语言 | 自动检测 | 自动检测 / 中文（简体）/ English |
 | 并发数 | 1 | 1 / 2 / 3 |
 | 版面 | 保留版面结构（开） | 开 / 关 |
-| 重置为默认 | — | 按钮 |
+| 展开 / 收起 | 收起 | 按钮；展开后显示当前引擎的推理参数，收起时整块隐藏 |
 
 ---
 
@@ -1209,16 +1232,84 @@ Pending → Running → Succeeded
 
 ### 15.1 预览
 
-- 预览页只读展示：页列表虚拟化，文本可选择复制，置信度/警告有可视样式类。
-- 长列表必须虚拟化（规范 §17）。
-- 预览不触发重新识别；重跑走显式命令。
-- 结构化结果与原始文本双视图时，由 VM 暴露派生属性，XAML 不写转换方法。
-- 原型中预览区提供“文本 / 版面 / 原文”三段切换、页码导航、低置信度高亮。
+预览遵循 `.ai/OCR 识别结果 AI 处理规范.md` §5：**同一条 IR、结构化 Markdown 为默认编辑源、HTML 只读由其渲染**。IR 层补齐了 `readingOrder` / `level` / `source` / `uncertain` / `items` 与 `List`/`Code`/`Header`/`Footer`/`Footnote` 块类型（`OcrModels.cs`），阅读顺序统一走 `OcrBlockOrdering`（`readingOrder` 优先，缺失的保持原序排最后，稳定 id 用原始下标）。
+
+| 视图 | 规范 | 实现 |
+|---|---|---|
+| Markdown（结构化，默认） | §5.1.1 | `ResultMarkdownRenderer` 把 IR 按 §12 映射成 Markdown（标题 `level`、列表、管道表/内嵌 HTML 表、`$$` 公式、围栏代码），页眉页脚默认隐藏；图片块按 bbox 从页面原图裁图（最长边 1200 px、JPEG 85）到 `cache/crops/{task}_{time}/p{页}-{索引}.jpg` 并回填 `imagePath`，Markdown 输出 `![](文件名)`；按页编辑，失焦调用 `CommitMarkdown()` 解析回写 IR，能对应的块继承原 `bbox`/`confidence`/`readingOrder` 并置 `source=human`，`![](…)` 会按顺序还原成 Image 块并恢复裁图；视图默认左右分栏（左编辑、右渲染，中间细线分隔），右侧预览用 Markdown.Avalonia 12 `MarkdownScrollViewer`（`AssetPathRoot` 指向裁图目录，`MarkdownStyle.FluentTheme` + `SystemAccentColor` 链接色），字体族经 `Controls.axaml` 对齐 `FontFamilyUi`，选中色取 `AccentSoftStrong` |
+| HTML（结构化，只读） | §5.1.2 | 整篇 Markdown 经 Markdig（`UseAdvancedExtensions`）转 HTML，套 `ResultHtmlRenderer.RenderShell` 的主题外壳；不提供编辑入口，脚本与事件属性在渲染后清洗 |
+| 原图 + 框选 | §5.2 | 页面像素坐标直接落到 `Canvas`，外层 `Viewbox` 等比缩放保证 bbox 对齐；按块类型着色、低置信度红色虚线、`uncertain` 点线，点击框联动选中；位图来源显示原图，PDF 无渲染图时只显示框选并给出提示 |
+| 纯文本 | §5.3 | 按 `readingOrder` 拼接，行号即原始块下标，当前块高亮 |
+| 分块 | §5.3 / §5.4 | 每块展示类型/置信度/bbox/来源，文本框可编辑，失焦写回 IR 并置 `source=human`；表格与公式以源文本呈现并同样可编辑 |
+| 原文 | — | IR 的 JSON 视图，便于对账 |
+
+- 联动：`ResultPreviewViewModel.SelectBlock(id)` 统一入口，分块视图只更新选中态（不重建列表，避免输入框被替换）。HTML 只读视图由 Markdown 渲染、不含块级锚点，不参与选中高亮；联动在 Markdown / 原图 / 纯文本 / 分块之间生效。
+- Markdown 编辑为**唯一结构化编辑面**：提交后统一走 `SavePageBlocks()` 写回 `IResultStore`，Markdown 与 HTML 同时重算，避免两套内容。
+- 导出 Markdown 与预览 Markdown 同源（`ExportFormatter.FormatMarkdown` 复用 `ResultMarkdownRenderer`），HTML 预览与导出共用 `MarkdownHtmlRenderer` / `RenderShell`，保证快照一致。
+- 低置信度阈值取规范建议值 `0.8`；`uncertain` 与低置信度在所有视图中都可见。
+- 原生 WebView 由官方 `Avalonia.Controls.WebView` 提供的 `NativeWebView` 承载，平台映射：Windows → WebView2、macOS/iOS → WKWebView、Linux → WebKitGTK（缺 WPE 时）、Android → Android WebView。
+- Windows 侧窗口是自绘圆角 + `Transparent` 的分层窗口，承载原生子窗口必须由应用清单（`app.manifest`）声明 supportedOS，否则 `NativeControlHost` 创建失败并终止进程；清单变更后需清 `obj/` 重建才会进 apphost。
+- 组件不可用时（Windows 缺 WebView2 运行时、Linux 缺 WebKitGTK/WPE）隐藏 HTML 标签、给出横幅说明并回退文本预览，不允许抛未处理异常。
+- 长列表必须虚拟化（规范 §17）；预览不触发重新识别，重跑走显式命令。
 - 预览卡片、文本区、导出卡片使用统一圆角令牌；低置信度高亮使用 `WarnSoft` 令牌。
+
+**结构化 JSON 优先**：部分 VLM（MiniCPM 系）即便提示词要求 Markdown，也会返回 `[{"type":"title_1","bbox":[x1,y1,x2,y2],"text":"..."}]` 这类带真实坐标的块数组。`PaddleOcrVlStructuredParser` 先尝试解析该形态（容忍外层包装字段、`bbox`/`box`/`x,y,width,height` 多种写法、`0–1` 归一化与像素两种坐标空间、可带 ```json 代码围栏），把 `type` 映射到 `OcrBlockKind`（title/heading → `Title` + `Level`，table/chart → `Table`，formula/equation → `Formula`，list、header/footer/footnote、image/seal、key_value 同理），按行（中心线接近为同行）→ 左到右排阅读顺序，缺坐标的块按原文顺序落到已定位区域下方。解析不出块时回落到下面的 Markdown 兜底，因此纯 Markdown 模型行为不变。
+
+**MiniCPM 两阶段链路（按模型开关，MiniCPM 默认关闭）**：官方架构是 `PP-DocLayoutV3（版面）+ MiniCPM-OCR 1.0（区域识别）+ SDK（聚合）`。模型被定位为**区域级识别器**：输入「裁剪后的区域图 + 该区域类型对应的提示词」，只输出内容本身（纯文本 / HTML / LaTeX / JSON），**不输出 `kind`/`type`/`bbox`**——`type`（官方类别是 `Title`，不是 `heading`）与坐标由 PP-DocLayoutV3 给出，SDK 再写回结构化 JSON。官方提示词原文：`Text Recognition:`（Text/Paragraph/Title/Page）、`Recognition: Table in HTML format`（表格）、`Recognition: LaTeX`（公式）、`Text Recognition: LaTeX`（行内公式）、`Recognition:`（印章）、`Chart to Table:`（图表）。官方**没有版面检测提示词**，所以让模型输出 `{"kind":"heading","bbox":…}` 属于分布外请求，实测只会得到照抄的枚举字面量与假框（见 `PaddleOcrVlLayoutGuard`）。
+
+两阶段执行（任务队列/单任务覆盖的「保留版面结构」开启且检测到 PP-DocLayoutV3 时启用；没有版面模型时保持整页识别）：
+
+1. **版面阶段**：用版面提示词要求模型只输出 `[{"type":"title_1|text|table|...","bbox":[x1,y1,x2,y2]}]`（无正文、无代码围栏），`PaddleOcrVlStructuredParser.TryParseRegions` 解析出带真实坐标与类型的区域（复用同一套坐标归一/阅读顺序逻辑），过滤边长 < 8px 的噪声块，单页最多 64 个区域。
+2. **区域识别阶段**：`PaddleOcrVlImage.CropAll` 只解码一次页面图，按区域外扩 6px 裁剪（夹到图像边界），再按 `OcrBlockKind` 选择官方提示词逐块识别；表格/图表结果由 `PaddleOcrVlOutputParser.ConvertTables` 统一归一（OTSL 与 HTML 两条来源都转成 Markdown 管道表格，见下），`Title` 保留层级、其余块按区域坐标写入 `OcrBlock`，`ReadingOrder` 沿用版面顺序。
+3. **兜底**：版面阶段无区域、区域全部过小、逐区域全部识别失败时，自动回落到整页 `Text Recognition:` 单次识别（坐标转为估算版面）。
+
+**OTSL 表格 → Markdown 管道表格**：PaddleOCR-VL 的表格提示词（`Table Recognition:`）按 OTSL（OmniDocBench Table Structure Language）输出——单元格标签 `<fcel>`（有内容）/ `<ecel>`（空）/ `<ched>`（列头）/ `<rhed>`（行头），合并标签 `<lcel>`（左合并）/ `<ucel>`（上合并）/ `<xcel>`（交叉合并），行分隔 `<nl>` 与 `<srow>`；部分模型还会用 `<otsl>…</otsl>` 容器或 otsl 代码围栏包裹整张表。`OtslTableConverter` 把它转成 Markdown 管道表格：容器标签与围栏先剥离（否则会作为正文残留在表格前后，并让 Markdown 解析器不把后续管道行当表格）、首行作表头并补 `| --- |` 分隔行、缺列补齐、合并位置的后续格输出空串（Markdown 没有合并单元格，内容留在起始格）、单元格内 `<br>` 压成空格、`|` 换成全角 `｜`、HTML 标签剥离。转换**自动执行、没有开关**，三条入口共用 `PaddleOcrVlOutputParser.ConvertTables`（先转 OTSL 再转 HTML，混排也能处理）：整页输出解析（含代码围栏包裹的 OTSL，容器行不产生正文块）、逐区域识别（`LlamaCppOcrEngine.NormalizeRegionText`）、结构化 JSON（`PaddleOcrVlStructuredParser` 里 `table` 类型的文本）。渲染端再做一层保护：`ResultMarkdownRenderer` 对表格块只保留管道行（块里混入 `<otsl>` 等非管道行时），保证 Markdown 视图与 `MarkdownHtmlRenderer`（Markdig GFM）都能渲染成真正的表格；`ResultHtmlRenderer.TryAppendTable` 与 `ExportFormatter` 同样按管道表处理。
+
+开关：只有任务队列的「保留版面结构」（`OcrParameterOverride.PreserveLayout`）一个开关，批次与单任务覆盖都走同一字段；模型级细节在 `{引擎}.meta.json` 中用 `layoutScoreThreshold` / `maxRegionRequests` / `layoutMinRegionPixels` / `layoutMaxTokens` / `regionCropMargin` 调整。代价是每页 N+1 次请求，CPU 推理会明显变慢。
+
+**PP-OCR 的版面接入**：PP-OCR 本身已完成整页文本检测，开启「保留版面结构」时只额外跑一次 PP-DocLayoutV3，把文本行按「中心点落入哪个区域」聚合为版面块（区域类型 → `OcrBlockKind`、层级、阅读顺序），未落入区域的文本行按原顺序补在末尾；不做逐区域重复检测。阈值 / 最小区域 / 最多区域分别由 `ppocr.meta.json` 的 `layoutScoreThreshold` / `layoutMinRegionPixels` / `layoutMaxRegions`（或批次 `layoutThreshold` 等引擎选项）控制；没有版面模型或检测失败时保持逐行文本输出。
+
+**EXIF 方向（引擎内部，无界面开关）**：VLM 引擎在 `PaddleOcrVlImage.Prepare` 里可按 EXIF 方向转正（Skia 解码不会自动应用），由 `{引擎}.meta.json` 的 `autoRotate` 控制，默认关闭；批次/界面不再暴露该开关，EXIF 缺失或关闭时由下面的「方向分类」按像素内容兜底。`PageOrientationDetector` 的投影启发式只作为方向分类模型缺失时的回落（缩样灰度图比较水平/垂直投影离散度，判 90°，再用左右页边距决定是否再转 180°）。
+
+**方向分类（PaddleOCR，恒开启）**：引擎层在**版面检测与识别之前**先跑 PaddleOCR 文档方向分类模型（`PP-LCNet_x1_0_doc_ori`，ONNX，4 类 0/90/180/270），把整页像素倒置 / 侧置的扫描件摆正后再检测与识别；PP-OCR、PaddleOCR-VL、llama.cpp 系引擎共用 `DocOrientationClassifier`，转正后的位图（PP-OCR）或 PNG（VLM）直接进入原流程，坐标随之落在转正后的坐标系。PP-OCR 在文本框检测前转正，VLM 在两阶段流水线的版面出框与逐区域识别之前转正。预处理按 PaddleX 约定：短边缩到 256 → 中心裁 224 → ImageNet 归一化。不同导出对「标签方向」的约定可能相反，实现不猜约定——先取最大类别，再把两种相反的纠偏方向各转一次，取转正后 `P(0)` 更高者，且 `P(0) ≥ 0.5` 才真正旋转；RGB / BGR 通道顺序只在首次判定后沿用。模型缺失、加载失败、判定为正向或置信度不足时不旋转，并回落到 `PageOrientationDetector` 的文字行投影启发式。该能力**对所有引擎恒开启**，没有批次开关（此前 `classifyOrientation` 选项与界面开关已移除）。
+
+- 模型文件（可选附件，缺失时自动回落启发式）：`PP-LCNet_x1_0_doc_ori` 的 ONNX 导出（PaddleOCR / PaddleX 官方「文档方向分类」模型）
+- 保存路径：`%LOCALAPPDATA%\Glyphix\models\orientation\doc_ori.onnx`（兼容 `PP-LCNet_x1_0_doc_ori.onnx` / `inference.onnx` / `model.onnx`，扁平或 `{模型}/{版本}` 子目录均可被递归发现）
+- 大小：6,788,069 字节
+- SHA-256：`af9a0a4f317ff0709ce752067807f819cb15d883f8ecad89f28df1c6ee2d9c92`
+- 输入/输出：输入 `x [-1,3,224,224]`（mean `0.485/0.456/0.406`、std `0.229/0.224/0.225`）；输出 `fetch_name_0 [-1,4]`，类别即页面当前姿态。该导出的输出**已在图内做过 softmax**（四个值本身和为 1，如 `0.924/0.025/0.026/0.026`），实现按「取值都在 0–1 且和≈1」判定为概率、不再二次归一化，否则 softmax 会把 0.92 压成 0.45，`P(0) ≥ 0.5` 恒不成立、方向分类静默失效。
+
+该模型同样**由人工下载**，放到上述路径即可；日志会打印「方向分类模型已加载」以及每页的预测角度与纠偏角度。
+
+**PP-DocLayoutV3（ONNX 版面模型，可选附件）**：保留版面结构开启时，只要检测到版面模型就用它出框（真实坐标 + 官方类别），不再让 VLM 猜框；VLM 引擎在缺少版面模型时会记录一次警告并回落到整页识别。
+
+- 下载地址：`https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx`（镜像：`https://hf-mirror.com/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx`）
+- 保存路径：`%LOCALAPPDATA%\Glyphix\models\layout\PP-DocLayoutV3\layout.onnx`（保留 `inference.onnx` / `PP-DocLayoutV3.onnx` / `model.onnx` 也能被自动发现）
+- 大小：130,502,049 字节
+- SHA-256：`45bf71750b00739a41fc209f132eb104a4d6b5bb29483c9078164d8b87cf28ba`
+- 输入/输出：输入 `1×3×800×800` RGB、仅 `/255`（mean=0/std=1）；输出 `logits`(Q×C) / `pred_boxes`(Q×4，归一化 cxcywh) / `order_logits`(Q×Q)；25 类标签 → `OcrBlockKind` 映射见 `PpDocLayoutLabels`（`doc_title`/`paragraph_title` → `Title` + 层级，`table`/`chart` → `Table`，`formula` → `Formula`，`seal`/`image` → `Image`，`header`/`footer`/`footnote` 等）。
+
+该模型按 AGENTS.md 约定**由人工下载**（程序不自动拉取），下载后放到上述路径即可，日志会打印「版面模型已加载」与每页检出区域数。
+
+**llama.cpp 启动参数**（官方 llamacpp_deploy.md）：`--jinja`、`--reasoning off`、`-c 8192`、`-np 1`、`--alias minicpm-ocr` 已由引擎固定下发；`--flash-attn on`（GPU）、`--no-mmproj-offload`（纯 CPU，配合 `gpuLayers=0`）、DSpark 草稿头等按运行时版本差异较大，通过 `extraArgs` 自行追加，避免旧版 llama.cpp 因未知参数启动失败。
+
+**大段文本的结构化兜底**：VLM 只返回 Markdown/纯文本、不返回坐标时，`PaddleOcrVlOutputParser` 负责把文本切成 IR 块——标题层级、列表（`List` + `Items`）、代码围栏、表格、公式，整篇没有空行时按句末标点切段（续行以 `，`/`,` 等结尾时不切）。HTML 侧再按空行分段、段内保留换行、并把 `**粗体**`/`*斜体*`/`` `代码` `` 转成标签，避免「一大段文字无格式」。这类结果的 bbox 是按阅读顺序估算的整页宽条带，叠加视图会标注「估算版面」；只有一个整页块时不画框，直接提示原因。
+
+**与规范的已知偏差（离线桌面形态）**：
+
+- 公式不做 KaTeX 渲染（无 Web 资源、无脚本），以 LaTeX 源码等宽块呈现；表格在 HTML 视图中由 Markdig 渲染为真表格。
+- Markdown 视图内的渲染预览是 Avalonia 原生控件（Markdown.Avalonia），与 HTML 视图（WebView + Markdig）是两条渲染路径：前者服务编辑时的即时反馈，后者是对外交付形态，两者都以同一份 `MarkdownContent` 为源。
+- HTML 视图由 Markdown 经 Markdig 渲染，内嵌 HTML（复杂表格）会透传，因此渲染后清洗 `<script>`、`on*` 事件属性与脚本型 URL；不加载任何外部 HTML。
+- Markdown 编辑回写依赖 `PaddleOcrVlOutputParser.Parse` 重建块：块数变化时多出的块使用解析器的估算位置，`bbox` 仅在能一一对应时保持不变。
+- 图片块裁图是**预览时懒生成**的：只在打开结果页时按当前页补齐，缓存目录按「任务 + 完成时间」分类，不随结果持久化；导出 Markdown 默认写绝对路径，需要可移植的相对路径时再单独处理。
+- HTML 只读视图没有可用的基址（WebView 加载的是 HTML 字符串），因此渲染时把裁图内联成 `data:` URI，单张上限 512 KB、总量 1.2 MB；超过 160 万字符的 HTML 直接跳过预览并提示（WebView2 的 `NavigateToString` 约 2 MB 上限，超限抛 E_INVALIDARG 会终止进程）。
+- Markdown.Avalonia 12.0.2 的 `DefaultPathResolver` 未实现本地文件解析（抛 `NotImplementedException`），因此 `MarkdownScrollViewer.Plugins` 替换为 `LocalImagePathResolver`（按 `AssetPathRoot` 读取裁图，缺失时回退 1×1 PNG）。
+- PDF 页面图尚未渲染，原图视图对 PDF 只显示框选；AI 后处理调用（§4）未接入，但 `source` / `uncertain` 字段与编辑回写通路已就绪。
 
 ### 15.2 导出
 
 - 支持格式：`txt`、`json`、`csv`、`markdown`；PDF 作为可选，需评估依赖与字体嵌入后再纳入。
+- Markdown 导出复用 `ResultMarkdownRenderer`（与预览逐字符一致），HTML 导出（如后续接入）复用 `MarkdownHtmlRenderer`。
 - 导出选项包括：是否包含坐标、是否包含置信度、是否合并多页、编码 UTF-8。
 - 文件写入使用异步 IO；失败给用户动作。
 - 导出路径由保存对话框选择；默认目录来自 `{app-data}` 或上次目录，不写系统临时目录。
@@ -1303,7 +1394,7 @@ public sealed class AppSettings
 | 通道 | 本应用用途 |
 |---|---|
 | 轻提示/横幅 | 下载失败、安装失败、导出失败、代理认证失败、平台能力不可用、清单源不可用；失败类可手动关闭，同文案合并计数 |
-| 任务日志面板 | 批量任务逐项过程、下载/校验/安装阶段、清单镜像切换；每条带等级与样式类，可复制 |
+| 任务日志面板 | 批量任务逐项过程、下载/校验/安装阶段、清单源切换；每条带等级与样式类，可复制 |
 | 调试日志 | 引擎异常、HTTP 状态、文件校验详情、平台探测结果、JSON Schema 错误；需要用户回传时落 `IAppPaths.LogDirectory` |
 
 - `catch` 必须收窄；禁止裸 `catch {}`（规范 §14）。
@@ -1385,7 +1476,7 @@ public sealed class AppSettings
 - **引擎切换**：引擎实例按需创建，切换默认引擎不重建全部页面；正在运行的任务使用启动时快照。
 - **平台探测**：原生依赖探测只在启动后执行一次并缓存；代理解析在每次下载前执行，不缓存系统代理。
 - **高 DPI**：Logo 与图标按缩放缓存，缓存键包含缩放因子；圆角不触发额外布局。
-- **清单刷新**：启动时优先缓存，后台刷新；镜像回退串行尝试，不并发轰炸。
+- **清单刷新**：启动时优先缓存，后台刷新；清单与清单文件串行拉取，不并发轰炸。
 
 ---
 
@@ -1401,7 +1492,7 @@ public sealed class AppSettings
 - `ExportFormatter` 各格式输出、转义、空结果、多页合并。
 - `FileNameSanitizer` 按平台处理非法字符与保留名。
 - `VersionComparer` 模型版本比较与更新判定。
-- JSON 清单解析：Schema 校验、相对 URL 解析、镜像回退、缺字段容错、RID 过滤。
+- JSON 清单解析：Schema 校验、绝对 URL 校验、缺字段容错、RID 过滤。
 - 哈希校验、路径安全校验、下载取消后的清理策略（用隔离临时目录）。
 - 引擎能力标志与语言支持校验（如“引擎不支持 en-US”错误码 `OCR_4102`）。
 - `ProxySettings` 校验（Manual 模式缺主机/端口时拒绝保存）。
@@ -1420,7 +1511,7 @@ public sealed class AppSettings
 | 秘钥存储 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
 | 单实例与文件转发 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
 | 文件关联 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
-| JSON 清单源切换/镜像回退 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
+| JSON 清单源切换 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
 | 下载/安装/取消 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
 | 批量识别与导出 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
 | 深浅色主题与圆角 | 必测 | 必测 | 必测 | 必测 | 必测 | 必测 |
@@ -1429,7 +1520,7 @@ public sealed class AppSettings
 ### 22.3 人工验证清单
 
 - 下载中断/恢复/取消/哈希失败/RID 不匹配。
-- JSON 清单主源失败切镜像；清单源改本地路径可离线安装；Schema 错误提示可行动。
+- JSON 清单源改本地路径可离线安装；清单文件损坏时回退缓存或内置清单；Schema 错误提示可行动。
 - 代理切换后新下载生效；系统代理读取失败回退直连；代理认证失败提示。
 - 秘钥存储不可用时提示“仅本次会话有效”。
 - 批量任务中单任务覆盖生效；取消后无残留。
@@ -1476,7 +1567,7 @@ public sealed class AppSettings
 14. 平台服务缺失时有 Fallback 并记录警告；VM 无平台分支。
 15. 代理凭证未写入配置或日志；秘钥存储不可用时有提示。
 16. 单实例、文件转发、文件关联在三个平台手测通过。
-17. JSON 清单可切换源、镜像回退、Schema 校验、缓存失效策略手测通过。
+17. JSON 清单可切换源、Schema 校验、缓存失效策略手测通过。
 18. 深浅色主题、圆角令牌与高 DPI 无布局破损。
 19. 工程基线版本一致：.NET 10 SDK 10.0.100、Avalonia 12.1.4、CommunityToolkit.Mvvm 8.4.2、SkiaSharp 4.154.0、Downloader 5.10.1。
 20. `.tmp/` 已清理，`git status` 干净；构建输出到 `.tmp/out`。
@@ -1488,16 +1579,15 @@ public sealed class AppSettings
 1. macOS 标题栏是否接受“系统红绿灯 + 自绘内容”方案；原型为全自绘三按钮。
 2. Linux Wayland 下是否强制回退系统装饰；需要目标发行版清单后验证。
 3. 托盘在 Linux 各桌面环境的支持范围；无托盘时的关闭行为是否需要设置项。
-4. 首批内置引擎与可选引擎的分发策略：PP-OCRv5 Mobile 随包；其他引擎是否全部按需下载。
+4. 首批引擎的分发策略：是否保留随包内置模型，或全部改为按需下载。
 5. 导出格式是否必须包含 PDF；若包含，字体嵌入与依赖方案需单独评审。
 6. 代理是否支持 PAC/自动脚本；Linux 下 GNOME/KDE 代理设置的读取优先级。
 7. 秘钥存储不可用时是否允许“记住密码”勾选（仅会话有效）。
 8. 批量任务最大文件数与单文件大小上限。
 9. 结果预览是否需要版面坐标可视化叠加；若需要，自绘控件按规范 §15 设计。
-10. `Qwen3-VL-2B` 与 `LFM2.5-VL-450M` 的硬件门槛、最低内存与各平台 GPU 后端可用性。
-11. 更新机制：macOS 是否使用 Sparkle；Linux 是否提供 Flatpak。
-12. JSON 清单是否启用签名校验；镜像列表是否由远端清单动态下发。
-13. 圆角令牌是否需要在浅色主题下使用不同值；当前建议深浅色共用同一圆角尺度。
+10. 更新机制：macOS 是否使用 Sparkle；Linux 是否提供 Flatpak。
+11. JSON 清单是否启用签名校验。
+12. 圆角令牌是否需要在浅色主题下使用不同值；当前建议深浅色共用同一圆角尺度。
 
 ---
 
@@ -1516,7 +1606,7 @@ public sealed class AppSettings
 ### A.2 侧栏导航
 
 - 宽度 200px，背景 `BgPanel`，右边框 1px `StrokeDefault`。
-- 导航项：引擎中心 / 批量任务（计数 5）/ 任务日志 / 设置。结果预览已并入任务队列，通过行内“查看结果”以独立窗口打开。
+- 导航项：批量任务（计数 5）/ 引擎中心 / 任务日志 / 设置，计数徽标贴右侧对齐；启动默认落在首项（批量任务）。结果预览已并入任务队列，通过行内“查看结果”以独立窗口打开。
 - 选中项：`AccentSoft` 背景 + 强调色文字 + 强调色图标，圆角 `RadiusButton`。
 - 底部：模型目录提示 + 版本号 `v1.0.0`。
 
@@ -1545,11 +1635,12 @@ public sealed class AppSettings
 ### A.5 结果预览（独立窗口）
 
 - 入口：任务队列行内“查看结果”按钮；窗口复用同一个实例，不占侧栏导航。
-- 页头：标题 + 描述 + 右侧“打开输出目录”按钮。
-- 三栏：左 240px 结果列表，中自适应文本预览，右 300px 侧栏。
-- 结果列表：编号 + 文件名 + 页数/引擎，选中项高亮，列表容器圆角 `RadiusCard`。
-- 文本预览：工具栏（文本/版面/原文分段 + 页码导航）+ 带行号的等宽文本区；低置信度片段黄色高亮；文本区圆角 `RadiusCard`。
-- 右侧：识别信息卡片（引擎/语言/页数/耗时/平均置信度）+ 警告卡片（2 条）+ 导出卡片（格式 chips + 选项复选 + 导出按钮）。
+- 仅两段结构：顶部 44px 标签栏 + 下方主体预览区，窗口不再保留页头、结果列表与右侧信息栏。
+- 标签栏：左侧视图标签（Markdown/HTML/原图/文本/分块/原文，`BgSunken` 胶囊容器），右侧依次为“复制文本”按钮、导出选项按钮、导出格式下拉（**选中即导出**，按当前选项弹出保存对话框）、关闭按钮；标签栏空白处可拖动窗口。
+- 导出选项：按钮弹出浮层（包含坐标 / 包含置信度 / 合并多页 + 恢复默认），改选项不触发导出；选项持久化到设置，偏离默认值时按钮右上角显示小圆点，ToolTip 汇总当前状态。
+- 提示：预览窗口使用独立 toast 通道，复制/导出等提示只在预览窗口内弹出，主窗口不重复显示。
+- 主体：单一预览卡片（圆角 `RadiusCard`），HTML 为默认项，整篇文档交给平台原生 WebView 渲染（卡片式分页、标题层级、列表、表格转真表格、公式等宽块、低置信度与 uncertain 标记）；原图为页面图 + 框选叠加；分块视图可编辑回写；原生 WebView 缺失时在卡片顶部常驻一条提示条。
+- 遮罩：预览窗口打开期间主窗口覆盖 `OverlayScrim` 并拦截交互，关闭预览窗口后恢复。
 
 ### A.6 页面 4：设置
 
@@ -1566,7 +1657,7 @@ public sealed class AppSettings
 - 页头：标题 + 描述 + 右侧“清空 / 打开日志目录”按钮。
 - 卡片：标题“会话日志” + 等级筛选段（全部/成功/警告/错误）。
 - 日志行：时间 / 等级（信息/成功/警告/错误，带颜色）/ 消息（等宽字体，关键值加粗）。
-- 示例日志覆盖：启动、平台探测、引擎加载、JSON 清单缓存/刷新、镜像切换、模型目录、下载开始/代理/断点续传/哈希校验/活动版本切换、批次开始、单项成功、参数覆盖、失败（错误码 OCR_4102）、回退、进度。
+- 示例日志覆盖：启动、平台探测、引擎加载、JSON 清单缓存/刷新、清单源切换、模型目录、下载开始/代理/断点续传/哈希校验/活动版本切换、批次开始、单项成功、参数覆盖、失败（错误码 OCR_4102）、回退、进度。
 
 ### A.8 浮层：单任务参数覆盖
 
@@ -1613,7 +1704,7 @@ public sealed class AppSettings
 | 安装直接覆盖活动版本 | 中断后不可用 | staging + 校验 + 原子切换 |
 | 单任务覆盖用空字符串表示“未设置” | 合并歧义 | 用可空类型 + `null` 表示未覆盖 |
 | 引擎差异泄漏到 VM | 新增引擎要改多处 | 能力标志 + 适配层 |
-| 下载源硬编码在代码 | 换源需发版 | JSON 清单 `downloadBaseUrl` / `mirrors` / `packages[].url` |
+| 下载源硬编码在代码 | 换源需发版 | JSON 清单 `packages[].urls` / `files[].urls` |
 | 代理凭证写入配置文件 | 安全风险 | `ISecretStore` |
 | 硬编码 `%AppData%` 路径 | Linux/macOS 失败 | `IAppPaths` |
 | 硬编码 `Segoe UI` | macOS/Linux 回退失败 | `FontFamilyUi` 资源键 |

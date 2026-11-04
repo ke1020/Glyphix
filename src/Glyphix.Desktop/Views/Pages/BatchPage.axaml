@@ -31,38 +31,85 @@
 
     <!-- 批次参数 -->
     <Border Grid.Row="1" Classes="card" Padding="14,12">
-      <Grid ColumnDefinitions="*,*,104,Auto,Auto" ColumnSpacing="12">
-        <StackPanel Spacing="4">
-          <TextBlock Text="{Binding EngineLabel}" Classes="stat-label" />
-          <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding SelectedEngineOption}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:EngineOption">
-                <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+      <StackPanel Spacing="10">
+        <Grid ColumnDefinitions="*,*,104,Auto,Auto" ColumnSpacing="12">
+          <StackPanel Spacing="4">
+            <TextBlock Text="{Binding EngineLabel}" Classes="stat-label" />
+            <ComboBox ItemsSource="{Binding EngineOptions}" SelectedItem="{Binding SelectedEngineOption}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:EngineOption">
+                  <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="{Binding LanguageLabel}" Classes="stat-label" />
+            <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:LanguageOption">
+                  <TextBlock Text="{Binding DisplayName}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4">
+            <TextBlock Text="{Binding ConcurrencyLabel}" Classes="stat-label" />
+            <ComboBox ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding SelectedConcurrency}" />
+          </StackPanel>
+          <!-- 版面开关 + 推理参数展开/收起（默认收起） -->
+          <ToggleSwitch Grid.Column="3" IsChecked="{Binding PreserveLayout}"
+                        Content="{Binding PreserveLayoutLabel}"
+                        VerticalAlignment="Bottom" Margin="0,0,0,5" />
+          <Button Grid.Column="4" Classes="ghost" Command="{Binding ToggleInferenceCommand}"
+                  VerticalAlignment="Bottom" Margin="0,0,0,3">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding InferenceToggleText}" VerticalAlignment="Center" />
+              <icons:SymbolIcon Symbol="{Binding InferenceToggleIcon}" FontSize="12" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <!-- 展开后：区域开关 + 按引擎渲染的参数 + 提示，默认全部收起 -->
+        <StackPanel IsVisible="{Binding ShowInferenceOptions}" Spacing="10">
+          <Border Classes="divider" />
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+              <TextBlock Text="{Binding InferenceToggleLabel}" Classes="stat-label" VerticalAlignment="Center" />
+              <StackPanel Orientation="Horizontal" Spacing="18" IsVisible="{Binding ShowRegionOptions}">
+                <ToggleSwitch IsChecked="{Binding RecognizeSealsEnabled}"
+                              Content="{Binding InferenceRecognizeSealsLabel}" />
+                <ToggleSwitch IsChecked="{Binding RecognizeChartsEnabled}"
+                              Content="{Binding InferenceRecognizeChartsLabel}" />
+              </StackPanel>
+            </StackPanel>
+            <Button Grid.Column="1" Classes="ghost" Content="{Binding InferenceRecommendedLabel}"
+                    IsVisible="{Binding CanApplyRecommended}"
+                    Command="{Binding ApplyRecommendedInferenceCommand}"
+                    ToolTip.Tip="{Binding InferenceRecommendedHint}" VerticalAlignment="Center" />
+          </Grid>
+
+          <!-- 只渲染当前引擎需要调整的参数；切换引擎时整组重建 -->
+          <ItemsControl ItemsSource="{Binding InferenceModelParameters}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel Orientation="Horizontal" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:InferenceParameterOption">
+                <StackPanel Width="{Binding Width}" Margin="0,0,12,8" Spacing="4">
+                  <TextBlock Text="{Binding Label}" Classes="stat-label" />
+                  <TextBox Text="{Binding Value}" PlaceholderText="{Binding Placeholder}" />
+                </StackPanel>
               </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <TextBlock Text="{Binding InferenceHint}" Classes="hint" TextWrapping="Wrap" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Spacing="4">
-          <TextBlock Text="{Binding LanguageLabel}" Classes="stat-label" />
-          <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedItem="{Binding SelectedLanguage}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:LanguageOption">
-                <TextBlock Text="{Binding DisplayName}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-        </StackPanel>
-        <StackPanel Grid.Column="2" Spacing="4">
-          <TextBlock Text="{Binding ConcurrencyLabel}" Classes="stat-label" />
-          <ComboBox ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding SelectedConcurrency}" />
-        </StackPanel>
-        <!-- 原型「版面」采用开关 + 文字，与右侧按钮统一底部对齐 -->
-        <ToggleSwitch Grid.Column="3" Grid.Row="0" IsChecked="{Binding PreserveLayout}"
-                      Content="{Binding PreserveLayoutLabel}"
-                      VerticalAlignment="Bottom" Margin="0,0,0,5" />
-        <Button Grid.Column="4" Classes="ghost" Content="{Binding ResetLabel}" Command="{Binding ResetParametersCommand}"
-                VerticalAlignment="Bottom" Margin="0,0,0,3" />
-      </Grid>
+      </StackPanel>
     </Border>
 
     <!-- 队列 -->
@@ -78,7 +125,7 @@
           <TextBlock Grid.Column="1" Text="{Binding ExecutionStatus}" Classes="hint" VerticalAlignment="Center" />
         </Grid>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,88,150,124,88,150,112" Margin="14,0" Height="30">
+        <Grid Grid.Row="1" ColumnDefinitions="*,88,150,124,120,150,112" Margin="14,0" Height="30">
           <TextBlock Text="{Binding FileHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" Text="{Binding SizeHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="2" Text="{Binding EngineHeader}" Classes="stat-caption" VerticalAlignment="Center" />
@@ -94,7 +141,7 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:BatchTaskItemViewModel">
                 <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
-                  <Grid ColumnDefinitions="*,88,150,124,88,150,112" Height="50" Margin="14,0">
+                  <Grid ColumnDefinitions="*,88,150,124,120,150,112" Height="50" Margin="14,0">
                     <StackPanel VerticalAlignment="Center" Spacing="1">
                       <TextBlock Text="{Binding FileName}" FontSize="12" TextTrimming="CharacterEllipsis" />
                       <TextBlock Text="{Binding AddedAtText}" FontSize="10" Foreground="{DynamicResource TextMuted}" />
@@ -112,18 +159,20 @@
                       <StackPanel Orientation="Horizontal" Spacing="4">
                         <Border Classes="dot" Classes.ready="{Binding IsSucceeded}" Classes.warning="{Binding IsRunning}"
                                 Classes.danger="{Binding IsFailedState}" />
-                        <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextBody}" />
+                        <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextBody}"
+                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
                       </StackPanel>
                       <TextBlock Text="{Binding ErrorMessage}" FontSize="10" Foreground="{DynamicResource Danger}"
                                  IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
                     </StackPanel>
-                    <Grid Grid.Column="5" VerticalAlignment="Center" Margin="0,0,12,0" ClipToBounds="True">
-                      <!-- Fluent 的 ProgressBar 默认 MinWidth 200，会把 150px 的列撑出边界 -->
+                    <Grid Grid.Column="5" ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                          VerticalAlignment="Center" Margin="0,0,12,0">
+                      <!-- 进度条与百分比分列显示：Fluent 的 ProgressBar 默认 MinWidth 200，需显式清零 -->
                       <ProgressBar IsVisible="{Binding ShowProgress}" Maximum="100" MinWidth="0"
-                                   HorizontalAlignment="Stretch"
+                                   HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                    Value="{Binding Progress, Converter={StaticResource ProgressToPercent}}" />
-                      <TextBlock Text="{Binding ProgressText}" Classes="stat-caption" VerticalAlignment="Center"
-                                 IsVisible="{Binding ShowProgress}" HorizontalAlignment="Right" Margin="0,8,0,0" />
+                      <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="stat-caption"
+                                 VerticalAlignment="Center" IsVisible="{Binding ShowProgress}" />
                     </Grid>
                     <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                       <Button Classes="icon sm" Command="{Binding OpenResultCommand}" IsVisible="{Binding CanOpenResult}"

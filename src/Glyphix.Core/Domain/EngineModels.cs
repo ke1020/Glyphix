@@ -74,12 +74,22 @@ public sealed record EngineDescriptor(
     /// <summary>依赖的共享运行时 id（清单可选字段，如 <c>llama-cpp</c>）。</summary>
     public string? RuntimeId { get; init; }
 
+    /// <summary>
+    /// 辅助组件（如版面模型）：只用于下载/安装，不作为识别引擎出现在引擎选择列表。
+    /// </summary>
+    public bool Auxiliary { get; init; }
+
     /// <summary>由 <see cref="RuntimeId"/> 解析出的共享运行时；为空表示无运行时依赖或清单未提供。</summary>
     public RuntimeComponentDescriptor? Runtime { get; init; }
 }
 
-/// <summary>运行时包（单个 RID 一个可执行包）。</summary>
-public sealed record EngineRuntimePackage(string Rid, string Url, long Size, string Sha256, string Format);
+/// <summary>运行时包（单个 RID 一个可执行包；<c>Urls</c> 为主地址与备用地址）。</summary>
+public sealed record EngineRuntimePackage(
+    string Rid,
+    IReadOnlyList<string> Urls,
+    long Size,
+    string Sha256,
+    string Format);
 
 /// <summary>
 /// 共享运行时组件：多个引擎可引用同一个 id（如 llama.cpp），
@@ -103,11 +113,10 @@ public sealed record RuntimeComponentDescriptor(
 /// </summary>
 public sealed record ModelFile(
     string Path,
-    string Url,
+    IReadOnlyList<string> Urls,
     long Size,
     string? Sha256,
-    string? Transform,
-    IReadOnlyList<string> Mirrors)
+    string? Transform)
 {
     /// <summary>是否需要从 Paddle 推理配置（inference.yml）中提取字符字典。</summary>
     public bool IsPaddleCharset => string.Equals(Transform, "paddle-charset", StringComparison.OrdinalIgnoreCase);
@@ -120,7 +129,7 @@ public sealed record ModelDescriptor(
     string Version,
     long PackageSize,
     string Sha256,
-    string DownloadUrl,
+    IReadOnlyList<string> DownloadUrls,
     IReadOnlyList<string> Languages,
     ModelRequirements Requirements,
     IReadOnlyList<string> SupportedRids)
@@ -133,9 +142,6 @@ public sealed record ModelDescriptor(
 
     /// <summary>附属文件（清单声明 <c>files</c> 时非空，按文件逐个下载）。</summary>
     public IReadOnlyList<ModelFile> Files { get; init; } = [];
-
-    /// <summary>整包下载的备用地址（由 catalog 的 mirrors / mirrorRules 推导）。</summary>
-    public IReadOnlyList<string> DownloadMirrors { get; init; } = [];
 }
 
 /// <summary>模型运行要求。</summary>

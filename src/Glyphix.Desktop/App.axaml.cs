@@ -32,6 +32,21 @@ public partial class App : Application
             e.SetObserved();
         };
 
+        // 原生控件宿主（WebView 子窗口）创建失败时，Avalonia 会把异常抛到调度器线程直接终止进程。
+        // 这类失败降级为文本预览即可，其余界面异常仍保持原来的记录行为。
+        Dispatcher.UIThread.UnhandledException += (_, e) =>
+        {
+            if (IsNativeHostFailure(e.Exception))
+            {
+                Log.Warning(e.Exception, "原生控件宿主创建失败，HTML 预览回退为文本模式");
+                HtmlPreviewSupport.ReportHostFailure(e.Exception.Message);
+                e.Handled = true;
+                return;
+            }
+
+            Log.Fatal(e.Exception, "界面线程未处理异常");
+        };
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             _services = CompositionRoot.Build();
@@ -67,6 +82,14 @@ public partial class App : Application
 
         base.OnFrameworkInitializationCompleted();
     }
+
+    /// <summary>
+    /// 识别原生控件宿主创建失败：Avalonia 的 Win32 实现在分层窗口里建子 HWND 失败时
+    /// 抛出带有该提示的 <see cref="InvalidOperationException"/>。
+    /// </summary>
+    private static bool IsNativeHostFailure(Exception? exception) =>
+        exception is InvalidOperationException &&
+        exception.Message.Contains("native control host", StringComparison.OrdinalIgnoreCase);
 
     private void ApplyLocalization(ILocalizer localizer)
     {

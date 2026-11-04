@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -88,6 +89,15 @@ public sealed class ModelPackageService : IModelPackageService
                 .ToArray();
 
             var totalBytes = entries.Sum(item => new FileInfo(item.FullPath).Length);
+            var exportWatch = Stopwatch.StartNew();
+
+            _logger.LogDebug(
+                "开始导出模型包：{ModelId} v{Version}（{Count} 个文件，{Bytes} 字节，来源 {Directory}）",
+                model.ModelId,
+                version,
+                entries.Length,
+                totalBytes,
+                sourceDirectory);
 
             // 扫描 + 哈希：0 → 30%
             long scanned = 0;
@@ -105,6 +115,8 @@ public sealed class ModelPackageService : IModelPackageService
                         ModelInstallState.Verifying, 0.3 * scanned / totalBytes, null));
                 }
             }
+
+            _logger.LogDebug("导出哈希完成：{Elapsed} ms", exportWatch.ElapsedMilliseconds);
 
             var manifest = new PackageManifest(
                 FormatName,
@@ -164,6 +176,10 @@ public sealed class ModelPackageService : IModelPackageService
             File.Move(tempPath, destinationPath, overwrite: true);
             progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
             _logger.LogInformation("模型包已导出：{ModelId} v{Version} → {Path}", model.ModelId, version, destinationPath);
+            _logger.LogDebug(
+                "导出完成：{Bytes} 字节，总耗时 {Elapsed} ms",
+                new FileInfo(destinationPath).Length,
+                exportWatch.ElapsedMilliseconds);
             return ModelPackageResult.Ok(model.ModelId, version, new FileInfo(destinationPath).Length);
         }
         catch (OperationCanceledException)
@@ -238,6 +254,15 @@ public sealed class ModelPackageService : IModelPackageService
             var root = ModelRoot(engine.Id, model.ModelId);
             var staging = Path.Combine(_paths.StagingDirectory, model.ModelId, manifest.Version);
 
+            var importWatch = Stopwatch.StartNew();
+            _logger.LogDebug(
+                "开始导入模型包：{ModelId} v{Version}（{Count} 个文件，创建于 {CreatedAt}，包 {Bytes} 字节）",
+                manifest.ModelId,
+                manifest.Version,
+                manifest.Files.Count,
+                manifest.CreatedAt,
+                new FileInfo(packagePath).Length);
+
             try
             {
                 if (Directory.Exists(staging))
@@ -289,8 +314,14 @@ public sealed class ModelPackageService : IModelPackageService
                     }
                 }
 
+                _logger.LogDebug(
+                    "解压完成：{Bytes} 字节，耗时 {Elapsed} ms",
+                    extracted,
+                    importWatch.ElapsedMilliseconds);
+
                 // 校验包内清单：文件必须齐全、大小与 sha256 一致（70% → 95%）
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.7, null));
+                var verifyWatch = Stopwatch.StartNew();
                 var verified = 0;
                 foreach (var file in manifest.Files)
                 {
@@ -324,6 +355,11 @@ public sealed class ModelPackageService : IModelPackageService
                         ModelInstallState.Verifying, 0.7 + 0.25 * verified / Math.Max(manifest.Files.Count, 1), null));
                 }
 
+                _logger.LogDebug(
+                    "校验完成：{Count} 个文件，耗时 {Elapsed} ms",
+                    manifest.Files.Count,
+                    verifyWatch.ElapsedMilliseconds);
+
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0.95, null));
 
                 var versionDirectory = Path.Combine(root, manifest.Version);
@@ -343,6 +379,7 @@ public sealed class ModelPackageService : IModelPackageService
                     manifest.ModelId,
                     manifest.Version,
                     packagePath);
+                _logger.LogDebug("导入完成：总耗时 {Elapsed} ms", importWatch.ElapsedMilliseconds);
 
                 return ModelPackageResult.Ok(manifest.ModelId, manifest.Version, new FileInfo(packagePath).Length);
             }

@@ -101,7 +101,7 @@ public sealed class StubOcrEngine : IOcrEngine
         stopwatch.Stop();
 
         var page = new OcrPage(1, 800, Math.Max(22, lines.Length * 22), blocks);
-        progress?.Report(new OcrProgress(1, 1, 1));
+        progress?.Report(new OcrProgress(1, 1, 1, OcrStage.Finalizing));
 
         return new OcrResult(
             Path.GetFileNameWithoutExtension(input.SourcePath),
@@ -131,7 +131,7 @@ public sealed class StubOcrEngine : IOcrEngine
 
             var blocks = pageNumber == 1 ? DemoBlocks() : DemoBlocksTail(pageNumber);
             pages.Add(new OcrPage(pageNumber, 1240, 1754, blocks));
-            progress?.Report(new OcrProgress(pageNumber, pageCount, (double)pageNumber / pageCount));
+            progress?.Report(new OcrProgress(pageNumber, pageCount, (double)pageNumber / pageCount, OcrStage.Recognition));
         }
 
         stopwatch.Stop();

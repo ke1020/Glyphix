@@ -15,6 +15,7 @@ namespace Glyphix.Desktop.ViewModels;
 public sealed class MainViewModel : ViewModelBase
 {
     private readonly IAppPaths _paths;
+    private readonly IResultWindowService _resultWindows;
     private readonly Dictionary<string, ViewModelBase> _pages;
     private NavItemViewModel? _selectedNav;
     private ViewModelBase? _currentPage;
@@ -34,6 +35,7 @@ public sealed class MainViewModel : ViewModelBase
         : base(localizer)
     {
         _paths = paths;
+        _resultWindows = resultWindows;
         Toasts = toast.Messages;
         DismissToastCommand = new RelayCommand<ToastMessage>(message =>
         {
@@ -57,8 +59,8 @@ public sealed class MainViewModel : ViewModelBase
 
         NavItems =
         [
-            new NavItemViewModel(NavigationPages.Engine, "Nav.Engine", FluentIcons.Common.Symbol.Database, localizer, () => NavigateTo(NavigationPages.Engine)),
             new NavItemViewModel(NavigationPages.Batch, "Nav.Batch", FluentIcons.Common.Symbol.List, localizer, () => NavigateTo(NavigationPages.Batch)),
+            new NavItemViewModel(NavigationPages.Engine, "Nav.Engine", FluentIcons.Common.Symbol.Database, localizer, () => NavigateTo(NavigationPages.Engine)),
             new NavItemViewModel(NavigationPages.Log, "Nav.Log", FluentIcons.Common.Symbol.Document, localizer, () => NavigateTo(NavigationPages.Log)),
             new NavItemViewModel(NavigationPages.Settings, "Nav.Settings", FluentIcons.Common.Symbol.Settings, localizer, () => NavigateTo(NavigationPages.Settings))
         ];
@@ -72,10 +74,13 @@ public sealed class MainViewModel : ViewModelBase
         batch.PropertyChanged += HandleBatchPropertyChanged;
         engineCenter.PropertyChanged += HandleEnginePropertyChanged;
         Batch.Override.PropertyChanged += HandleOverridePropertyChanged;
+        _resultWindows.PropertyChanged += HandleResultWindowPropertyChanged;
 
         UpdateBatchCount();
         UpdateBadge();
-        NavigateTo(NavigationPages.Engine);
+
+        // 默认页跟随导航首项（批量任务），启动即可直接投放文件。
+        NavigateTo(NavigationPages.Batch);
     }
 
     public string AppName => L("App.Name");
@@ -101,6 +106,9 @@ public sealed class MainViewModel : ViewModelBase
     public CommunityToolkit.Mvvm.Input.IAsyncRelayCommand AddFilesCommand => Batch.AddFilesCommand;
 
     public bool IsOverrideOpen => Batch.Override.IsOpen;
+
+    /// <summary>结果预览窗口打开时主窗口压暗并拦截交互。</summary>
+    public bool IsPreviewOpen => _resultWindows.IsOpen;
 
     public NavItemViewModel? SelectedNav
     {
@@ -193,6 +201,14 @@ public sealed class MainViewModel : ViewModelBase
         if (e.PropertyName == nameof(OverrideDialogViewModel.IsOpen))
         {
             OnPropertyChanged(nameof(IsOverrideOpen));
+        }
+    }
+
+    private void HandleResultWindowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IResultWindowService.IsOpen))
+        {
+            OnPropertyChanged(nameof(IsPreviewOpen));
         }
     }
 

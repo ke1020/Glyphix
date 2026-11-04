@@ -4,163 +4,224 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Glyphix.Desktop.ViewModels"
              xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:md="using:Markdown.Avalonia"
+             xmlns:ae="using:AvaloniaEdit"
+             xmlns:services="using:Glyphix.Desktop.Services"
              mc:Ignorable="d"
              x:Class="Glyphix.Desktop.Views.Pages.ResultPreviewPage"
              x:DataType="vm:ResultPreviewViewModel"
-             Background="{DynamicResource BgApp}">
+             Background="Transparent">
 
-  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+  <!-- 预览窗口的主体区：窗口标题栏承担标签切换与操作按钮，这里只保留内容本身 -->
+  <Border Classes="card" Padding="0" ClipToBounds="True" Margin="12,4,12,12">
+    <Grid RowDefinitions="Auto,*">
 
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-      <StackPanel Spacing="2">
-        <TextBlock Text="{Binding Title}" Classes="page-title" />
-        <TextBlock Text="{Binding CurrentFileName}" FontSize="12" FontWeight="Medium"
-                   Foreground="{DynamicResource TextBody}" TextTrimming="CharacterEllipsis" />
-        <TextBlock Text="{Binding CurrentSummary}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
-      </StackPanel>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Button Classes="ghost" Command="{Binding CopyCommand}" IsEnabled="{Binding CanCopy}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <icons:SymbolIcon Symbol="Copy" FontSize="14" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button Classes="ghost" Command="{Binding OpenResultDirectoryCommand}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <icons:SymbolIcon Symbol="FolderOpen" FontSize="14" VerticalAlignment="Center" />
-            <TextBlock Text="{Binding OpenOutputLabel}" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-      </StackPanel>
-    </Grid>
-
-    <Grid Grid.Row="1" ColumnDefinitions="*,300" ColumnSpacing="14">
-
-      <!-- 预览：窗口只显示当前这一条结果，不再提供结果列表 -->
-      <Border Grid.Column="0" Classes="card" Padding="0" ClipToBounds="True">
-        <Grid RowDefinitions="Auto,Auto,*">
-          <Grid ColumnDefinitions="Auto,*,Auto" Margin="14,10" ColumnSpacing="10">
-            <Border Background="{DynamicResource BgSunken}" CornerRadius="{DynamicResource RadiusControl}" Padding="2">
-              <StackPanel Orientation="Horizontal" Spacing="2">
-                <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding TextModeLabel}"
-                             IsChecked="{Binding IsTextMode, Mode=TwoWay}" />
-                <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding LayoutModeLabel}"
-                             IsChecked="{Binding IsLayoutMode, Mode=TwoWay}" />
-                <RadioButton Classes="tab" GroupName="ResultViewMode" Content="{Binding RawModeLabel}"
-                             IsChecked="{Binding IsRawMode, Mode=TwoWay}" />
-              </StackPanel>
-            </Border>
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-              <Button Classes="icon sm" Command="{Binding PreviousPageCommand}" IsEnabled="{Binding CanPrevious}">
-                <icons:SymbolIcon Symbol="ChevronLeft" FontSize="13" />
-              </Button>
-              <TextBlock Text="{Binding PageLabel}" Classes="hint" VerticalAlignment="Center" MinWidth="82"
-                         TextAlignment="Center" />
-              <Button Classes="icon sm" Command="{Binding NextPageCommand}" IsEnabled="{Binding CanNext}">
-                <icons:SymbolIcon Symbol="ChevronRight" FontSize="13" />
-              </Button>
-            </StackPanel>
-          </Grid>
-
-          <Border Grid.Row="1" Classes="divider" />
-
-          <Grid Grid.Row="2">
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-              <ItemsControl ItemsSource="{Binding Lines}" Margin="0,8">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:PreviewLineViewModel">
-                    <Border Classes="preview-line" Classes.low="{Binding IsLowConfidence}" Margin="4,1">
-                      <Grid ColumnDefinitions="36,Auto,*,Auto" Margin="6,0" MinHeight="24">
-                        <TextBlock Text="{Binding Number}" Classes="stat-caption" VerticalAlignment="Top"
-                                   TextAlignment="Right" Margin="0,4,8,0" />
-                        <Border Grid.Column="1" Width="{Binding Indent}" />
-                        <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap" FontSize="12.5"
-                                   LineHeight="22" Foreground="{DynamicResource TextPrimary}" />
-                        <TextBlock Grid.Column="3" Text="{Binding Meta}" Classes="stat-caption" Margin="8,4,10,0"
-                                   IsVisible="{Binding Meta, Converter={StaticResource StringNotEmpty}}" />
-                      </Grid>
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-
-            <StackPanel IsVisible="{Binding HasSelection, Converter={StaticResource InverseBool}}"
-                        VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
-              <icons:SymbolIcon Symbol="DocumentText" FontSize="22" Foreground="{DynamicResource TextMuted}"
-                                HorizontalAlignment="Center" />
-              <TextBlock Text="{Binding EmptyHint}" Classes="hint" TextWrapping="Wrap" MaxWidth="360"
-                         TextAlignment="Center" HorizontalAlignment="Center" />
-            </StackPanel>
-          </Grid>
-        </Grid>
+      <!-- 原生 WebView 缺失时说明回退原因（HTML 标签同时隐藏） -->
+      <Border Padding="14,8" Background="{DynamicResource WarnSoft}"
+              IsVisible="{Binding IsHtmlUnavailable}">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <icons:SymbolIcon Symbol="Info" FontSize="12" Foreground="{DynamicResource Warn}"
+                            VerticalAlignment="Center" />
+          <TextBlock Text="{Binding HtmlUnavailableText}" FontSize="11" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextBody}" VerticalAlignment="Center" />
+        </StackPanel>
       </Border>
 
-      <!-- 右侧信息 -->
-      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="12">
+      <Grid Grid.Row="1">
+        <!-- 结构化 Markdown（默认，可编辑；规范 §5.1.1）：左编辑右渲染同显，失焦提交并按页写回 IR -->
+        <Grid IsVisible="{Binding IsMarkdownMode}" RowDefinitions="Auto,*">
+          <TextBlock Text="{Binding MarkdownEditHint}" Classes="hint" Margin="14,8,14,6"
+                     TextWrapping="Wrap" />
 
-          <Border Classes="card" Padding="14">
-            <StackPanel Spacing="8">
-              <TextBlock Text="{Binding InfoTitle}" Classes="card-title" />
-              <Grid ColumnDefinitions="88,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6">
-                <TextBlock Text="{Binding InfoEngineLabel}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="{Binding EngineText}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                <TextBlock Grid.Row="1" Text="{Binding InfoLanguageLabel}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding LanguageText}" FontSize="11" />
-                <TextBlock Grid.Row="2" Text="{Binding InfoPagesLabel}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PageCountText}" FontSize="11" />
-                <TextBlock Grid.Row="3" Text="{Binding InfoDurationLabel}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DurationText}" FontSize="11" />
-                <TextBlock Grid.Row="4" Text="{Binding InfoConfidenceLabel}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ConfidenceText}" FontSize="11" />
-                <TextBlock Grid.Row="5" Text="{Binding InfoCompletedLabel}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding CompletedText}" FontSize="11" />
-              </Grid>
-            </StackPanel>
+          <Grid Grid.Row="1" Margin="12,0,12,12" ColumnDefinitions="*,12,1,12,*">
+            <Border Grid.Column="0" Background="{DynamicResource BgCard}"
+                    CornerRadius="8" ClipToBounds="True">
+              <!-- 编辑区：AvaloniaEdit 提供标题/代码块等语法配色（配色见 MarkdownHighlighting），
+                   文本与 ViewModel 的同步在 code-behind 中完成（Document 不支持绑定）。 -->
+              <ae:TextEditor x:Name="MarkdownEditor"
+                             LostFocus="OnMarkdownLostFocus"
+                             WordWrap="True"
+                             ShowLineNumbers="False"
+                             FontFamily="{DynamicResource FontFamilyMono}"
+                             FontSize="12.5"
+                             Padding="8,6"
+                             Background="Transparent"
+                             HorizontalScrollBarVisibility="Disabled"
+                             VerticalScrollBarVisibility="Auto" />
+            </Border>
+
+            <Border Grid.Column="2" Background="{DynamicResource Stroke}" />
+
+            <!-- 渲染预览：Markdown.Avalonia 只读渲染当前编辑草稿，配色/字体取自应用 token -->
+            <Border Grid.Column="4" Background="{DynamicResource BgCard}"
+                    CornerRadius="8" ClipToBounds="True">
+              <md:MarkdownScrollViewer x:Name="MarkdownPreview"
+                                       Markdown="{Binding MarkdownPreviewContent}"
+                                       AssetPathRoot="{Binding MarkdownAssetPath}"
+                                       MarkdownStyle="{x:Static md:MarkdownStyle.FluentTheme}"
+                                       SelectionBrush="{DynamicResource AccentSoftStrong}"
+                                       SelectionEnabled="True"
+                                       Padding="16,12">
+                <!-- 表格（Markdown.Avalonia 渲染为 Border.Table > Grid.Table > Border.TableHeader/…TableRow）：
+                     视觉对齐 HTML 视图的 CSS（细边框 + 10% 中和灰表头 + 4.5% 斑马纹 + 7/10 内边距），
+                     必须挂在控件自身的 Styles 上：Markdown 的 ControlTheme 优先级高于应用级 Styles。 -->
+                <md:MarkdownScrollViewer.Styles>
+                  <Style Selector="Border.Table">
+                    <Setter Property="Background" Value="{DynamicResource BgCard}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="{DynamicResource RadiusSmall}" />
+                    <Setter Property="ClipToBounds" Value="True" />
+                    <Setter Property="Margin" Value="0,4,0,14" />
+                  </Style>
+
+                  <Style Selector="Border.TableHeader">
+                    <Setter Property="Background" Value="{DynamicResource TableHeaderFill}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+                    <Setter Property="Padding" Value="10,7" />
+                  </Style>
+
+                  <Style Selector="Border.OddTableRow">
+                    <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+                    <Setter Property="Padding" Value="10,7" />
+                  </Style>
+
+                  <Style Selector="Border.EvenTableRow">
+                    <Setter Property="Background" Value="{DynamicResource TableStripeFill}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource Stroke}" />
+                    <Setter Property="Padding" Value="10,7" />
+                  </Style>
+                </md:MarkdownScrollViewer.Styles>
+
+                <!-- 默认解析器不支持本地文件（12.0.2 未实现），换成按裁图目录读取的实现 -->
+                <md:MarkdownScrollViewer.Plugins>
+                  <md:MdAvPlugins>
+                    <md:MdAvPlugins.PathResolver>
+                      <services:LocalImagePathResolver />
+                    </md:MdAvPlugins.PathResolver>
+                  </md:MdAvPlugins>
+                </md:MarkdownScrollViewer.Plugins>
+              </md:MarkdownScrollViewer>
+            </Border>
+          </Grid>
+        </Grid>
+
+        <!-- 结构化 HTML（只读，由 Markdown 渲染；规范 §5.1.2）：整篇交给平台原生 WebView -->
+        <ContentControl x:Name="HtmlHost" IsVisible="{Binding IsHtmlMode}" />
+
+        <!-- ListBox 自带虚拟化：PaddleOCR-VL 单页可达数百行，非虚拟化列表会卡住界面。
+             选中态由数据侧的 Classes.active 表达，容器不再画选中背景。 -->
+        <ListBox ItemsSource="{Binding Lines}" IsVisible="{Binding IsLineMode}"
+                 Background="Transparent" BorderThickness="0" Padding="0,8"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="0" />
+              <Setter Property="Background" Value="Transparent" />
+              <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            </Style>
+            <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+              <Setter Property="Background" Value="Transparent" />
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PreviewLineViewModel">
+              <Border Classes="preview-line" Classes.low="{Binding IsLowConfidence}"
+                      Classes.active="{Binding IsActive}" Margin="4,1"
+                      PointerPressed="OnBlockPressed" Cursor="Hand">
+                <Grid ColumnDefinitions="36,Auto,*,Auto" Margin="6,0" MinHeight="24">
+                  <TextBlock Text="{Binding Number}" Classes="stat-caption" VerticalAlignment="Top"
+                             TextAlignment="Right" Margin="0,4,8,0" />
+                  <Border Grid.Column="1" Width="{Binding Indent}" />
+                  <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap" FontSize="12.5"
+                             LineHeight="22" Foreground="{DynamicResource TextPrimary}" />
+                  <TextBlock Grid.Column="3" Text="{Binding Meta}" Classes="stat-caption" Margin="8,4,10,0"
+                             IsVisible="{Binding Meta, Converter={StaticResource StringNotEmpty}}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- 原图 + 框选叠加（规范 §5.2）：Canvas 用页面像素坐标，Viewbox 等比缩放保证对齐 -->
+        <Panel IsVisible="{Binding IsOverlayMode}">
+          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <Border Margin="12" Padding="10" CornerRadius="8" Background="{DynamicResource BgSunken}"
+                    HorizontalAlignment="Center" VerticalAlignment="Top">
+              <!-- A4 在 96 dpi 下的宽度约 794px：预览列足够宽时按原尺寸显示 -->
+              <Viewbox Stretch="Uniform" MaxWidth="794">
+                <!-- 原图与框选分两层：Canvas 每次重建只清空框，不会把原图一起移除 -->
+                <Grid Width="{Binding PagePixelWidth}" Height="{Binding PagePixelHeight}"
+                      Background="{DynamicResource BgCard}">
+                  <Image x:Name="PageImageView" Stretch="Fill" IsVisible="False" />
+                  <Canvas x:Name="OverlayCanvas" />
+                </Grid>
+              </Viewbox>
+            </Border>
+          </ScrollViewer>
+
+          <Border IsVisible="{Binding HasOverlayHint}"
+                  VerticalAlignment="Top" HorizontalAlignment="Center" Margin="12,10"
+                  Background="{DynamicResource WarnSoft}" CornerRadius="6" Padding="10,6">
+            <TextBlock Text="{Binding OverlayHint}" FontSize="11" TextWrapping="Wrap" MaxWidth="460"
+                       Foreground="{DynamicResource TextBody}" />
           </Border>
+        </Panel>
 
-          <Border Classes="card" Padding="14" IsVisible="{Binding HasWarnings}">
-            <StackPanel Spacing="8">
-              <TextBlock Text="{Binding WarningsTitle}" Classes="card-title" />
-              <ItemsControl ItemsSource="{Binding Warnings}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:WarningItemViewModel">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,3">
-                      <icons:SymbolIcon Symbol="Warning" FontSize="12" Foreground="{DynamicResource Warn}"
-                                        VerticalAlignment="Top" Margin="0,2,0,0" />
-                      <TextBlock Grid.Column="1" Text="{Binding Text}" FontSize="11" TextWrapping="Wrap"
-                                 Foreground="{DynamicResource TextBody}" />
+        <!-- 分块文本（规范 §5.3）：类型/置信度/坐标/来源，文本编辑后回写 IR。
+             每项含 TextBox，必须虚拟化，否则几百个块会长时间占用界面线程。 -->
+        <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsBlocksMode}">
+          <TextBlock Text="{Binding BlockEditHint}" Classes="hint" Margin="12,12,12,4" TextWrapping="Wrap" />
+          <ListBox Grid.Row="1" ItemsSource="{Binding BlockItems}" Margin="8"
+                   Background="Transparent" BorderThickness="0" Padding="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              </Style>
+              <Style Selector="ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+                <Setter Property="Background" Value="Transparent" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:PreviewBlockViewModel">
+                <Border Classes="preview-line" Classes.low="{Binding IsLowConfidence}"
+                        Classes.active="{Binding IsActive}" Margin="4,3" Padding="8,6"
+                        PointerPressed="OnBlockPressed">
+                  <StackPanel Spacing="5">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+                      <Border Classes="chip sm" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding KindText}" />
+                      </Border>
+                      <TextBlock Grid.Column="1" Text="{Binding MetaText}" Classes="stat-caption"
+                                 VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding SourceText}" Classes="stat-caption"
+                                 VerticalAlignment="Center" />
+                      <Border Grid.Column="4" Classes="chip sm" VerticalAlignment="Center"
+                              IsVisible="{Binding IsUncertain}" Background="{DynamicResource WarnSoft}">
+                        <TextBlock Text="{Binding UncertainText}" Foreground="{DynamicResource Warn}" />
+                      </Border>
                     </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-          </Border>
+                    <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                             FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"
+                             MinHeight="30" MaxHeight="180" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </Grid>
 
-          <Border Classes="card" Padding="14">
-            <StackPanel Spacing="10">
-              <TextBlock Text="{Binding ExportTitle}" Classes="card-title" />
-              <StackPanel Spacing="4">
-                <TextBlock Text="{Binding FormatLabel}" Classes="stat-label" />
-                <ComboBox ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}">
-                  <ComboBox.ItemTemplate>
-                    <DataTemplate x:DataType="vm:FormatOption">
-                      <TextBlock Text="{Binding DisplayName}" />
-                    </DataTemplate>
-                  </ComboBox.ItemTemplate>
-                </ComboBox>
-              </StackPanel>
-              <CheckBox Content="{Binding CoordinatesLabel}" IsChecked="{Binding IncludeCoordinates}" />
-              <CheckBox Content="{Binding ConfidenceLabel}" IsChecked="{Binding IncludeConfidence}" />
-              <CheckBox Content="{Binding MergePagesLabel}" IsChecked="{Binding MergePages}" />
-              <Button Classes="primary" Content="{Binding ExportLabel}" Command="{Binding ExportCommand}"
-                      IsEnabled="{Binding CanExport}" HorizontalAlignment="Stretch" />
-            </StackPanel>
-          </Border>
-
+        <StackPanel IsVisible="{Binding HasSelection, Converter={StaticResource InverseBool}}"
+                    VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+          <icons:SymbolIcon Symbol="DocumentText" FontSize="22" Foreground="{DynamicResource TextMuted}"
+                            HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding EmptyHint}" Classes="hint" TextWrapping="Wrap" MaxWidth="360"
+                     TextAlignment="Center" HorizontalAlignment="Center" />
         </StackPanel>
-      </ScrollViewer>
+      </Grid>
     </Grid>
-  </Grid>
+  </Border>
 </UserControl>

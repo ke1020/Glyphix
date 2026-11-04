@@ -62,7 +62,8 @@ public sealed class BatchRunner : IBatchRunner
                 return;
             }
 
-            progress?.Report(new BatchProgress(taskId, BatchItemState.Running, 0, null, null, null));
+            progress?.Report(new BatchProgress(
+                taskId, BatchItemState.Running, 0, null, null, null, OcrStage.Preparing));
 
             var engineId = FirstNonEmpty(input.Override?.EngineId, input.EngineId, options.DefaultEngineId);
             var engine = _registry.Resolve(engineId);
@@ -81,16 +82,19 @@ public sealed class BatchRunner : IBatchRunner
             var engineDefaults = ParameterMergeService.FromEngineDefaults(
                 engine.Descriptor.Defaults ?? new EngineParameterDefaults(null, null));
 
+            // 「保留版面结构」是唯一的版面开关：批次值必须盖过清单默认值
+            // （清单里各引擎默认 preserveLayout=true，否则批次关掉不会生效）。
             var batchLayer = new OcrParameterOverride(
                 Language: input.Language,
-                EngineId: input.EngineId);
+                EngineId: input.EngineId,
+                PreserveLayout: options.PreserveLayout);
 
             var parameters = _merge.Merge(
                 appDefaults, engineDefaults, batchLayer, input.Override, options.EngineOptions, null);
 
             var engineProgress = new Progress<OcrProgress>(value =>
                 progress?.Report(new BatchProgress(
-                    taskId, BatchItemState.Running, value.Progress, null, null, null)));
+                    taskId, BatchItemState.Running, value.Progress, null, null, null, value.Stage)));
 
             var stopwatch = Stopwatch.StartNew();
             var result = await engine.RecognizeAsync(input, parameters, engineProgress, token).ConfigureAwait(false);

@@ -18,7 +18,7 @@ public static class PaddleOcrVlModelLocator
     /// <summary>
     /// 在引擎的模型集合中定位可用权重。
     /// 优先使用 <paramref name="preferredModelId"/>（批参数 <c>model</c> 覆盖），
-    /// 否则按清单顺序取最后一个可用的模型包。
+    /// 否则按清单顺序取第一个可用的模型包（同一引擎有多个量化时，清单越靠前越优先）。
     /// </summary>
     public static PaddleOcrVlModelFiles? Resolve(
         string? modelDirectory,
@@ -41,13 +41,16 @@ public static class PaddleOcrVlModelLocator
             }
         }
 
-        PaddleOcrVlModelFiles? selected = null;
         foreach (var model in engine.Models)
         {
-            selected = TryResolveModel(modelDirectory, engine, model.ModelId) ?? selected;
+            var found = TryResolveModel(modelDirectory, engine, model.ModelId);
+            if (found is not null)
+            {
+                return found;
+            }
         }
 
-        return selected;
+        return null;
     }
 
     private static PaddleOcrVlModelFiles? TryResolveModel(string modelDirectory, EngineDescriptor engine, string modelId)

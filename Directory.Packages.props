@@ -12,11 +12,14 @@
     <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Fonts.Inter" Version="$(AvaloniaVersion)" />
+    <!-- 官方 WebView 组件：Windows=WebView2、macOS/iOS=WKWebView、Linux=WebKitGTK、Android=Android WebView -->
+    <PackageVersion Include="Avalonia.Controls.WebView" Version="12.1.1" />
     <PackageVersion Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3" />
     <!-- Fluent UI System Icons（编码规范 §8.5）：2.1.x 对应 Avalonia 12 -->
     <PackageVersion Include="FluentIcons.Avalonia" Version="2.1.345" />
-    <!-- SVG 渲染（logo.svg → 窗口/托盘位图）。3.0.0 编译于 SkiaSharp 3.116，运行期由 Avalonia 的 4.x 承载 -->
-    <PackageVersion Include="Svg.Skia" Version="3.0.0" />
+    <!-- SVG 渲染（logo.svg → 窗口/托盘位图）：与 Svg.Controls.Avalonia 带来的 Svg.Model 4.1.0 同版，
+         3.0.0 会因缺少 EnableSvgFonts 实现导致启动 TypeLoadException -->
+    <PackageVersion Include="Svg.Skia" Version="4.1.0" />
     <!-- ===== MVVM / DI / 日志 ===== -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="$(ExtensionsVersion)" />
@@ -29,6 +32,14 @@
     <PackageVersion Include="Serilog.Sinks.File" Version="7.0.0" />
     <!-- ===== 网络 / 下载 ===== -->
     <PackageVersion Include="Downloader" Version="5.10.1" />
+    <!-- ===== Markdown ===== -->
+    <!-- 结构化预览的 Markdown → HTML 渲染（规范 §5.1.2），预览与导出共用。 -->
+    <PackageVersion Include="Markdig" Version="1.5.1" />
+    <!-- Markdown 视图内的富文本渲染（Avalonia 控件），与 Markdig 同版本号族 12.x。 -->
+    <PackageVersion Include="Markdown.Avalonia" Version="12.0.2" />
+    <!-- Markdown 编辑区的语法高亮编辑器：Markdown.Avalonia 12 已依赖该包（代码块高亮），
+         显式引用 12.0.0 以免版本由传递依赖决定。 -->
+    <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
     <!-- ===== 推理（仅 Worker 引用；DirectML 包待接入，见设计文档 §3.4） ===== -->
     <PackageVersion Include="Microsoft.ML.OnnxRuntime" Version="1.24.1" />
     <!-- ===== 图像 / 视频 ===== -->

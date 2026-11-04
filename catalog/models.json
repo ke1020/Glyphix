@@ -20,7 +20,7 @@
       "packages": [
         {
           "rid": "win-x64",
-          "url": "packages/glm-ocr-0.9b/0.9.0/win-x64.zip",
+          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/win-x64.zip"],
           "size": 1610612736,
           "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
           "format": "zip",
@@ -28,7 +28,7 @@
         },
         {
           "rid": "osx-arm64",
-          "url": "packages/glm-ocr-0.9b/0.9.0/osx-arm64.zip",
+          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/osx-arm64.zip"],
           "size": 1610612736,
           "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
           "format": "zip",
@@ -36,52 +36,9 @@
         },
         {
           "rid": "linux-x64",
-          "url": "packages/glm-ocr-0.9b/0.9.0/linux-x64.zip",
+          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/linux-x64.zip"],
           "size": 1610612736,
           "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
-          "format": "zip",
-          "runtime": "gguf"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "modelId": "lfm2-5-vl-450m-base",
-      "engineId": "lfm2-5-vl-450m",
-      "version": "0.4.5",
-      "descriptionKey": "Model.LfmBase.Description",
-      "languages": [
-        "zh-CN",
-        "en-US"
-      ],
-      "requirements": {
-        "minimumRamBytes": 4294967296,
-        "requiresAvx2": false,
-        "minimumGpuVram": null,
-        "minimumMacOSVersion": "13.0"
-      },
-      "packages": [
-        {
-          "rid": "win-x64",
-          "url": "packages/lfm2-5-vl-450m-base/0.4.5/win-x64.zip",
-          "size": 817889280,
-          "sha256": "c58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58d",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "osx-arm64",
-          "url": "packages/lfm2-5-vl-450m-base/0.4.5/osx-arm64.zip",
-          "size": 817889280,
-          "sha256": "c58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58d",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "linux-x64",
-          "url": "packages/lfm2-5-vl-450m-base/0.4.5/linux-x64.zip",
-          "size": 817889280,
-          "sha256": "c58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58dc58d",
           "format": "zip",
           "runtime": "gguf"
         }
@@ -107,13 +64,16 @@
       "files": [
         {
           "path": "MiniCPM-OCR-1_0-Q4_K_M.gguf",
-          "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q4_K_M.gguf?download=true",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q4_K_M.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q4_K_M.gguf?download=true"],
           "size": 529106816,
           "sha256": "c80a703400633f298cc2fddf6d493a541be36918c0801c0b1bf3f14c5703ce49"
         },
         {
           "path": "mmproj-model-f16-4x.gguf",
-          "url": "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true",
+          "urls": ["https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true",
+          "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true"],
           "size": 901017536,
           "sha256": "ceed82261b3b1380c3165f8b37c10117a50093be1362cbfeeb692fa036444682"
         }
@@ -121,43 +81,153 @@
     },
     {
       "schemaVersion": 1,
-      "modelId": "ppocr-v5-handwriting",
-      "engineId": "ppocr-v5-mobile",
-      "version": "5.0.2",
-      "descriptionKey": "Model.PpOcrHandwriting.Description",
+      "modelId": "minicpm-ocr-1-0-q5km",
+      "engineId": "minicpm-ocr",
+      "version": "1.0.0",
+      "displayNameKey": "Model.MiniCpmGgufQ5Km.Name",
+      "descriptionKey": "Model.MiniCpmBase.Description",
       "languages": [
-        "zh-CN"
+        "zh-CN",
+        "en-US"
       ],
       "requirements": {
-        "minimumRamBytes": 1073741824,
-        "requiresAvx2": false,
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
         "minimumGpuVram": null,
         "minimumMacOSVersion": "13.0"
       },
-      "packages": [
+      "files": [
         {
-          "rid": "win-x64",
-          "url": "packages/ppocr-v5-handwriting/5.0.2/win-x64.zip",
-          "size": 38587596,
-          "sha256": "5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "MiniCPM-OCR-1_0-Q5_K_M.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q5_K_M.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q5_K_M.gguf?download=true"
+          ],
+          "size": 577808256,
+          "sha256": "34aa54a4cd9871f1a4bbd2686a6c6b27a3a01cb5b7f1812463cc7b885343f16f"
         },
         {
-          "rid": "osx-arm64",
-          "url": "packages/ppocr-v5-handwriting/5.0.2/osx-arm64.zip",
-          "size": 38377881,
-          "sha256": "5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "mmproj-model-f16-4x.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true"
+          ],
+          "size": 901017536,
+          "sha256": "ceed82261b3b1380c3165f8b37c10117a50093be1362cbfeeb692fa036444682"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "minicpm-ocr-1-0-q6k",
+      "engineId": "minicpm-ocr",
+      "version": "1.0.0",
+      "displayNameKey": "Model.MiniCpmGgufQ6K.Name",
+      "descriptionKey": "Model.MiniCpmBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "MiniCPM-OCR-1_0-Q6_K.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q6_K.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q6_K.gguf?download=true"
+          ],
+          "size": 629553536,
+          "sha256": "97cd603be2ab488b82c06584e8e531e67dd0e5515167cff305735c48d0f1aabc"
         },
         {
-          "rid": "linux-x64",
-          "url": "packages/ppocr-v5-handwriting/5.0.2/linux-x64.zip",
-          "size": 38797312,
-          "sha256": "5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a5c8a",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "mmproj-model-f16-4x.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true"
+          ],
+          "size": 901017536,
+          "sha256": "ceed82261b3b1380c3165f8b37c10117a50093be1362cbfeeb692fa036444682"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "minicpm-ocr-1-0-q8",
+      "engineId": "minicpm-ocr",
+      "version": "1.0.0",
+      "displayNameKey": "Model.MiniCpmGgufQ8.Name",
+      "descriptionKey": "Model.MiniCpmBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 8589934592,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "MiniCPM-OCR-1_0-Q8_0.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q8_0.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-Q8_0.gguf?download=true"
+          ],
+          "size": 811598432,
+          "sha256": "791486a476bdacb48acb3f31aa3a18dbb5be87e723a4074bcd13a37d61c852e2"
+        },
+        {
+          "path": "mmproj-model-f16-4x.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true"
+          ],
+          "size": 901017536,
+          "sha256": "ceed82261b3b1380c3165f8b37c10117a50093be1362cbfeeb692fa036444682"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "minicpm-ocr-1-0-f16",
+      "engineId": "minicpm-ocr",
+      "version": "1.0.0",
+      "displayNameKey": "Model.MiniCpmGgufF16.Name",
+      "descriptionKey": "Model.MiniCpmBase.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 8589934592,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "MiniCPM-OCR-1_0-F16.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-F16.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/MiniCPM-OCR-1_0-F16.gguf?download=true"
+          ],
+          "size": 1516288352,
+          "sha256": "49d08e4dfb3310df2873828257f23fec53d3defad1782ae1fc78cae76dda1859"
+        },
+        {
+          "path": "mmproj-model-f16-4x.gguf",
+          "urls": [
+            "https://hf-mirror.com/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true",
+            "https://huggingface.co/openbmb/MiniCPM-OCR-1.0-gguf/resolve/main/mmproj-model-f16-4x.gguf?download=true"
+          ],
+          "size": 901017536,
+          "sha256": "ceed82261b3b1380c3165f8b37c10117a50093be1362cbfeeb692fa036444682"
         }
       ]
     },
@@ -183,13 +253,19 @@
       "files": [
         {
           "path": "PaddleOCR-VL-1.6-GGUF.gguf",
-          "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF.gguf?download=true",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF.gguf?download=true"
+          ],
           "size": 935769056,
           "sha256": "f3ae46ec885050acf4b3d31944431e1fd90d50664fb09126af4a3c050ba14ee8"
         },
         {
           "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
-          "url": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true"
+          ],
           "size": 881770560,
           "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
         }
@@ -197,140 +273,205 @@
     },
     {
       "schemaVersion": 1,
-      "modelId": "ppocr-v5-mobile-cn",
-      "engineId": "ppocr-v5-mobile",
-      "version": "5.0.2",
-      "descriptionKey": "Model.PpOcrCn.Description",
-      "languages": [
-        "zh-CN",
-        "en-US"
-      ],
-      "requirements": {
-        "minimumRamBytes": 536870912,
-        "requiresAvx2": false,
-        "minimumGpuVram": null,
-        "minimumMacOSVersion": "13.0"
-      },
-      "packages": [
-        {
-          "rid": "win-x64",
-          "url": "packages/ppocr-v5-mobile-cn/5.0.2/win-x64.zip",
-          "size": 13002342,
-          "sha256": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
-          "format": "zip",
-          "runtime": "onnx"
-        },
-        {
-          "rid": "osx-arm64",
-          "url": "packages/ppocr-v5-mobile-cn/5.0.2/osx-arm64.zip",
-          "size": 12888120,
-          "sha256": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
-          "format": "zip",
-          "runtime": "onnx"
-        },
-        {
-          "rid": "linux-x64",
-          "url": "packages/ppocr-v5-mobile-cn/5.0.2/linux-x64.zip",
-          "size": 13107200,
-          "sha256": "9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c9f2c",
-          "format": "zip",
-          "runtime": "onnx"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "modelId": "ppocr-v5-mobile-multi",
-      "engineId": "ppocr-v5-mobile",
-      "version": "5.0.2",
-      "descriptionKey": "Model.PpOcrMulti.Description",
+      "modelId": "paddleocr-vl-16-gguf-q4km",
+      "engineId": "paddleocr-vl-16",
+      "version": "1.6.0",
+      "displayNameKey": "Model.PaddleOcrVlQ4Km.Name",
+      "descriptionKey": "Model.PaddleOcrVl.Description",
       "languages": [
         "zh-CN",
         "en-US",
         "ja-JP",
-        "ko-KR",
-        "fr-FR",
-        "de-DE",
-        "es-ES",
-        "ru-RU"
+        "ko-KR"
       ],
       "requirements": {
-        "minimumRamBytes": 805306368,
-        "requiresAvx2": false,
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": true,
         "minimumGpuVram": null,
         "minimumMacOSVersion": "13.0"
       },
-      "packages": [
+      "files": [
         {
-          "rid": "win-x64",
-          "url": "packages/ppocr-v5-mobile-multi/5.0.2/win-x64.zip",
-          "size": 29989274,
-          "sha256": "a71da71da71da71da71da71da71da71da71da71da71da71da71da71da71da71d",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "PaddleOCR-VL-1.6.Q4_K_M.gguf",
+          "urls": [
+            "https://hf-mirror.com/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q4_K_M.gguf?download=true",
+            "https://huggingface.co/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q4_K_M.gguf?download=true"
+          ],
+          "size": 300219456,
+          "sha256": "ba9ecf89a9b3c7a5c9fcd6a03025cbb2f9174d530a2a094d416ca74ca7035fe1"
         },
         {
-          "rid": "osx-arm64",
-          "url": "packages/ppocr-v5-mobile-multi/5.0.2/osx-arm64.zip",
-          "size": 29884416,
-          "sha256": "a71da71da71da71da71da71da71da71da71da71da71da71da71da71da71da71d",
-          "format": "zip",
-          "runtime": "onnx"
-        },
-        {
-          "rid": "linux-x64",
-          "url": "packages/ppocr-v5-mobile-multi/5.0.2/linux-x64.zip",
-          "size": 30146560,
-          "sha256": "a71da71da71da71da71da71da71da71da71da71da71da71da71da71da71da71d",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true"
+          ],
+          "size": 881770560,
+          "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
         }
       ]
     },
     {
       "schemaVersion": 1,
-      "modelId": "ppocr-v5-table",
-      "engineId": "ppocr-v5-mobile",
-      "version": "5.0.2",
-      "descriptionKey": "Model.PpOcrTable.Description",
+      "modelId": "paddleocr-vl-16-gguf-q5km",
+      "engineId": "paddleocr-vl-16",
+      "version": "1.6.0",
+      "displayNameKey": "Model.PaddleOcrVlQ5Km.Name",
+      "descriptionKey": "Model.PaddleOcrVl.Description",
       "languages": [
         "zh-CN",
-        "en-US"
+        "en-US",
+        "ja-JP",
+        "ko-KR"
       ],
       "requirements": {
-        "minimumRamBytes": 1073741824,
+        "minimumRamBytes": 4294967296,
         "requiresAvx2": true,
         "minimumGpuVram": null,
         "minimumMacOSVersion": "13.0"
       },
-      "packages": [
+      "files": [
         {
-          "rid": "win-x64",
-          "url": "packages/ppocr-v5-table/5.0.2/win-x64.zip",
-          "size": 43201331,
-          "sha256": "0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "PaddleOCR-VL-1.6.Q5_K_M.gguf",
+          "urls": [
+            "https://hf-mirror.com/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q5_K_M.gguf?download=true",
+            "https://huggingface.co/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q5_K_M.gguf?download=true"
+          ],
+          "size": 341474368,
+          "sha256": "29d79614117b6107800be9bf98c6fe5f3308224fc1d0bd44ada42fbe4a7d58b9"
         },
         {
-          "rid": "osx-arm64",
-          "url": "packages/ppocr-v5-table/5.0.2/osx-arm64.zip",
-          "size": 42991616,
-          "sha256": "0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e",
-          "format": "zip",
-          "runtime": "onnx"
-        },
-        {
-          "rid": "linux-x64",
-          "url": "packages/ppocr-v5-table/5.0.2/linux-x64.zip",
-          "size": 43411046,
-          "sha256": "0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e0b3e",
-          "format": "zip",
-          "runtime": "onnx"
+          "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true"
+          ],
+          "size": 881770560,
+          "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
         }
       ]
     },
     {
+      "schemaVersion": 1,
+      "modelId": "paddleocr-vl-16-gguf-q6k",
+      "engineId": "paddleocr-vl-16",
+      "version": "1.6.0",
+      "displayNameKey": "Model.PaddleOcrVlQ6K.Name",
+      "descriptionKey": "Model.PaddleOcrVl.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR"
+      ],
+      "requirements": {
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "PaddleOCR-VL-1.6.Q6_K.gguf",
+          "urls": [
+            "https://hf-mirror.com/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q6_K.gguf?download=true",
+            "https://huggingface.co/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q6_K.gguf?download=true"
+          ],
+          "size": 385307712,
+          "sha256": "6fe36cdb9e9a0aa605e2b787f0eeafd4318bfd81728dcfa97872784112c5d676"
+        },
+        {
+          "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true"
+          ],
+          "size": 881770560,
+          "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "paddleocr-vl-16-gguf-q8",
+      "engineId": "paddleocr-vl-16",
+      "version": "1.6.0",
+      "displayNameKey": "Model.PaddleOcrVlQ8.Name",
+      "descriptionKey": "Model.PaddleOcrVl.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR"
+      ],
+      "requirements": {
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "PaddleOCR-VL-1.6.Q8_0.gguf",
+          "urls": [
+            "https://hf-mirror.com/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q8_0.gguf?download=true",
+            "https://huggingface.co/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.Q8_0.gguf?download=true"
+          ],
+          "size": 498316352,
+          "sha256": "03604eb7e10e2608a17640c62378aa54335b03eb823f67c066c4d49d8bc62048"
+        },
+        {
+          "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true"
+          ],
+          "size": 881770560,
+          "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "paddleocr-vl-16-gguf-iq4xs",
+      "engineId": "paddleocr-vl-16",
+      "version": "1.6.0",
+      "displayNameKey": "Model.PaddleOcrVlIq4Xs.Name",
+      "descriptionKey": "Model.PaddleOcrVl.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR"
+      ],
+      "requirements": {
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "PaddleOCR-VL-1.6.IQ4_XS.gguf",
+          "urls": [
+            "https://hf-mirror.com/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.IQ4_XS.gguf?download=true",
+            "https://huggingface.co/mradermacher/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6.IQ4_XS.gguf?download=true"
+          ],
+          "size": 282760256,
+          "sha256": "21daee1d2fc32e7c74757ff3ba0c91ffbb5ef6f3c4c1842825046f99f5aec8fa"
+        },
+        {
+          "path": "PaddleOCR-VL-1.6-GGUF-mmproj.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.6-GGUF/resolve/main/PaddleOCR-VL-1.6-GGUF-mmproj.gguf?download=true"
+          ],
+          "size": 881770560,
+          "sha256": "204d757d7610d9b3faab10d506d69e5b244e32bf765e2bab2d0167e65e0a058a"
+        }
+      ]
+    },
+                {
       "schemaVersion": 1,
       "modelId": "ppocr-v6-medium",
       "engineId": "ppocr-v6",
@@ -351,17 +492,17 @@
       "files": [
         {
           "path": "det.onnx",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx?download=true"],
           "size": 65011712
         },
         {
           "path": "rec.onnx",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx?download=true"],
           "size": 80311962
         },
         {
           "path": "keys.txt",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml?download=true"],
           "size": 154624,
           "transform": "paddle-charset"
         }
@@ -388,17 +529,17 @@
       "files": [
         {
           "path": "det.onnx",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx?download=true"],
           "size": 10359931
         },
         {
           "path": "rec.onnx",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx?download=true"],
           "size": 22229811
         },
         {
           "path": "keys.txt",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml?download=true"],
           "size": 154624,
           "transform": "paddle-charset"
         }
@@ -425,56 +566,19 @@
       "files": [
         {
           "path": "det.onnx",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"],
           "size": 1866465
         },
         {
           "path": "rec.onnx",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx?download=true"],
           "size": 4676649
         },
         {
           "path": "keys.txt",
-          "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml?download=true",
+          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml?download=true"],
           "size": 56934,
           "transform": "paddle-charset"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "modelId": "qwen3-vl-2b-base",
-      "engineId": "qwen3-vl-2b",
-      "version": "3.0.0",
-      "descriptionKey": "Model.Qwen3Base.Description",
-      "languages": [
-        "zh-CN",
-        "en-US",
-        "ja-JP",
-        "ko-KR"
-      ],
-      "requirements": {
-        "minimumRamBytes": 12884901888,
-        "requiresAvx2": true,
-        "minimumGpuVram": "8 GB",
-        "minimumMacOSVersion": "14.0"
-      },
-      "packages": [
-        {
-          "rid": "osx-arm64",
-          "url": "packages/qwen3-vl-2b-base/3.0.0/osx-arm64.zip",
-          "size": 3650722201,
-          "sha256": "1f741f741f741f741f741f741f741f741f741f741f741f741f741f741f741f74",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "linux-x64",
-          "url": "packages/qwen3-vl-2b-base/3.0.0/linux-x64.zip",
-          "size": 3650722201,
-          "sha256": "1f741f741f741f741f741f741f741f741f741f741f741f741f741f741f741f74",
-          "format": "zip",
-          "runtime": "gguf"
         }
       ]
     },
@@ -497,7 +601,7 @@
       "packages": [
         {
           "rid": "win-x64",
-          "url": "packages/xiaomi-ocr-0-base/0.8.0/win-x64.zip",
+          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-base/0.8.0/win-x64.zip"],
           "size": 1363148800,
           "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
           "format": "zip",
@@ -505,7 +609,7 @@
         },
         {
           "rid": "osx-arm64",
-          "url": "packages/xiaomi-ocr-0-base/0.8.0/osx-arm64.zip",
+          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-base/0.8.0/osx-arm64.zip"],
           "size": 1363148800,
           "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
           "format": "zip",
@@ -513,11 +617,191 @@
         },
         {
           "rid": "linux-x64",
-          "url": "packages/xiaomi-ocr-0-base/0.8.0/linux-x64.zip",
+          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-base/0.8.0/linux-x64.zip"],
           "size": 1363148800,
           "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
           "format": "zip",
           "runtime": "gguf"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "xiaomi-ocr-0-gguf-bf16",
+      "engineId": "xiaomi-ocr-0",
+      "version": "1.0.0",
+      "displayNameKey": "Model.XiaomiGgufBf16.Name",
+      "descriptionKey": "Model.XiaomiGguf.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 8589934592,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "Xiaomi-OCR-0.BF16.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.BF16.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.BF16.gguf?download=true"
+          ],
+          "size": 1516744960,
+          "sha256": "d796fa2cd211ba39a40f37691fc0046aa49f59c7968ec844eb9e81f2ae476a52"
+        },
+        {
+          "path": "Xiaomi-OCR-0.mmproj-bf16.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true"
+          ],
+          "size": 207346624,
+          "sha256": "634d6bc95781ebf4a3f06570a59859fa5082d488db540fd474bc6b4061aec90e"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "xiaomi-ocr-0-gguf-q6k",
+      "engineId": "xiaomi-ocr-0",
+      "version": "1.0.0",
+      "displayNameKey": "Model.XiaomiGgufQ6K.Name",
+      "descriptionKey": "Model.XiaomiGguf.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "Xiaomi-OCR-0.Q6_K.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.Q6_K.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.Q6_K.gguf?download=true"
+          ],
+          "size": 629744384,
+          "sha256": "6da9896bd738852ec01d463612e463656f43b68e6cfbe09d3b0a3ed6f4ad9fd3"
+        },
+        {
+          "path": "Xiaomi-OCR-0.mmproj-bf16.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true"
+          ],
+          "size": 207346624,
+          "sha256": "634d6bc95781ebf4a3f06570a59859fa5082d488db540fd474bc6b4061aec90e"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "xiaomi-ocr-0-gguf-q5km",
+      "engineId": "xiaomi-ocr-0",
+      "version": "1.0.0",
+      "displayNameKey": "Model.XiaomiGgufQ5Km.Name",
+      "descriptionKey": "Model.XiaomiGguf.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 6442450944,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "Xiaomi-OCR-0.Q5_K_M.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.Q5_K_M.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.Q5_K_M.gguf?download=true"
+          ],
+          "size": 577999104,
+          "sha256": "941843ae6fd31dc62eff7619eede813e6b3df664a6eb6a25bb8406fc65641e94"
+        },
+        {
+          "path": "Xiaomi-OCR-0.mmproj-bf16.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true"
+          ],
+          "size": 207346624,
+          "sha256": "634d6bc95781ebf4a3f06570a59859fa5082d488db540fd474bc6b4061aec90e"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "xiaomi-ocr-0-gguf-q4km",
+      "engineId": "xiaomi-ocr-0",
+      "version": "1.0.0",
+      "displayNameKey": "Model.XiaomiGgufQ4Km.Name",
+      "descriptionKey": "Model.XiaomiGguf.Description",
+      "languages": [
+        "zh-CN",
+        "en-US"
+      ],
+      "requirements": {
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "Xiaomi-OCR-0.Q4_K_M.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.Q4_K_M.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.Q4_K_M.gguf?download=true"
+          ],
+          "size": 529297664,
+          "sha256": "1e497ff06b91a3d822c543066df3e9ef69c62c5423be09d739dfa1db55630d3a"
+        },
+        {
+          "path": "Xiaomi-OCR-0.mmproj-bf16.gguf",
+          "urls": [
+            "https://hf-mirror.com/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true",
+            "https://huggingface.co/prithivMLmods/Xiaomi-OCR-0-GGUF/resolve/main/Xiaomi-OCR-0.mmproj-bf16.gguf?download=true"
+          ],
+          "size": 207346624,
+          "sha256": "634d6bc95781ebf4a3f06570a59859fa5082d488db540fd474bc6b4061aec90e"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
+      "modelId": "ppdoclayout-v3-onnx",
+      "engineId": "ppdoclayout-v3",
+      "version": "1.0.0",
+      "displayNameKey": "Model.PpDocLayoutV3.Name",
+      "descriptionKey": "Model.PpDocLayoutV3.Description",
+      "languages": [
+        "auto"
+      ],
+      "requirements": {
+        "minimumRamBytes": 536870912,
+        "requiresAvx2": false,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": null
+      },
+      "files": [
+        {
+          "path": "layout.onnx",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx?download=true"
+          ],
+          "size": 130502049,
+          "sha256": "45bf71750b00739a41fc209f132eb104a4d6b5bb29483c9078164d8b87cf28ba"
         }
       ]
     }

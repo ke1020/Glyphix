@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
+using Glyphix.Media.Orientation;
+using Glyphix.Media.PaddleOcrVl;
+using Glyphix.Media.PpLayout;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -31,6 +34,10 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
     private IReadOnlyList<string> _charset = [];
     private string? _loadedDirectory;
     private PpOcrOptions _options = new();
+    private PpDocLayoutDetector? _layoutDetector;
+    private bool _layoutDetectorResolved;
+    private DocOrientationClassifier? _orientationClassifier;
+    private bool _orientationResolved;
     private bool _disposed;
 
     public PpOcrEngine(EngineDescriptor descriptor, MediaOptions mediaOptions, ILogger<PpOcrEngine> logger)
@@ -135,23 +142,31 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
         CancellationToken token)
     {
         var stopwatch = Stopwatch.StartNew();
-        using var source = PpOcrImage.Load(input.SourcePath);
+        progress?.Report(new OcrProgress(1, 1, 0.02, OcrStage.Preparing));
+        using var loaded = PpOcrImage.Load(input.SourcePath);
 
-        progress?.Report(new OcrProgress(1, 1, 0.05));
+        // 方向分类（PaddleOCR）恒开启：在文本框检测、版面分组与识别之前把倒置/侧置的页面转正
+        progress?.Report(new OcrProgress(1, 1, 0.05, OcrStage.Orientation));
+        using var straightened = Straighten(loaded);
+        var source = straightened ?? loaded;
+
+        // 批次/任务级覆盖只影响本次识别，不污染模型级 ppocr.meta.json
+        var options = _options.ApplyOverrides(parameters.EngineOptions);
+
+        progress?.Report(new OcrProgress(1, 1, 0.1, OcrStage.Layout));
         token.ThrowIfCancellationRequested();
 
-        var boxes = Detect(source, token, progress);
-        var blocks = new List<OcrBlock>(boxes.Count);
-        double confidenceSum = 0;
+        var boxes = Detect(source, options, token, progress);
+        var lines = new List<OcrBlock>(boxes.Count);
 
         for (var i = 0; i < boxes.Count; i++)
         {
             token.ThrowIfCancellationRequested();
 
-            var (text, confidence) = RecognizeBox(source, boxes[i]);
+            var (text, confidence) = RecognizeBox(source, boxes[i], options);
             if (!string.IsNullOrWhiteSpace(text))
             {
-                blocks.Add(new OcrBlock(
+                lines.Add(new OcrBlock(
                     text,
                     boxes[i].X,
                     boxes[i].Y,
@@ -159,25 +174,31 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
                     boxes[i].Height,
                     confidence,
                     OcrBlockKind.Text));
-
-                confidenceSum += confidence;
             }
 
             var fraction = 0.3 + (0.65 * (i + 1) / boxes.Count);
-            progress?.Report(new OcrProgress(1, 1, fraction));
+            progress?.Report(new OcrProgress(1, 1, fraction, OcrStage.Recognition));
         }
 
+        // 「保留版面结构」开启时用 PP-DocLayoutV3 把文本行聚合成版面块（标题/表格/公式…）；
+        // 未安装版面模型、检测失败或没有区域时，保持逐行文本块。
+        progress?.Report(new OcrProgress(1, 1, 0.97, OcrStage.Postprocess));
+        IReadOnlyList<OcrBlock> blocks = parameters.PreserveLayout
+            ? TryGroupByLayout(source, lines, options) ?? lines
+            : lines;
+
         stopwatch.Stop();
-        progress?.Report(new OcrProgress(1, 1, 1));
+        progress?.Report(new OcrProgress(1, 1, 1, OcrStage.Finalizing));
 
         var page = new OcrPage(1, source.Width, source.Height, blocks);
-        var average = blocks.Count == 0 ? null : (double?)(confidenceSum / blocks.Count);
+        var average = Average(blocks);
 
         _logger.LogInformation(
-            "PP-OCR 完成：{File}，{Boxes} 个文本框，{Chars} 条文本，耗时 {Elapsed}ms",
+            "PP-OCR 完成：{File}，{Boxes} 个文本框，{Chars} 条文本，{Layout}，耗时 {Elapsed}ms",
             Path.GetFileName(input.SourcePath),
             boxes.Count,
             blocks.Count,
+            parameters.PreserveLayout ? "版面分组" : "逐行输出",
             stopwatch.ElapsedMilliseconds);
 
         return new OcrResult(
@@ -191,9 +212,184 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
             []);
     }
 
-    private List<PpOcrBox> Detect(SKBitmap source, CancellationToken token, IProgress<OcrProgress>? progress)
+    /// <summary>
+    /// 方向分类（PaddleOCR）：恒开启，把倒置/侧置页面转正后再检测与识别。
+    /// 判定为正向或模型不可用时返回 null，调用方保持原图。
+    /// </summary>
+    private SKBitmap? Straighten(SKBitmap source)
     {
-        using var resized = PpOcrImage.ResizeForDetection(source, _options.DetLimitSideLen);
+        var degrees = 0;
+        var classifierUsed = false;
+        var classifier = EnsureOrientationClassifier();
+
+        if (classifier is not null)
+        {
+            try
+            {
+                degrees = classifier.DetectCorrection(source);
+                classifierUsed = true;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning(ex, "方向分类失败，回落到文字行投影启发式");
+            }
+        }
+
+        if (!classifierUsed)
+        {
+            degrees = PageOrientationDetector.DetectClockwiseDegrees(source);
+        }
+
+        if (degrees == 0)
+        {
+            return null;
+        }
+
+        _logger.LogInformation("方向分类：页面顺时针旋转 {Degrees}° 后识别", degrees);
+        return ImageRotation.Rotate(source, degrees);
+    }
+
+    /// <summary>懒加载文档方向分类模型；未安装或加载失败时返回 null 并记住结果。</summary>
+    private DocOrientationClassifier? EnsureOrientationClassifier()
+    {
+        if (_orientationResolved)
+        {
+            return _orientationClassifier;
+        }
+
+        _orientationResolved = true;
+
+        var path = OrientationModelLocator.Resolve(_mediaOptions.ModelDirectory);
+        if (path is null)
+        {
+            _logger.LogDebug("未找到方向分类模型（models/orientation/*.onnx），回落到文字行投影启发式");
+            return null;
+        }
+
+        try
+        {
+            _orientationClassifier = new DocOrientationClassifier(path, _logger);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "方向分类模型加载失败，回落到文字行投影启发式：{Path}", path);
+            _orientationClassifier = null;
+        }
+
+        return _orientationClassifier;
+    }
+
+    /// <summary>
+    /// 版面分组：整页文本行已识别完成后，用 PP-DocLayoutV3 的区域把文本行聚合成版面块。
+    /// 返回 null 表示本次无法用版面（未安装模型 / 检测失败 / 无可用区域），调用方保持逐行输出。
+    /// </summary>
+    private IReadOnlyList<OcrBlock>? TryGroupByLayout(
+        SKBitmap source,
+        IReadOnlyList<OcrBlock> lines,
+        PpOcrOptions options)
+    {
+        if (lines.Count == 0)
+        {
+            return null;
+        }
+
+        var detector = EnsureLayoutDetector();
+        if (detector is null)
+        {
+            return null;
+        }
+
+        IReadOnlyList<PpDocLayoutBox> regions;
+        try
+        {
+            regions = detector.Detect(
+                PpOcrImage.EncodePng(source),
+                source.Width,
+                source.Height,
+                options.LayoutScoreThreshold);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            DisposeLayoutDetector();
+            _logger.LogWarning(ex, "版面检测失败，回落到逐行文本输出");
+            return null;
+        }
+
+        var blocks = PpOcrLayoutGrouper.Group(
+            regions,
+            lines,
+            options.LayoutMaxRegions,
+            options.LayoutMinRegionPixels);
+
+        if (blocks is null)
+        {
+            _logger.LogDebug("版面检测未得到可用区域，回落到逐行文本输出");
+            return null;
+        }
+
+        _logger.LogInformation(
+            "版面分组完成：{Regions} 个区域 → {Blocks} 个版面块（阈值 {Threshold}）",
+            regions.Count,
+            blocks.Count,
+            options.LayoutScoreThreshold);
+
+        return blocks;
+    }
+
+    /// <summary>懒加载 PP-DocLayoutV3；未安装或加载失败时返回 null 并记住结果。</summary>
+    private PpDocLayoutDetector? EnsureLayoutDetector()
+    {
+        if (_layoutDetectorResolved)
+        {
+            return _layoutDetector;
+        }
+
+        _layoutDetectorResolved = true;
+
+        var path = PpDocLayoutModelLocator.Resolve(_mediaOptions.ModelDirectory);
+        if (path is null)
+        {
+            _logger.LogDebug("未找到 PP-DocLayoutV3 版面模型；保留版面结构时仍按逐行文本输出");
+            return null;
+        }
+
+        try
+        {
+            _layoutDetector = new PpDocLayoutDetector(path, _logger);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "版面模型加载失败；保留版面结构时仍按逐行文本输出：{Path}", path);
+            _layoutDetector = null;
+        }
+
+        return _layoutDetector;
+    }
+
+    private void DisposeLayoutDetector()
+    {
+        _layoutDetector?.Dispose();
+        _layoutDetector = null;
+        _layoutDetectorResolved = true;
+    }
+
+    private static double? Average(IReadOnlyList<OcrBlock> blocks)
+    {
+        var values = blocks
+            .Where(block => block.Confidence is not null)
+            .Select(block => block.Confidence!.Value)
+            .ToArray();
+
+        return values.Length == 0 ? null : values.Average();
+    }
+
+    private List<PpOcrBox> Detect(
+        SKBitmap source,
+        PpOcrOptions options,
+        CancellationToken token,
+        IProgress<OcrProgress>? progress)
+    {
+        using var resized = PpOcrImage.ResizeForDetection(source, options.DetLimitSideLen);
         var tensor = PpOcrImage.ToDetectionTensor(resized);
         var dense = new DenseTensor<float>(tensor, [1, 3, resized.Height, resized.Width]);
 
@@ -203,25 +399,25 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
         var mapHeight = dimensions[^2];
         var mapWidth = dimensions[^1];
 
-        progress?.Report(new OcrProgress(1, 1, 0.25));
+        progress?.Report(new OcrProgress(1, 1, 0.25, OcrStage.Recognition));
         token.ThrowIfCancellationRequested();
 
         var scaleX = (float)source.Width / mapWidth;
         var scaleY = (float)source.Height / mapHeight;
 
-        var boxes = DbPostProcessor.Decode(output.ToArray(), mapWidth, mapHeight, _options, scaleX, scaleY);
-        if (boxes.Count > _options.MaxBoxes)
+        var boxes = DbPostProcessor.Decode(output.ToArray(), mapWidth, mapHeight, options, scaleX, scaleY);
+        if (boxes.Count > options.MaxBoxes)
         {
-            _logger.LogWarning("检测到 {Count} 个文本框，已截断到 {Max}", boxes.Count, _options.MaxBoxes);
-            return [.. boxes.Take(_options.MaxBoxes)];
+            _logger.LogWarning("检测到 {Count} 个文本框，已截断到 {Max}", boxes.Count, options.MaxBoxes);
+            return [.. boxes.Take(options.MaxBoxes)];
         }
 
         return [.. boxes];
     }
 
-    private (string Text, double Confidence) RecognizeBox(SKBitmap source, PpOcrBox box)
+    private (string Text, double Confidence) RecognizeBox(SKBitmap source, PpOcrBox box, PpOcrOptions options)
     {
-        using var crop = PpOcrImage.CropForRecognition(source, box, _options.RecImageHeight, _options.RecMaxWidth);
+        using var crop = PpOcrImage.CropForRecognition(source, box, options.RecImageHeight, options.RecMaxWidth);
         var tensor = PpOcrImage.ToRecognitionTensor(crop, crop.Width);
         var dense = new DenseTensor<float>(tensor, [1, 3, crop.Height, crop.Width]);
 
@@ -268,6 +464,9 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
 
         _disposed = true;
         DisposeSessions();
+        DisposeLayoutDetector();
+        _orientationClassifier?.Dispose();
+        _orientationClassifier = null;
         _gate.Dispose();
     }
 }

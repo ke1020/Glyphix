@@ -96,6 +96,8 @@ public sealed class EngineRegistry : IEngineRegistry, IEngineRegistryUpdater, ID
             descriptor, _options, _loggerFactory.CreateLogger<PaddleOcrVl.PaddleOcrVlEngine>()),
         "minicpm-ocr-llamacpp" => new MiniCpmOcr.MiniCpmOcrEngine(
             descriptor, _options, _loggerFactory.CreateLogger<MiniCpmOcr.MiniCpmOcrEngine>()),
+        "xiaomi-ocr-llamacpp" => new XiaomiOcr.XiaomiOcrEngine(
+            descriptor, _options, _loggerFactory.CreateLogger<XiaomiOcr.XiaomiOcrEngine>()),
         _ => new StubOcrEngine(descriptor, _options, _loggerFactory.CreateLogger<StubOcrEngine>())
     };
 

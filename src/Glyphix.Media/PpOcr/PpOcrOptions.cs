@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Glyphix.Media.PpOcr;
@@ -31,6 +32,15 @@ public sealed record PpOcrOptions
 
     /// <summary>单页最多识别的文本框数量，防止异常图拖死进程。</summary>
     public int MaxBoxes { get; init; } = 512;
+
+    /// <summary>「保留版面结构」时版面模型（PP-DocLayoutV3）的置信度阈值。</summary>
+    public float LayoutScoreThreshold { get; init; } = 0.5f;
+
+    /// <summary>小于该边长（像素）的版面区域视为噪声，不参与分组。</summary>
+    public int LayoutMinRegionPixels { get; init; } = 8;
+
+    /// <summary>单页最多使用多少个版面区域做分组。</summary>
+    public int LayoutMaxRegions { get; init; } = 64;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -67,6 +77,61 @@ public sealed record PpOcrOptions
         DetMinSide = Math.Clamp(value.DetMinSide, 1f, 32f),
         RecImageHeight = Math.Clamp(value.RecImageHeight, 16, 128),
         RecMaxWidth = Math.Clamp(value.RecMaxWidth, 32, 2048),
-        MaxBoxes = Math.Clamp(value.MaxBoxes, 1, 4096)
+        MaxBoxes = Math.Clamp(value.MaxBoxes, 1, 4096),
+        LayoutScoreThreshold = Math.Clamp(value.LayoutScoreThreshold, 0.05f, 0.95f),
+        LayoutMinRegionPixels = Math.Clamp(value.LayoutMinRegionPixels, 1, 256),
+        LayoutMaxRegions = Math.Clamp(value.LayoutMaxRegions, 1, 512)
     };
+
+    /// <summary>
+    /// 应用批次/任务级引擎选项覆盖：键名与属性同名（首字母小写，如 <c>detBoxThreshold</c>），
+    /// 缺失或非法时沿用原值。键集合见 <see cref="Glyphix.Core.Domain.EngineOptionCatalog"/>。
+    /// </summary>
+    public PpOcrOptions ApplyOverrides(IReadOnlyDictionary<string, string>? options)
+    {
+        if (options is null || options.Count == 0)
+        {
+            return this;
+        }
+
+        return this with
+        {
+            DetLimitSideLen = ReadInt(options, "detLimitSideLen", DetLimitSideLen, 32, 4096),
+            DetBinaryThreshold = ReadFloat(options, "detBinaryThreshold", DetBinaryThreshold, 0.01f, 0.99f),
+            DetBoxThreshold = ReadFloat(options, "detBoxThreshold", DetBoxThreshold, 0.01f, 0.99f),
+            DetUnclipRatio = ReadFloat(options, "detUnclipRatio", DetUnclipRatio, 1f, 3f),
+            DetMinSide = ReadFloat(options, "detMinSide", DetMinSide, 1f, 32f),
+            RecImageHeight = ReadInt(options, "recImageHeight", RecImageHeight, 16, 128),
+            RecMaxWidth = ReadInt(options, "recMaxWidth", RecMaxWidth, 32, 2048),
+            MaxBoxes = ReadInt(options, "maxBoxes", MaxBoxes, 1, 4096),
+            LayoutScoreThreshold = ReadFloat(
+                options, "layoutThreshold", LayoutScoreThreshold, 0.05f, 0.95f),
+            LayoutMinRegionPixels = ReadInt(
+                options, "layoutMinRegionPixels", LayoutMinRegionPixels, 1, 256),
+            LayoutMaxRegions = ReadInt(options, "layoutMaxRegions", LayoutMaxRegions, 1, 512)
+        };
+    }
+
+    private static int ReadInt(
+        IReadOnlyDictionary<string, string> options,
+        string key,
+        int fallback,
+        int min,
+        int max) =>
+        options.TryGetValue(key, out var text)
+        && int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value)
+            ? Math.Clamp(value, min, max)
+            : fallback;
+
+    private static float ReadFloat(
+        IReadOnlyDictionary<string, string> options,
+        string key,
+        float fallback,
+        float min,
+        float max) =>
+        options.TryGetValue(key, out var text)
+        && float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+        && float.IsFinite(value)
+            ? Math.Clamp(value, min, max)
+            : fallback;
 }

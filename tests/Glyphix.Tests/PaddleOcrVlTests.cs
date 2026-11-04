@@ -34,7 +34,8 @@ public sealed class PaddleOcrVlTests
         Assert.Equal(OcrBlockKind.Text, blocks[1].Kind);
         Assert.Contains("第二行正文", blocks[1].Text, StringComparison.Ordinal);
         Assert.Equal(OcrBlockKind.Table, blocks[2].Kind);
-        Assert.DoesNotContain("---", blocks[2].Text, StringComparison.Ordinal);
+        // 分隔行要保留：Markdown 渲染与 HTML 表头（<th>）都依赖它
+        Assert.Contains("| --- | --- |", blocks[2].Text, StringComparison.Ordinal);
         Assert.Equal(OcrBlockKind.Formula, blocks[3].Kind);
         Assert.Contains("E = mc^2", blocks[3].Text, StringComparison.Ordinal);
 
@@ -49,6 +50,28 @@ public sealed class PaddleOcrVlTests
     {
         Assert.Empty(PaddleOcrVlOutputParser.Parse(null, 1000, 1000));
         Assert.Empty(PaddleOcrVlOutputParser.Parse("   \n\n", 1000, 1000));
+    }
+
+    [Fact]
+    public void Parse_HtmlTable_BecomesTableBlock()
+    {
+        const string html = """
+            Text Recognition:
+
+            <table>
+              <tr><th>项目</th><th>金额</th></tr>
+              <tr><td>服务费</td><td>100</td></tr>
+              <tr><td>小计</td><td><b>100</b></td></tr>
+            </table>
+            """;
+
+        var blocks = PaddleOcrVlOutputParser.Parse(html, 1000, 1400);
+
+        var table = Assert.Single(blocks, block => block.Kind == OcrBlockKind.Table);
+        Assert.StartsWith("| 项目 | 金额 |", table.Text, StringComparison.Ordinal);
+        Assert.Contains("| 服务费 | 100 |", table.Text, StringComparison.Ordinal);
+        Assert.Contains("| 小计 | 100 |", table.Text, StringComparison.Ordinal);
+        Assert.DoesNotContain("<td>", table.Text, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -122,6 +145,141 @@ public sealed class PaddleOcrVlTests
     }
 
     [Fact]
+    public void Payload_CarriesSamplingParametersAndModel()
+    {
+        var request = new PaddleOcrVlRequest
+        {
+            Model = "paddleocr-vl",
+            Prompt = "OCR:",
+            MaxTokens = 2048,
+            Temperature = 0,
+            TopP = 0.9,
+            RepeatPenalty = 1.05
+        };
+
+        var payload = PaddleOcrVlClient.BuildPayload(request, [1, 2, 3]);
+
+        Assert.Contains("\"model\":\"paddleocr-vl\"", payload, StringComparison.Ordinal);
+        Assert.Contains("\"temperature\":0", payload, StringComparison.Ordinal);
+        Assert.Contains("\"top_p\":0.9", payload, StringComparison.Ordinal);
+        Assert.Contains("\"repeat_penalty\":1.05", payload, StringComparison.Ordinal);
+        Assert.Contains("\"max_tokens\":2048", payload, StringComparison.Ordinal);
+        Assert.Contains("\"stream\":false", payload, StringComparison.Ordinal);
+        Assert.Contains("data:image/png;base64,AQID", payload, StringComparison.Ordinal);
+        // 未配置时不发送 response_format，交给 llama-server 默认行为
+        Assert.DoesNotContain("response_format", payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Payload_StreamFlagFollowsRequest()
+    {
+        var request = new PaddleOcrVlRequest { Model = "local" };
+
+        Assert.Contains("\"stream\":true", PaddleOcrVlClient.BuildPayload(request, [], stream: true), StringComparison.Ordinal);
+        Assert.Contains("\"stream\":false", PaddleOcrVlClient.BuildPayload(request, [], stream: false), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ExtractDeltaContent_ReadsFirstChoiceDelta()
+    {
+        const string json = """
+            {"choices":[{"delta":{"content":"第一段"}}]}
+            """;
+
+        Assert.Equal("第一段", PaddleOcrVlClient.ExtractDeltaContent(json));
+    }
+
+    [Fact]
+    public void ExtractDeltaContent_NoDelta_ReturnsEmpty()
+    {
+        Assert.Equal(string.Empty, PaddleOcrVlClient.ExtractDeltaContent("""{"choices":[{"delta":{}}]}"""));
+        Assert.Equal(string.Empty, PaddleOcrVlClient.ExtractDeltaContent("""{"choices":[]}"""));
+        Assert.Equal(string.Empty, PaddleOcrVlClient.ExtractDeltaContent("[DONE]"));
+        Assert.Equal(string.Empty, PaddleOcrVlClient.ExtractDeltaContent(string.Empty));
+    }
+
+    [Fact]
+    public void Payload_IncludesResponseFormatWhenConfigured()
+    {
+        var request = new PaddleOcrVlRequest { Model = "local", ResponseFormat = "json_object" };
+
+        var payload = PaddleOcrVlClient.BuildPayload(request, []);
+
+        Assert.Contains("\"response_format\":{\"type\":\"json_object\"}", payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Request_FromOptions_PrefersBatchPromptAndCopiesSampling()
+    {
+        var options = new LlamaServerOptions
+        {
+            Alias = "minicpm-ocr",
+            Prompt = "OCR:",
+            MaxTokens = 1024,
+            Temperature = 0.2,
+            TopP = 0.8,
+            RepeatPenalty = 1.1,
+            ResponseFormat = "text"
+        };
+
+        var request = PaddleOcrVlRequest.FromOptions(options, "识别这张图");
+
+        Assert.Equal("minicpm-ocr", request.Model);
+        Assert.Equal("识别这张图", request.Prompt);
+        Assert.Equal(1024, request.MaxTokens);
+        Assert.Equal(0.2, request.Temperature);
+        Assert.Equal(0.8, request.TopP);
+        Assert.Equal(1.1, request.RepeatPenalty);
+        Assert.Equal("text", request.ResponseFormat);
+
+        // 批次未覆盖提示词 → 沿用模型级默认
+        Assert.Equal("OCR:", PaddleOcrVlRequest.FromOptions(options, "  ").Prompt);
+    }
+
+    [Fact]
+    public void Options_LoadClampsSamplingAndNormalizesResponseFormat()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var path = Path.Combine(root, "paddleocr-vl.meta.json");
+            File.WriteAllText(
+                path,
+                """{"temperature": 9, "topP": -1, "repeatPenalty": 7, "responseFormat": "TEXT"}""");
+
+            var options = LlamaServerOptions.Load(root, "paddleocr-vl.meta.json", new LlamaServerOptions());
+
+            Assert.Equal(2, options.Temperature);
+            // top_p 下限放宽到 0.0001，官方推荐值 0.001 需要能原样通过
+            Assert.Equal(0.0001, options.TopP, 4);
+            Assert.Equal(2, options.RepeatPenalty);
+            Assert.Equal("text", options.ResponseFormat);
+
+            // 无法识别的取值 → 沿用默认（即不发送该字段）
+            File.WriteAllText(path, """{"responseFormat": "xml"}""");
+            var fallback = LlamaServerOptions.Load(root, "paddleocr-vl.meta.json", new LlamaServerOptions());
+            Assert.Null(fallback.ResponseFormat);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Arguments_TempFollowsTemperatureOption()
+    {
+        var arguments = LlamaServerArguments.Build(
+            "model.gguf",
+            "mmproj.gguf",
+            8080,
+            new LlamaServerOptions { Temperature = 0.3 });
+
+        var list = arguments.ToList();
+        Assert.Equal("0.3", list[list.IndexOf("--temp") + 1]);
+    }
+
+    [Fact]
     public void FitWithin_RespectsPixelBudgetAndAspectRatio()
     {
         var (width, height) = PaddleOcrVlImage.FitWithin(6000, 4000, 1_003_520);
@@ -131,6 +289,15 @@ public sealed class PaddleOcrVlTests
 
         var unchanged = PaddleOcrVlImage.FitWithin(800, 600, 1_003_520);
         Assert.Equal((800, 600), unchanged);
+    }
+
+    [Fact]
+    public void FitWithin_UpscalesToMinPixels()
+    {
+        var (width, height) = PaddleOcrVlImage.FitWithin(100, 100, 112_896, 1_003_520);
+
+        Assert.True((long)width * height >= 112_896, $"{width}x{height} 低于像素下限");
+        Assert.InRange((double)width / height, 0.99, 1.01);
     }
 
     [Fact]
@@ -168,6 +335,40 @@ public sealed class PaddleOcrVlTests
             File.WriteAllBytes(Path.Combine(directory, "PaddleOCR-VL-1.6-GGUF.gguf"), new byte[2048]);
 
             Assert.Null(PaddleOcrVlModelLocator.Resolve(root, CreateEngineDescriptor()));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ModelLocator_MultipleQuants_PrefersFirstAvailable()
+    {
+        var root = CreateTempDirectory();
+        try
+        {
+            var engine = CreateMultiQuantDescriptor();
+
+            // 只安装第二个量化：应回退到它
+            var second = Path.Combine(root, "xiaomi-ocr-0", "xiaomi-ocr-0-gguf-q8", "1.0.0");
+            Directory.CreateDirectory(second);
+            File.WriteAllBytes(Path.Combine(second, "Xiaomi-OCR-0-Q8_0.gguf"), new byte[4096]);
+            File.WriteAllBytes(Path.Combine(second, "mmproj-Xiaomi-OCR-0-F16.gguf"), new byte[1024]);
+
+            var fallback = PaddleOcrVlModelLocator.Resolve(root, engine);
+            Assert.NotNull(fallback);
+            Assert.Equal(second, fallback!.Directory);
+
+            // 两个都安装：清单靠前的优先
+            var first = Path.Combine(root, "xiaomi-ocr-0", "xiaomi-ocr-0-gguf-q4", "1.0.0");
+            Directory.CreateDirectory(first);
+            File.WriteAllBytes(Path.Combine(first, "Xiaomi-OCR-0-Q4_K_M.gguf"), new byte[8192]);
+            File.WriteAllBytes(Path.Combine(first, "mmproj-Xiaomi-OCR-0-F16.gguf"), new byte[1024]);
+
+            var preferred = PaddleOcrVlModelLocator.Resolve(root, engine);
+            Assert.NotNull(preferred);
+            Assert.Equal(first, preferred!.Directory);
         }
         finally
         {
@@ -278,6 +479,29 @@ public sealed class PaddleOcrVlTests
         }
     }
 
+    private static EngineDescriptor CreateMultiQuantDescriptor()
+    {
+        ModelDescriptor Model(string modelId) => new(
+            modelId,
+            "xiaomi-ocr-0",
+            "1.0.0",
+            0,
+            string.Empty,
+            [],
+            ["zh-CN", "en-US"],
+            new ModelRequirements(0, false, null, null),
+            ["win-x64"]);
+
+        return new EngineDescriptor(
+            "xiaomi-ocr-0",
+            "Engine.XiaomiOcr.Name",
+            "0.8.0",
+            EngineCapability.PrintedText | EngineCapability.MultiLanguage,
+            [Model("xiaomi-ocr-0-gguf-q4"), Model("xiaomi-ocr-0-gguf-q8")],
+            EngineRuntimeKind.QuantizedLlm,
+            ["win-x64"]);
+    }
+
     private static EngineDescriptor CreateEngineDescriptor()
     {
         var model = new ModelDescriptor(
@@ -286,7 +510,7 @@ public sealed class PaddleOcrVlTests
             "1.6.0",
             0,
             string.Empty,
-            string.Empty,
+            [],
             ["zh-CN", "en-US"],
             new ModelRequirements(0, false, null, null),
             ["win-x64"]);

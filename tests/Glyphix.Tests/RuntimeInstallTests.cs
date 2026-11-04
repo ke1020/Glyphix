@@ -23,14 +23,17 @@ public sealed class RuntimeInstallTests
           "packages": [
             {
               "rid": "win-x64",
-              "url": "https://example.com/llama-win-x64.zip",
+              "urls": [
+                "https://example.com/llama-win-x64.zip",
+                "https://mirror.example.com/llama-win-x64.zip"
+              ],
               "size": 1024,
               "sha256": "{{Sha256}}",
               "format": "zip"
             },
             {
               "rid": "osx-arm64",
-              "url": "https://example.com/llama-macos-arm64.tar.gz",
+              "urls": ["https://example.com/llama-macos-arm64.tar.gz"],
               "size": 2048,
               "sha256": "{{Sha256}}",
               "format": "tar.gz"
@@ -53,6 +56,9 @@ public sealed class RuntimeInstallTests
         Assert.Equal("b11960", runtime.Version);
         Assert.Equal(2, runtime.Packages.Count);
         Assert.Equal("tar.gz", runtime.Packages[1].Format);
+        Assert.Equal(
+            ["https://example.com/llama-win-x64.zip", "https://mirror.example.com/llama-win-x64.zip"],
+            runtime.Packages[0].Urls);
     }
 
     [Fact]
@@ -67,9 +73,9 @@ public sealed class RuntimeInstallTests
               "kind": "llama.cpp",
               "version": "b11960",
               "packages": [
-                { "rid": "win-x64", "url": "packages/relative.zip", "size": 1, "sha256": "{{Sha256}}", "format": "zip" },
-                { "rid": "win-x64", "url": "https://example.com/a.zip", "size": 1, "sha256": "abc", "format": "zip" },
-                { "rid": "win-x64", "url": "https://example.com/ok.zip", "size": 1, "sha256": "{{Sha256}}", "format": "unknown" }
+                { "rid": "win-x64", "urls": ["packages/relative.zip"], "size": 1, "sha256": "{{Sha256}}", "format": "zip" },
+                { "rid": "win-x64", "urls": ["https://example.com/a.zip"], "size": 1, "sha256": "abc", "format": "zip" },
+                { "rid": "win-x64", "urls": ["https://example.com/ok.zip"], "size": 1, "sha256": "{{Sha256}}", "format": "unknown" }
               ]
             }
           ]
@@ -81,7 +87,7 @@ public sealed class RuntimeInstallTests
         Assert.True(result.IsSuccess);
         var runtime = Assert.Single(result.Value!);
         var package = Assert.Single(runtime.Packages);
-        Assert.Equal("https://example.com/ok.zip", package.Url);
+        Assert.Equal(["https://example.com/ok.zip"], package.Urls);
         // 未知格式按 zip 兜底，避免解压分支缺失
         Assert.Equal("zip", package.Format);
     }
@@ -216,13 +222,13 @@ public sealed class RuntimeInstallTests
         var engines = ManifestParser.ParseEngines(File.ReadAllText(Path.Combine(root, "catalog", "engines.json")));
         Assert.True(engines.IsSuccess);
 
-        // 两个 llama.cpp 引擎引用同一运行时，清单里不再各自重复一份包
+        // 多个 llama.cpp 引擎引用同一运行时，清单里不再各自重复一份包
         var sharing = engines.Value!
             .Where(engine => engine.RuntimeId == "llama-cpp")
             .Select(engine => engine.Id)
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(["minicpm-ocr", "paddleocr-vl-16"], sharing);
+        Assert.Equal(["minicpm-ocr", "paddleocr-vl-16", "xiaomi-ocr-0"], sharing);
 
         var models = ManifestParser.ParseModels(File.ReadAllText(Path.Combine(root, "catalog", "models.json")));
         Assert.True(models.IsSuccess);
@@ -241,6 +247,78 @@ public sealed class RuntimeInstallTests
         var paddleModel = models.Value!.First(item => item.ModelId == "paddleocr-vl-16-gguf");
         Assert.Equal(2, paddleModel.Files.Count);
         Assert.All(paddleModel.Files, file => Assert.Equal(64, file.Sha256?.Length ?? 0));
+    }
+
+    [Fact]
+    public void RepositoryCatalog_XiaomiGgufSeries()
+    {
+        var root = FindRepositoryRoot();
+        if (root is null)
+        {
+            return;
+        }
+
+        var engines = ManifestParser.ParseEngines(File.ReadAllText(Path.Combine(root, "catalog", "engines.json")));
+        var models = ManifestParser.ParseModels(File.ReadAllText(Path.Combine(root, "catalog", "models.json")));
+        Assert.True(engines.IsSuccess);
+        Assert.True(models.IsSuccess);
+
+        var xiaomi = engines.Value!.First(engine => engine.Id == "xiaomi-ocr-0");
+        Assert.Equal("xiaomi-ocr-llamacpp", xiaomi.Adapter);
+
+        var series = xiaomi.Models
+            .Where(id => id.StartsWith("xiaomi-ocr-0-gguf-", StringComparison.Ordinal))
+            .ToArray();
+        Assert.Equal(4, series.Length);
+
+        foreach (var modelId in series)
+        {
+            var model = models.Value!.First(item => item.ModelId == modelId);
+            Assert.Equal("xiaomi-ocr-0", model.EngineId);
+            Assert.Equal(2, model.Files.Count);
+            Assert.Contains(model.Files, file => file.Path.Contains("mmproj", StringComparison.OrdinalIgnoreCase));
+            Assert.All(model.Files, file => Assert.Equal(64, file.Sha256?.Length ?? 0));
+        }
+
+        // 定位器取清单中第一个可用模型：默认量化是体积最小、够用的 Q4_K_M
+        Assert.Equal("xiaomi-ocr-0-gguf-q4km", xiaomi.Models[0]);
+    }
+
+    [Fact]
+    public void RepositoryCatalog_MiniCpmAndPaddleQuantSeries()
+    {
+        var root = FindRepositoryRoot();
+        if (root is null)
+        {
+            return;
+        }
+
+        var engines = ManifestParser.ParseEngines(File.ReadAllText(Path.Combine(root, "catalog", "engines.json")));
+        var models = ManifestParser.ParseModels(File.ReadAllText(Path.Combine(root, "catalog", "models.json")));
+        Assert.True(engines.IsSuccess);
+        Assert.True(models.IsSuccess);
+
+        // 每个量化包 = 主模型 GGUF + 视觉投影 mmproj，两个地址（镜像 + 官方）齐全
+        foreach (var (engineId, expectedCount, defaultModelId) in new[]
+        {
+            ("minicpm-ocr", 5, "minicpm-ocr-1-0-q4km"),
+            ("paddleocr-vl-16", 6, "paddleocr-vl-16-gguf-q4km")
+        })
+        {
+            var engine = engines.Value!.First(item => item.Id == engineId);
+            Assert.Equal(expectedCount, engine.Models.Count);
+            Assert.Equal(defaultModelId, engine.Models[0]);
+
+            foreach (var modelId in engine.Models)
+            {
+                var model = models.Value!.First(item => item.ModelId == modelId);
+                Assert.Equal(engineId, model.EngineId);
+                Assert.Equal(2, model.Files.Count);
+                Assert.Single(model.Files, file => file.Path.Contains("mmproj", StringComparison.OrdinalIgnoreCase));
+                Assert.All(model.Files, file => Assert.Equal(64, file.Sha256?.Length ?? 0));
+                Assert.All(model.Files, file => Assert.Equal(2, file.Urls.Count));
+            }
+        }
     }
 
     /// <summary>生成引擎清单；runtimeId 为 null 时不声明运行时依赖。</summary>

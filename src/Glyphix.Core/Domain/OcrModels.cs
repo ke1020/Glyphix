@@ -43,7 +43,11 @@ public sealed record OcrResult(
     IReadOnlyList<OcrPage> Pages,
     TimeSpan Duration,
     double? AverageConfidence,
-    IReadOnlyList<OcrWarning> Warnings);
+    IReadOnlyList<OcrWarning> Warnings)
+{
+    /// <summary>引擎返回的原始文本（未经解析），用于对账与排查；为 null 表示引擎未提供。</summary>
+    public string? RawOutput { get; init; }
+}
 
 public sealed record OcrPage(
     int PageNumber,
@@ -51,6 +55,10 @@ public sealed record OcrPage(
     int Height,
     IReadOnlyList<OcrBlock> Blocks);
 
+/// <summary>
+/// 统一 IR 的块（OCR 识别结果 AI 处理规范 §3.3）。
+/// 位置参数保持既有签名，新增字段以 init 属性附加，避免破坏既有解析器与测试。
+/// </summary>
 public sealed record OcrBlock(
     string Text,
     double X,
@@ -58,7 +66,30 @@ public sealed record OcrBlock(
     double Width,
     double Height,
     double? Confidence,
-    OcrBlockKind Kind);
+    OcrBlockKind Kind)
+{
+    /// <summary>阅读顺序；多栏文档不得按 y 排序，为空时回退到列表顺序（规范 §3.3）。</summary>
+    public int? ReadingOrder { get; init; }
+
+    /// <summary>标题层级 1–6，仅 <see cref="OcrBlockKind.Title"/> 有意义。</summary>
+    public int? Level { get; init; }
+
+    /// <summary>来源：OCR 原样 / AI 后处理 / 人工编辑（规范 §3.3）。</summary>
+    public OcrBlockSource Source { get; init; } = OcrBlockSource.Ocr;
+
+    /// <summary>AI 无法确定、保留原文的块（规范 §4.4）。</summary>
+    public bool Uncertain { get; init; }
+
+    /// <summary>列表项；非空时优先按其渲染（规范 §5.1）。</summary>
+    public IReadOnlyList<string>? Items { get; init; }
+
+    /// <summary>图片块裁图的绝对路径（规范 §3.3 <c>imagePath</c>）；为空表示未生成裁图。</summary>
+    public string? ImagePath { get; init; }
+
+    public double Right => X + Width;
+
+    public double Bottom => Y + Height;
+}
 
 public enum OcrBlockKind
 {
@@ -68,7 +99,20 @@ public enum OcrBlockKind
     Formula,
     KeyValue,
     Image,
+    List,
+    Code,
+    Header,
+    Footer,
+    Footnote,
     Other
+}
+
+/// <summary>块内容来源，用于区分 OCR 原样、AI 与人工修改（规范 §3.3）。</summary>
+public enum OcrBlockSource
+{
+    Ocr,
+    Ai,
+    Human
 }
 
 public sealed record OcrWarning(
@@ -84,5 +128,34 @@ public enum OcrWarningLevel
     Error
 }
 
+/// <summary>
+/// 识别阶段：任务队列据此显示细化状态（优化图片 → 校正方向 → 分析版面 → 识别文字 → 校对结果 → 生成结果）。
+/// 引擎按实际处理顺序上报，未上报阶段时界面回落到「识别中」。
+/// </summary>
+public enum OcrStage
+{
+    /// <summary>解码 / 缩放 / EXIF 等图像预处理。</summary>
+    Preparing,
+
+    /// <summary>方向分类，把倒置/侧置页面转正。</summary>
+    Orientation,
+
+    /// <summary>版面检测与区域划分。</summary>
+    Layout,
+
+    /// <summary>文本（含逐区域）识别。</summary>
+    Recognition,
+
+    /// <summary>结果解析与归一（HTML/OTSL 表格、版面聚合）。</summary>
+    Postprocess,
+
+    /// <summary>组装页面与结果对象。</summary>
+    Finalizing
+}
+
 /// <summary>识别进度（跨线程用 IProgress 上报，库层不引用 Dispatcher）。</summary>
-public sealed record OcrProgress(int PageNumber, int TotalPages, double Progress);
+public sealed record OcrProgress(
+    int PageNumber,
+    int TotalPages,
+    double Progress,
+    OcrStage Stage = OcrStage.Recognition);

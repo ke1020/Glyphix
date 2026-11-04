@@ -9,6 +9,19 @@
   <ItemGroup>
     <!-- 仅为对外提供 AddGlyphixCore(IServiceCollection)；不含任何 IO/UI 依赖。 -->
     <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <!-- 结构化预览：Markdown（默认可编辑）→ HTML（只读）的渲染。 -->
+    <PackageReference Include="Markdig" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 本地 KaTeX 资源（可选）：文件存在时随程序集打包，HTML 预览离线渲染公式；
+         缺失时 KaTeXAssets 返回 null，公式退回 LaTeX 源码。 -->
+    <EmbeddedResource Include="Assets\katex\katex.min.js"
+                      LogicalName="Glyphix.Core.Assets.katex.katex.min.js"
+                      Condition="Exists('Assets\katex\katex.min.js')" />
+    <EmbeddedResource Include="Assets\katex\contrib\auto-render.min.js"
+                      LogicalName="Glyphix.Core.Assets.katex.contrib.auto-render.min.js"
+                      Condition="Exists('Assets\katex\contrib\auto-render.min.js')" />
   </ItemGroup>
 
 </Project>

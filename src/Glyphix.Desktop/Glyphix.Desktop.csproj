@@ -7,6 +7,8 @@
     <TargetFramework>net10.0</TargetFramework>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
+    <!-- 透明分层窗口承载原生 WebView 子窗口，必须声明 supportedOS，否则 NativeControlHost 创建失败。 -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- MainWindow 由 DI 构造（无无参构造），不通过 avares 运行时加载，该分析器警告为误报。 -->
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
@@ -24,7 +26,11 @@
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Controls.WebView" />
     <PackageReference Include="FluentIcons.Avalonia" />
+    <PackageReference Include="Markdown.Avalonia" />
+    <!-- Markdown 编辑区：AvaloniaEdit 提供语法高亮（标题/代码块/链接等配色）。 -->
+    <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="Svg.Skia" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="CommunityToolkit.Mvvm" />

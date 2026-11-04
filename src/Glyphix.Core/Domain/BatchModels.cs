@@ -25,11 +25,15 @@ public sealed record BatchItemResult(
     string? ErrorCode,
     string? ErrorMessageKey);
 
-/// <summary>批量进度：每项产生一条，UI 线程内消费。</summary>
+/// <summary>
+/// 批量进度：每项产生一条，UI 线程内消费。
+/// <paramref name="Stage"/> 仅在有引擎阶段上报时非空，用于把「识别中」细化为具体阶段。
+/// </summary>
 public sealed record BatchProgress(
     string TaskId,
     BatchItemState State,
     double Progress,
     BatchItemResult? ItemResult,
     string? ErrorCode,
-    string? ErrorMessageKey);
+    string? ErrorMessageKey,
+    OcrStage? Stage = null);

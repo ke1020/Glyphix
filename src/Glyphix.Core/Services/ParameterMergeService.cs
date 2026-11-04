@@ -20,7 +20,7 @@ public interface IParameterMergeService
 /// </summary>
 public sealed class ParameterMergeService : IParameterMergeService
 {
-    public const string FallbackEngineId = "ppocr-v5-mobile";
+    public const string FallbackEngineId = "ppocr-v6";
     public const string FallbackLanguage = "auto";
 
     public EffectiveOcrParameters Merge(

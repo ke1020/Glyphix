@@ -14,9 +14,6 @@ public sealed class ManifestParserTests
         const string json = """
         {
           "schemaVersion": 1,
-          "downloadBaseUrl": "https://models.example.com/glyphix/",
-          "mirrors": ["https://mirror1.example.com/glyphix/"],
-          "mirrorRules": [{ "from": "https://huggingface.co/", "to": "https://hf-mirror.com/" }],
           "engines": "engines.json",
           "models": "models.json"
         }
@@ -27,44 +24,13 @@ public sealed class ManifestParserTests
         Assert.True(result.IsSuccess, Describe(result));
         Assert.Equal("engines.json", result.Value!.EnginesManifest);
         Assert.Equal("models.json", result.Value.ModelsManifest);
-        Assert.Single(result.Value.Mirrors);
-        var rule = Assert.Single(result.Value.MirrorRules);
-        Assert.Equal("https://huggingface.co/", rule.From);
-        Assert.Equal("https://hf-mirror.com/", rule.To);
-    }
-
-    [Fact]
-    public void BuildMirrors_AppliesGlobalRulesToAbsoluteUrls()
-    {
-        MirrorRule[] rules = [new("https://huggingface.co/", "https://hf-mirror.com/")];
-        string[] mirrors = ["https://mirror1.example.com/glyphix/"];
-
-        var hf = ManifestParser.BuildMirrors(
-            "https://huggingface.co/PaddlePaddle/x/resolve/main/inference.onnx",
-            "https://models.example.com/glyphix/",
-            mirrors,
-            rules);
-        Assert.Equal(["https://hf-mirror.com/PaddlePaddle/x/resolve/main/inference.onnx"], hf);
-
-        var primary = ManifestParser.BuildMirrors(
-            "https://models.example.com/glyphix/packages/a.zip",
-            "https://models.example.com/glyphix/",
-            mirrors,
-            rules);
-        Assert.Equal(["https://mirror1.example.com/glyphix/packages/a.zip"], primary);
-
-        var external = ManifestParser.BuildMirrors(
-            "https://example.com/x.zip",
-            "https://models.example.com/glyphix/",
-            mirrors,
-            rules);
-        Assert.Empty(external);
+        Assert.Null(result.Value.RuntimesManifest);
     }
 
     [Fact]
     public void ParseCatalog_WithoutManifestReferences_Fails()
     {
-        const string json = """{ "schemaVersion": 1, "downloadBaseUrl": "https://example.com/" }""";
+        const string json = """{ "schemaVersion": 1 }""";
 
         var result = ManifestParser.ParseCatalog(json);
 
@@ -106,7 +72,7 @@ public sealed class ManifestParserTests
     }
 
     [Fact]
-    public void ParseModels_ResolvesRelativePackageUrl()
+    public void ParseModels_ReadsMultiplePackageUrlsInOrder()
     {
         const string json = """
         {
@@ -123,7 +89,10 @@ public sealed class ManifestParserTests
               "packages": [
                 {
                   "rid": "win-x64",
-                  "url": "packages/ppocr-v6-tiny/6.0.0/win-x64.zip",
+                  "urls": [
+                    "https://models.example.com/glyphix/packages/ppocr-v6-tiny/6.0.0/win-x64.zip",
+                    "https://mirror.example.com/ppocr-v6-tiny/win-x64.zip"
+                  ],
                   "size": 1024,
                   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
                   "format": "zip",
@@ -135,14 +104,54 @@ public sealed class ManifestParserTests
         }
         """;
 
-        var result = ManifestParser.ParseModels(json, "https://models.example.com/glyphix/");
+        var result = ManifestParser.ParseModels(json);
 
         Assert.True(result.IsSuccess, Describe(result));
         var model = Assert.Single(result.Value!);
         Assert.Equal("ppocr-v6-tiny", model.ModelId);
         var package = Assert.Single(model.Packages);
-        Assert.Equal("https://models.example.com/glyphix/packages/ppocr-v6-tiny/6.0.0/win-x64.zip", package.Url);
+        Assert.Equal(
+            [
+                "https://models.example.com/glyphix/packages/ppocr-v6-tiny/6.0.0/win-x64.zip",
+                "https://mirror.example.com/ppocr-v6-tiny/win-x64.zip"
+            ],
+            package.Urls);
         Assert.Equal(Sha256, package.Sha256);
+    }
+
+    [Fact]
+    public void ParseModels_RejectsRelativePackageUrl()
+    {
+        const string json = """
+        {
+          "schemaVersion": 1,
+          "models": [
+            {
+              "schemaVersion": 1,
+              "modelId": "ppocr-v6-tiny",
+              "engineId": "ppocr-v6",
+              "version": "6.0.0",
+              "languages": ["zh-CN"],
+              "requirements": { "minimumRamBytes": 536870912 },
+              "packages": [
+                {
+                  "rid": "win-x64",
+                  "urls": ["packages/ppocr-v6-tiny/6.0.0/win-x64.zip"],
+                  "size": 1024,
+                  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "format": "zip",
+                  "runtime": "onnx"
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        var result = ManifestParser.ParseModels(json);
+
+        Assert.False(result.IsSuccess);
+        Assert.Contains(result.Errors, error => error.MessageKey == "Catalog.Error.InvalidUrl");
     }
 
     [Fact]
@@ -162,12 +171,15 @@ public sealed class ManifestParserTests
               "files": [
                 {
                   "path": "det.onnx",
-                  "url": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true",
+                  "urls": [
+                    "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true",
+                    "https://hf-mirror.example.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"
+                  ],
                   "size": 1866465
                 },
                 {
                   "path": "keys.txt",
-                  "url": "inference.yml",
+                  "urls": ["https://models.example.com/glyphix/inference.yml"],
                   "size": 56934,
                   "transform": "paddle-charset"
                 }
@@ -177,8 +189,7 @@ public sealed class ManifestParserTests
         }
         """;
 
-        MirrorRule[] rules = [new("https://huggingface.co/", "https://hf-mirror.com/")];
-        var result = ManifestParser.ParseModels(json, "https://mirror.example.com/glyphix/", null, rules);
+        var result = ManifestParser.ParseModels(json);
 
         Assert.True(result.IsSuccess, Describe(result));
         var model = Assert.Single(result.Value!);
@@ -190,12 +201,15 @@ public sealed class ManifestParserTests
         Assert.Equal(1866465, det.Size);
         Assert.Null(det.Sha256);
         Assert.Equal(
-            ["https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"],
-            det.Mirrors);
+            [
+                "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true",
+                "https://hf-mirror.example.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"
+            ],
+            det.Urls);
 
         var charset = model.Files[1];
         Assert.True(charset.IsPaddleCharset);
-        Assert.Equal("https://mirror.example.com/glyphix/inference.yml", charset.Url);
+        Assert.Equal(["https://models.example.com/glyphix/inference.yml"], charset.Urls);
     }
 
     [Fact]
@@ -212,7 +226,7 @@ public sealed class ManifestParserTests
               "version": "6.0.0",
               "languages": ["zh-CN"],
               "requirements": { "minimumRamBytes": 1 },
-              "files": [{ "path": "../evil.onnx", "url": "https://example.com/a.onnx" }]
+              "files": [{ "path": "../evil.onnx", "urls": ["https://example.com/a.onnx"] }]
             }
           ]
         }
@@ -222,6 +236,47 @@ public sealed class ManifestParserTests
 
         Assert.False(result.IsSuccess);
         Assert.Contains(result.Errors, error => error.Detail == "files[].path");
+    }
+
+    [Fact]
+    public void ParseModels_DropsInvalidUrlsFromList()
+    {
+        const string json = """
+        {
+          "schemaVersion": 1,
+          "models": [
+            {
+              "schemaVersion": 1,
+              "modelId": "ppocr-v6-tiny",
+              "engineId": "ppocr-v6",
+              "version": "6.0.0",
+              "languages": ["zh-CN"],
+              "requirements": { "minimumRamBytes": 536870912 },
+              "packages": [
+                {
+                  "rid": "win-x64",
+                  "urls": [
+                    "not-a-url",
+                    "https://models.example.com/glyphix/packages/a.zip",
+                    "https://models.example.com/glyphix/packages/a.zip"
+                  ],
+                  "size": 1024,
+                  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                  "format": "zip",
+                  "runtime": "onnx"
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        var result = ManifestParser.ParseModels(json);
+
+        Assert.True(result.IsSuccess, Describe(result));
+        var package = Assert.Single(Assert.Single(result.Value!).Packages);
+        // 非法项丢弃、重复项去重，仅保留可用地址
+        Assert.Equal(["https://models.example.com/glyphix/packages/a.zip"], package.Urls);
     }
 
     [Fact]

@@ -32,18 +32,9 @@ public sealed record ManifestResult<T>(T? Value, IReadOnlyList<ManifestError> Er
 public sealed record CatalogDocument(
     int SchemaVersion,
     DateTimeOffset GeneratedAt,
-    string DownloadBaseUrl,
-    IReadOnlyList<string> Mirrors,
     string EnginesManifest,
     string ModelsManifest,
-    IReadOnlyList<MirrorRule> MirrorRules,
     string? RuntimesManifest = null);
-
-/// <summary>
-/// 全局镜像规则：把以 <see cref="From"/> 开头的下载地址改写到 <see cref="To"/>，
-/// 使 <c>downloadBaseUrl</c> / <c>mirrors</c> 之外的第三方源（如 HuggingFace）也能走镜像。
-/// </summary>
-public sealed record MirrorRule(string From, string To);
 
 /// <summary>engines.json（内含全部引擎清单）。</summary>
 public sealed record EngineManifest(
@@ -66,6 +57,11 @@ public sealed record EngineManifest(
 
     /// <summary>依赖的共享运行时 id（可选），在 runtimes.json 中定义，例如 <c>llama-cpp</c>。</summary>
     public string? RuntimeId { get; init; }
+
+    /// <summary>
+    /// 辅助组件（如版面模型）：可在引擎中心安装，但不出现在识别引擎选择列表里。
+    /// </summary>
+    public bool Auxiliary { get; init; }
 }
 
 /// <summary>runtimes.json 中的共享运行时：多个引擎可引用同一 id。</summary>
@@ -76,8 +72,16 @@ public sealed record RuntimeComponentManifest(
     string? DisplayNameKey,
     IReadOnlyList<RuntimePackageManifest> Packages);
 
-/// <summary>运行时包清单项：<c>format</c> 支持 <c>zip</c> / <c>tar.gz</c>。</summary>
-public sealed record RuntimePackageManifest(string Rid, string Url, long Size, string Sha256, string Format);
+/// <summary>
+/// 运行时包清单项：<c>format</c> 支持 <c>zip</c> / <c>tar.gz</c>；
+/// <c>urls</c> 按顺序给出同一包的主地址与备用地址。
+/// </summary>
+public sealed record RuntimePackageManifest(
+    string Rid,
+    IReadOnlyList<string> Urls,
+    long Size,
+    string Sha256,
+    string Format);
 
 /// <summary>models/*.json。</summary>
 public sealed record ModelManifest(
@@ -98,11 +102,11 @@ public sealed record ModelManifest(
     public IReadOnlyList<ModelFile> Files { get; init; } = [];
 }
 
+/// <summary>按 RID 分发的模型包；<c>urls</c> 为主地址与备用地址（按顺序回退）。</summary>
 public sealed record PackageArtifact(
     string Rid,
-    string Url,
+    IReadOnlyList<string> Urls,
     long Size,
     string Sha256,
     string Format,
-    string Runtime,
-    IReadOnlyList<string> Mirrors);
+    string Runtime);

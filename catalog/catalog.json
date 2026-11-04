@@ -1,14 +1,6 @@
 {
   "schemaVersion": 1,
   "generatedAt": "2026-11-02T00:00:00Z",
-  "downloadBaseUrl": "https://models.example.com/glyphix/",
-  "mirrors": [
-    "https://mirror1.example.com/glyphix/",
-    "https://mirror2.example.com/glyphix/"
-  ],
-  "mirrorRules": [
-    { "from": "https://huggingface.co/", "to": "https://hf-mirror.com/" }
-  ],
   "engines": "engines.json",
   "models": "models.json",
   "runtimes": "runtimes.json"
