@@ -43,6 +43,9 @@
       <SolidColorBrush x:Key="OverlayScrim" Color="#B3050608" />
       <SolidColorBrush x:Key="Shadow" Color="#40000000" />
 
+      <!-- 分段控件选中片的投影：深色底上几乎不可见，浅色底需更淡（否则圆角外沿显灰） -->
+      <BoxShadows x:Key="SegmentActiveShadow">0 1 2 0 #59000000</BoxShadows>
+
       <Color x:Key="SystemAccentColor">#4F8CFF</Color>
       <Color x:Key="SystemAccentColorLight1">#6BA0FF</Color>
       <Color x:Key="SystemAccentColorDark1">#3D74D8</Color>
@@ -82,6 +85,9 @@
 
       <SolidColorBrush x:Key="OverlayScrim" Color="#59000000" />
       <SolidColorBrush x:Key="Shadow" Color="#26000000" />
+
+      <!-- 分段控件选中片的投影：浅色底上要淡，重了会在圆角处糊出一圈灰晕 -->
+      <BoxShadows x:Key="SegmentActiveShadow">0 1 2 0 #14000000</BoxShadows>
 
       <Color x:Key="SystemAccentColor">#2F6BE0</Color>
       <Color x:Key="SystemAccentColorLight1">#4A82EC</Color>

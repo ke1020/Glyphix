@@ -163,9 +163,10 @@
         <Setter Property="Background" Value="{DynamicResource BgCard}" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
       </Style>
-      <!-- 原型 .segmented button.active 的投影；Avalonia 的 BoxShadows 不带 px 单位 -->
+      <!-- 原型 .segmented button.active 的投影；Avalonia 的 BoxShadows 不带 px 单位。
+           颜色走主题令牌：浅色底上重投影会在圆角外沿糊出一圈灰 -->
       <Style Selector="^:selected /template/ Border">
-        <Setter Property="BoxShadow" Value="0 1 2 0 #59000000" />
+        <Setter Property="BoxShadow" Value="{DynamicResource SegmentActiveShadow}" />
       </Style>
     </ControlTheme>
 
@@ -237,9 +238,11 @@
                       BorderThickness="{TemplateBinding BorderThickness}"
                       CornerRadius="{TemplateBinding CornerRadius}" />
 
+              <!-- Foreground 必须显式透传：ContentControl 会用自己的默认前景（纯黑），不跟主题走 -->
               <ContentControl x:Name="ContentPresenter"
                               Content="{TemplateBinding SelectionBoxItem}"
                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                              Foreground="{TemplateBinding Foreground}"
                               Margin="{TemplateBinding Padding}"
                               HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
@@ -263,20 +266,27 @@
                       BorderBrush="{DynamicResource TextMuted}" BorderThickness="0,1.5,1.5,0"
                       RenderTransform="rotate(45deg)" IsHitTestVisible="False" />
 
+              <!--
+                弹层宽度钉死在 ComboBox 宽度上（全局所有 select 生效）：
+                MinWidth/MaxWidth 都用 TemplateBinding 取控件宽度，内容再长也不会把下拉撑宽。
+              -->
               <Popup Name="PART_Popup"
                      WindowManagerAddShadowHint="False"
                      IsOpen="{TemplateBinding IsDropDownOpen, Mode=TwoWay}"
-                     MinWidth="{Binding Bounds.Width, RelativeSource={RelativeSource TemplatedParent}}"
+                     MinWidth="{Binding $parent[ComboBox].Bounds.Width}"
+                     MaxWidth="{Binding $parent[ComboBox].Bounds.Width}"
                      MaxHeight="{TemplateBinding MaxDropDownHeight}"
                      PlacementTarget="Background"
                      IsLightDismissEnabled="True"
                      InheritsTransform="True">
+                <!-- 宽度在这里再钉一次：Border 是 Popup 的唯一子级，它的宽度直接决定弹层宽度 -->
                 <Border Background="{DynamicResource BgCard}"
                         BorderBrush="{DynamicResource Stroke}"
                         BorderThickness="1"
                         CornerRadius="{DynamicResource RadiusControl}"
                         Padding="4"
-                        Margin="0,4,0,0">
+                        Margin="0,4,0,0"
+                        Width="{Binding $parent[ComboBox].Bounds.Width}">
                   <ScrollViewer HorizontalScrollBarVisibility="{TemplateBinding ScrollViewer.HorizontalScrollBarVisibility}"
                                 VerticalScrollBarVisibility="{TemplateBinding ScrollViewer.VerticalScrollBarVisibility}"
                                 IsScrollChainingEnabled="False">
@@ -956,6 +966,23 @@
   </Style>
 
   <!-- ComboBox 的全部视觉在 ControlTheme（{x:Type ComboBox}）中定义，这里不再重复设值 -->
+
+  <!--
+    下拉项与选中项的文本收尾：弹层宽度已钉在 ComboBox 宽度上，长文本用省略号而不是硬裁。
+    这两条是后代选择器，只能放在应用级样式里（ControlTheme 内只允许 ^ 自身/模板选择器，
+    放进去会在启动时抛 InvalidOperationException: ControlTheme style may not directly contain a child or descendent selector）。
+  -->
+  <Style Selector="ComboBoxItem TextBlock">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <!-- 前景显式跟随 ComboBoxItem：选中项是蓝底白字，继承链上会拿到外层的深色正文色 -->
+    <Setter Property="Foreground" Value="{Binding $parent[ComboBoxItem].Foreground}" />
+  </Style>
+
+  <Style Selector="ComboBox /template/ ContentControl TextBlock">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <!-- 关闭态显示的选中项文本：颜色显式跟随主题正文色，避免落到 TextBlock 默认的黑色 -->
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+  </Style>
 
   <Style Selector="CheckBox">
     <Setter Property="Foreground" Value="{DynamicResource TextBody}" />
