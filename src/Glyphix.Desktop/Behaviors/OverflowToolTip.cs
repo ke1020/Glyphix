@@ -38,7 +38,36 @@ public static class OverflowToolTip
 
         block.PropertyChanged -= OnBlockPropertyChanged;
         block.PointerEntered -= OnPointerEntered;
-        ToolTip.SetTip(block, null);
+        SetTip(block, null);
+    }
+
+    /// <summary>长文本悬挂提示时的最大宽度：超过自动换行，避免单行被屏幕边缘截断。</summary>
+    private const double MaxTipWidth = 420;
+
+    /// <summary>
+    /// 提示内容用可换行的 <see cref="TextBlock"/>：直接挂字符串时 Fluent 模板按单行排版，
+    /// 模型简介这类长文本会一直向右延伸，超出屏幕就被裁掉（看起来「显示不全」）。
+    /// </summary>
+    private static void SetTip(TextBlock block, string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            ToolTip.SetTip(block, null);
+            return;
+        }
+
+        if (ToolTip.GetTip(block) is TextBlock content)
+        {
+            content.Text = text;
+            return;
+        }
+
+        ToolTip.SetTip(block, new TextBlock
+        {
+            Text = text,
+            TextWrapping = TextWrapping.Wrap,
+            MaxWidth = MaxTipWidth
+        });
     }
 
     private static void OnPointerEntered(object? sender, PointerEventArgs args)
@@ -73,7 +102,7 @@ public static class OverflowToolTip
 
         if (string.IsNullOrEmpty(text) || available <= 1)
         {
-            ToolTip.SetTip(block, null);
+            SetTip(block, null);
             return;
         }
 
@@ -85,12 +114,12 @@ public static class OverflowToolTip
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
         {
             // 测量失败时退化为总是提示，至少保证能看到完整内容
-            ToolTip.SetTip(block, text);
+            SetTip(block, text);
             return;
         }
 
         // 留 0.5px 容差：自然宽度与可用宽度几乎相等时也算溢出（字体回退可能带来细微差异）
-        ToolTip.SetTip(block, needed >= available - 0.5 ? text : null);
+        SetTip(block, needed >= available - 0.5 ? text : null);
     }
 
     /// <summary>按控件字体计算不换行、不裁剪时的文本自然宽度。</summary>
