@@ -41,7 +41,6 @@ public sealed class BatchViewModel : ViewModelBase
     private bool _showInferenceOptions;
     private bool _showRegionOptions = true;
     private bool _inferenceRecognizeSeals;
-    private bool _inferenceRecognizeCharts;
     private CancellationTokenSource? _cts;
     private BatchTaskItemViewModel? _overrideTask;
 
@@ -203,13 +202,6 @@ public sealed class BatchViewModel : ViewModelBase
         set => SetProperty(ref _inferenceRecognizeSeals, value);
     }
 
-    /// <summary>把图表区域转成表格（<c>Chart to Table:</c>）；默认关闭。</summary>
-    public bool RecognizeChartsEnabled
-    {
-        get => _inferenceRecognizeCharts;
-        set => SetProperty(ref _inferenceRecognizeCharts, value);
-    }
-
     public bool IsRunning
     {
         get => _isRunning;
@@ -307,8 +299,6 @@ public sealed class BatchViewModel : ViewModelBase
     public string InferenceRecommendedHint => L("Batch.Inference.RecommendedHint");
 
     public string InferenceRecognizeSealsLabel => L("Batch.Inference.RecognizeSeals");
-
-    public string InferenceRecognizeChartsLabel => L("Batch.Inference.RecognizeCharts");
 
     public string ConcurrencyLabel => L("Batch.Params.Concurrency");
 
@@ -470,9 +460,7 @@ public sealed class BatchViewModel : ViewModelBase
         SelectedConcurrency = _settings.Current.MaxConcurrency;
         PreserveLayout = true;
         _inferenceRecognizeSeals = false;
-        _inferenceRecognizeCharts = false;
         OnPropertyChanged(nameof(RecognizeSealsEnabled));
-        OnPropertyChanged(nameof(RecognizeChartsEnabled));
 
         foreach (var parameter in InferenceModelParameters)
         {
@@ -809,12 +797,12 @@ public sealed class BatchViewModel : ViewModelBase
             }
         }
 
-        // 区域级开关默认全部关闭，显式下发（不再依赖模型默认值）；
+        // 区域级开关默认关闭，显式下发（不再依赖模型默认值）；
         // 方向分类恒开启、EXIF 方向恒按模型 meta 处理，不再有批次开关。
+        // 图表不设批次开关：固定按引擎的 ChartPrompt 处理，需要关闭时改模型 meta。
         if (ShowRegionOptions)
         {
             AddFlag(options, "recognizeSeals", _inferenceRecognizeSeals);
-            AddFlag(options, "recognizeCharts", _inferenceRecognizeCharts);
         }
 
         return options;
@@ -945,7 +933,6 @@ public sealed class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(InferenceRecommendedLabel));
         OnPropertyChanged(nameof(InferenceRecommendedHint));
         OnPropertyChanged(nameof(InferenceRecognizeSealsLabel));
-        OnPropertyChanged(nameof(InferenceRecognizeChartsLabel));
         OnPropertyChanged(nameof(LanguageLabel));
         OnPropertyChanged(nameof(ConcurrencyLabel));
         OnPropertyChanged(nameof(LayoutLabel));

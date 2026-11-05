@@ -73,7 +73,10 @@ public sealed class PaddleOcrVlEngine : LlamaCppOcrEngine
         {
             OcrBlockKind.Table or OcrBlockKind.KeyValue => options.TablePrompt,
             OcrBlockKind.Formula => options.FormulaPrompt,
-            OcrBlockKind.Image => recognizeCharts ? options.ChartPrompt : options.TextPrompt,
+            // 图片区域与图表开关解耦：固定用 ImagePrompt，留空表示按普通文本处理
+            OcrBlockKind.Image => string.IsNullOrWhiteSpace(options.ImagePrompt)
+                ? options.TextPrompt
+                : options.ImagePrompt,
             _ => options.TextPrompt
         };
     }

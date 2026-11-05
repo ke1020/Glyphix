@@ -337,7 +337,10 @@ public class LlamaCppOcrEngine : IOcrEngine, IDisposable
         {
             OcrBlockKind.Table or OcrBlockKind.KeyValue => _options.TablePrompt,
             OcrBlockKind.Formula => _options.FormulaPrompt,
-            OcrBlockKind.Image => recognizeSeals ? _options.ImagePrompt : _options.TextPrompt,
+            // 图片区域与区域开关解耦：固定用 ImagePrompt，留空表示按普通文本处理
+            OcrBlockKind.Image => string.IsNullOrWhiteSpace(_options.ImagePrompt)
+                ? _options.TextPrompt
+                : _options.ImagePrompt,
             _ => _options.TextPrompt
         };
     }

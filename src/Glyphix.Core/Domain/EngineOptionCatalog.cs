@@ -50,7 +50,7 @@ public static class EngineOptionCatalog
             _ => []
         };
 
-    /// <summary>是否支持区域级识别开关（印章 / 图表），目前只有 llama.cpp 多模态引擎。</summary>
+    /// <summary>是否支持区域级识别开关（印章），目前只有 llama.cpp 多模态引擎。</summary>
     public static bool SupportsRegionOptions(string? adapter) =>
         adapter?.Trim().ToLowerInvariant()
             is "paddleocr-vl-llamacpp" or "minicpm-ocr-llamacpp" or "xiaomi-ocr-llamacpp";

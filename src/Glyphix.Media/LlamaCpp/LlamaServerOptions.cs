@@ -116,7 +116,10 @@ public sealed record LlamaServerOptions
     /// <summary>对印章区域执行 <see cref="SealPrompt"/>；关闭则跳过印章区域。</summary>
     public bool RecognizeSeals { get; init; } = true;
 
-    /// <summary>对图表区域执行 <see cref="ChartPrompt"/>；关闭则按普通文本识别。</summary>
+    /// <summary>
+    /// 对图表区域执行 <see cref="ChartPrompt"/>；关闭则按普通文本识别。
+    /// 只在模型 meta 里配置，批次面板不提供开关（图表区域始终会被识别）。
+    /// </summary>
     public bool RecognizeCharts { get; init; } = true;
 
     /// <summary>追加给 llama-server 的额外参数（如 <c>--no-warmup</c>）。</summary>

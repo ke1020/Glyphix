@@ -34,6 +34,15 @@ public sealed class PaddleOcrVlRegionPromptTests
         Assert.Equal(expected, PaddleOcrVlEngine.RegionPrompt(region, recognizeSeals: false, recognizeCharts));
     }
 
+    [Fact]
+    public void RegionPrompt_ImageUsesImagePrompt_NotChartSwitch()
+    {
+        // 图片区域与图表开关解耦：无论图表是否识别，图片都按 ImagePrompt 处理
+        var region = Region(OcrBlockKind.Image, "image");
+
+        Assert.Equal("Chart Recognition:", PaddleOcrVlEngine.RegionPrompt(region, recognizeSeals: false, recognizeCharts: false));
+    }
+
     [Theory]
     [InlineData(true, "Seal Recognition:")]
     [InlineData(false, "")]

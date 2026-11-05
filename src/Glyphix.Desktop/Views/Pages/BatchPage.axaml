@@ -80,8 +80,6 @@
               <StackPanel Orientation="Horizontal" Spacing="18" IsVisible="{Binding ShowRegionOptions}">
                 <ToggleSwitch IsChecked="{Binding RecognizeSealsEnabled}"
                               Content="{Binding InferenceRecognizeSealsLabel}" />
-                <ToggleSwitch IsChecked="{Binding RecognizeChartsEnabled}"
-                              Content="{Binding InferenceRecognizeChartsLabel}" />
               </StackPanel>
             </StackPanel>
             <Button Grid.Column="1" Classes="ghost" Content="{Binding InferenceRecommendedLabel}"
