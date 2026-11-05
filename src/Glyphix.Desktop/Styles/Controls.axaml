@@ -361,12 +361,16 @@
                 </Border.Transitions>
               </Border>
             </Border>
+            <!-- 没有文字时不参与布局：否则 StackPanel 的 10px Spacing 会留在轨道右侧，
+                 让「标签 + 开关」的开关看起来比标签左侧多缩进一截 -->
             <ContentPresenter x:Name="PART_ContentPresenter"
                               Content="{TemplateBinding Content}"
                               ContentTemplate="{TemplateBinding ContentTemplate}"
+                              IsVisible="{Binding Content, RelativeSource={RelativeSource TemplatedParent},
+                                                  Converter={x:Static ObjectConverters.IsNotNull}}"
                               VerticalAlignment="Center" />
-            <!-- ToggleSwitch 要求存在该模板部件；滑块位置由伪类样式控制，这里只作占位 -->
-            <Panel x:Name="PART_MovingKnobs" Width="0" Height="0" IsHitTestVisible="False" />
+            <!-- ToggleSwitch 要求存在该模板部件；滑块位置由伪类样式控制，这里只作占位（不进布局，避免多算一段 Spacing） -->
+            <Panel x:Name="PART_MovingKnobs" Width="0" Height="0" IsVisible="False" IsHitTestVisible="False" />
           </StackPanel>
         </ControlTemplate>
       </Setter>

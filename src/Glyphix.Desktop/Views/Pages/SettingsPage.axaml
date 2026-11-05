@@ -120,12 +120,13 @@
                             IsChecked="{Binding UseProxyAuthentication}" Content="{Binding ProxyAuthHint}" />
             </Grid>
 
+            <!-- 图标 + 文本用 Grid 而不是横向 StackPanel：StackPanel 给子项无限宽，长文本不会换行 -->
             <Border Classes="notice danger" IsVisible="{Binding HasProxyError}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding ProxyError}" TextWrapping="Wrap" VerticalAlignment="Center"
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding ProxyError}" TextWrapping="Wrap"
                            Foreground="{DynamicResource Danger}" />
-              </StackPanel>
+              </Grid>
             </Border>
 
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
@@ -136,10 +137,10 @@
             </Grid>
 
             <Border Classes="notice">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding ProxyNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding ProxyNotice}" TextWrapping="Wrap" />
+              </Grid>
             </Border>
           </StackPanel>
         </Border>
@@ -181,10 +182,10 @@
             </Grid>
 
             <Border Classes="notice" IsVisible="{Binding IsDebugMode}">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <icons:SymbolIcon Symbol="Info" FontSize="13" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding DebugModeNotice}" TextWrapping="Wrap" VerticalAlignment="Center" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="13" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding DebugModeNotice}" TextWrapping="Wrap" />
+              </Grid>
             </Border>
 
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
@@ -244,10 +245,10 @@
             </Grid>
 
             <Border Classes="notice">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding UpdateStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
-              </StackPanel>
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding UpdateStatus}" TextWrapping="Wrap" />
+              </Grid>
             </Border>
           </StackPanel>
         </Border>

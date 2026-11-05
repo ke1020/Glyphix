@@ -94,14 +94,12 @@
       <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="14">
 
-          <!-- 目录不可用 -->
+          <!-- 目录不可用：图标 / 文本 / 操作三列，文本列有确定宽度才能换行 -->
           <Border Classes="notice danger" IsVisible="{Binding IsBannerVisible}">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <StackPanel Orientation="Horizontal" Spacing="8">
-                <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding BannerText}" TextWrapping="Wrap" VerticalAlignment="Center" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1" Text="{Binding BannerText}" TextWrapping="Wrap" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                 <Button Classes="link" Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" />
                 <Button Classes="link" Content="{Binding ChangeCatalogSourceLabel}" Command="{Binding ChangeCatalogSourceCommand}" />
                 <Button Classes="link" Content="{Binding OpenLogsLabel}" Command="{Binding OpenLogsCommand}" />
