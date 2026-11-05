@@ -118,10 +118,6 @@
           <ContentControl Grid.Column="1" Content="{Binding CurrentPage}" />
         </Grid>
 
-        <!-- 结果预览窗口打开时的遮罩：压暗主窗口并拦截交互 -->
-        <Border Grid.RowSpan="2" Background="{DynamicResource OverlayScrim}"
-                IsVisible="{Binding IsPreviewOpen}" />
-
         <!-- 参数覆盖浮层 -->
         <Grid Grid.RowSpan="2" IsVisible="{Binding IsOverrideOpen}" Background="{DynamicResource OverlayScrim}">
           <ContentControl Content="{Binding Override}" HorizontalAlignment="Center" VerticalAlignment="Center" />

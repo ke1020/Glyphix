@@ -1,4 +1,3 @@
-using System.Text;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
@@ -6,7 +5,9 @@ using Microsoft.Extensions.Logging;
 
 namespace Glyphix.Desktop.Services;
 
-/// <summary>导出落盘（设计文档 §10.5）：UTF-8 无 BOM、LF 换行；失败返回可行动提示。</summary>
+/// <summary>
+/// 导出落盘（设计文档 §10.5）：文本格式为 UTF-8 无 BOM、LF 换行；docx / xlsx 为二进制包；失败返回可行动提示。
+/// </summary>
 public sealed class ExportService : IExportService
 {
     private readonly ILogger<ExportService> _logger;
@@ -18,20 +19,24 @@ public sealed class ExportService : IExportService
         ArgumentNullException.ThrowIfNull(result);
         ArgumentNullException.ThrowIfNull(request);
 
-        var format = ExportFormatter.NormalizeFormat(request.Format);
-        var content = ExportFormatter.Format(result, request.Options, format).ReplaceLineEndings("\n");
         var path = request.DestinationPath;
 
         try
         {
+            // 统一走 FormatBytes：文本格式在此按 UTF-8 编码，docx / xlsx 直接得到包字节。
+            var content = ExportFormatter.FormatBytes(
+                result,
+                request.Options,
+                request.Format,
+                Path.GetFileNameWithoutExtension(path));
+
             var directory = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(directory))
             {
                 Directory.CreateDirectory(directory);
             }
 
-            await File.WriteAllTextAsync(path, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), token)
-                .ConfigureAwait(false);
+            await File.WriteAllBytesAsync(path, content, token).ConfigureAwait(false);
 
             return new ExportResult(true, path, null, null);
         }

@@ -16,25 +16,44 @@
   <Border Classes="card" Padding="0" ClipToBounds="True" Margin="12,4,12,12">
     <Grid RowDefinitions="Auto,*">
 
-      <!-- 原生 WebView 缺失时说明回退原因（HTML 标签同时隐藏） -->
+      <!-- 原生 WebView 缺失时说明回退原因（HTML 标签同时隐藏）；
+           图标与文本用 Grid：横向 StackPanel 会给文本无限宽，长原因串不换行会溢出卡片 -->
       <Border Padding="14,8" Background="{DynamicResource WarnSoft}"
               IsVisible="{Binding IsHtmlUnavailable}">
-        <StackPanel Orientation="Horizontal" Spacing="8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
           <icons:SymbolIcon Symbol="Info" FontSize="12" Foreground="{DynamicResource Warn}"
-                            VerticalAlignment="Center" />
-          <TextBlock Text="{Binding HtmlUnavailableText}" FontSize="11" TextWrapping="Wrap"
-                     Foreground="{DynamicResource TextBody}" VerticalAlignment="Center" />
-        </StackPanel>
+                            VerticalAlignment="Top" Margin="0,1,0,0" />
+          <TextBlock Grid.Column="1" Text="{Binding HtmlUnavailableText}" FontSize="11" TextWrapping="Wrap"
+                     Foreground="{DynamicResource TextBody}" />
+        </Grid>
       </Border>
 
       <Grid Grid.Row="1">
         <!-- 结构化 Markdown（默认，可编辑；规范 §5.1.1）：左编辑右渲染同显，失焦提交并按页写回 IR -->
         <Grid IsVisible="{Binding IsMarkdownMode}" RowDefinitions="Auto,*">
-          <TextBlock Text="{Binding MarkdownEditHint}" Classes="hint" Margin="14,8,14,6"
-                     TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="14,8,14,6">
+            <TextBlock Text="{Binding MarkdownEditHint}" Classes="hint" TextWrapping="Wrap"
+                       VerticalAlignment="Center" IsVisible="{Binding ShowsMarkdownEditor}" />
+
+            <!-- 编辑 / 预览 / 分栏：只切换布局，不重新解析内容 -->
+            <Border Grid.Column="1" VerticalAlignment="Center"
+                    Background="{DynamicResource BgSunken}"
+                    CornerRadius="{DynamicResource RadiusControl}" Padding="2">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <RadioButton Classes="tab" GroupName="MarkdownPane" Content="{Binding MarkdownEditPaneLabel}"
+                             IsChecked="{Binding IsMarkdownEditPane, Mode=TwoWay}" />
+                <RadioButton Classes="tab" GroupName="MarkdownPane" Content="{Binding MarkdownPreviewPaneLabel}"
+                             IsChecked="{Binding IsMarkdownPreviewPane, Mode=TwoWay}" />
+                <RadioButton Classes="tab" GroupName="MarkdownPane" Content="{Binding MarkdownSplitPaneLabel}"
+                             IsChecked="{Binding IsMarkdownSplitPane, Mode=TwoWay}" />
+              </StackPanel>
+            </Border>
+          </Grid>
 
           <Grid Grid.Row="1" Margin="12,0,12,12" ColumnDefinitions="*,12,1,12,*">
-            <Border Grid.Column="0" Background="{DynamicResource BgCard}"
+            <Border Grid.Column="0" Grid.ColumnSpan="{Binding MarkdownEditorColumnSpan}"
+                    IsVisible="{Binding ShowsMarkdownEditor}"
+                    Background="{DynamicResource BgCard}"
                     CornerRadius="8" ClipToBounds="True">
               <!-- 编辑区：AvaloniaEdit 提供标题/代码块等语法配色（配色见 MarkdownHighlighting），
                    文本与 ViewModel 的同步在 code-behind 中完成（Document 不支持绑定）。 -->
@@ -50,10 +69,14 @@
                              VerticalScrollBarVisibility="Auto" />
             </Border>
 
-            <Border Grid.Column="2" Background="{DynamicResource Stroke}" />
+            <Border Grid.Column="2" Background="{DynamicResource Stroke}"
+                    IsVisible="{Binding ShowsMarkdownSplitDivider}" />
 
             <!-- 渲染预览：Markdown.Avalonia 只读渲染当前编辑草稿，配色/字体取自应用 token -->
-            <Border Grid.Column="4" Background="{DynamicResource BgCard}"
+            <Border Grid.Column="{Binding MarkdownPreviewColumn}"
+                    Grid.ColumnSpan="{Binding MarkdownPreviewColumnSpan}"
+                    IsVisible="{Binding ShowsMarkdownPreview}"
+                    Background="{DynamicResource BgCard}"
                     CornerRadius="8" ClipToBounds="True">
               <md:MarkdownScrollViewer x:Name="MarkdownPreview"
                                        Markdown="{Binding MarkdownPreviewContent}"

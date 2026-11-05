@@ -22,11 +22,11 @@
           CornerRadius="{DynamicResource RadiusWindow}"
           ClipToBounds="True">
     <Panel>
-      <!-- 预览窗口只保留「标签栏 + 预览主体」：左侧标签，右侧复制 / 导出格式 / 关闭 -->
+      <!-- 预览窗口只保留「标签栏 + 预览主体」：左侧标签，右侧复制 / 选项 / 格式 / 导出 / 最小化 / 关闭 -->
       <Grid RowDefinitions="44,*">
 
         <Grid Grid.Row="0"
-              ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto"
+              ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto"
               ColumnSpacing="8"
               Background="{DynamicResource BgRaised}">
 
@@ -54,16 +54,14 @@
           <Border Grid.Column="1" Background="Transparent"
                   PointerPressed="OnTitleBarPointerPressed" />
 
-          <Button Grid.Column="2" Classes="ghost" VerticalAlignment="Center"
+          <!-- 复制：只留图标，文案放 Tooltip -->
+          <Button Grid.Column="2" Classes="icon sm" VerticalAlignment="Center"
                   Command="{Binding CopyCommand}" IsEnabled="{Binding CanCopy}"
                   ToolTip.Tip="{Binding CopyLabel}">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <icons:SymbolIcon Symbol="Copy" FontSize="13" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding CopyLabel}" VerticalAlignment="Center" />
-            </StackPanel>
+            <icons:SymbolIcon Symbol="Copy" FontSize="14" />
           </Button>
 
-          <!-- 导出选项：收进浮层，格式下拉仍是「选中即导出」；
+          <!-- 导出选项：收进浮层，格式下拉只选择不导出；
                选项偏离默认值时按钮右上角显示小圆点 -->
           <Button Grid.Column="3" Classes="icon sm" VerticalAlignment="Center"
                   ToolTip.Tip="{Binding ExportOptionsTooltip}">
@@ -77,14 +75,21 @@
             </Panel>
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight">
-                <StackPanel Spacing="10" MinWidth="170">
+                <StackPanel Spacing="10" MinWidth="190">
                   <TextBlock Text="{Binding ExportOptionsTitle}" Classes="card-title" />
-                  <CheckBox Content="{Binding CoordinatesLabel}"
-                            IsChecked="{Binding IncludeCoordinates, Mode=TwoWay}" />
-                  <CheckBox Content="{Binding ConfidenceLabel}"
-                            IsChecked="{Binding IncludeConfidence, Mode=TwoWay}" />
-                  <CheckBox Content="{Binding MergePagesLabel}"
-                            IsChecked="{Binding MergePages, Mode=TwoWay}" />
+                  <!-- 开关统一靠右：标签在左、Switch 在右 -->
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="24">
+                    <TextBlock Text="{Binding CoordinatesLabel}" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IncludeCoordinates, Mode=TwoWay}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="24">
+                    <TextBlock Text="{Binding ConfidenceLabel}" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding IncludeConfidence, Mode=TwoWay}" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="24">
+                    <TextBlock Text="{Binding MergePagesLabel}" VerticalAlignment="Center" />
+                    <ToggleSwitch Grid.Column="1" IsChecked="{Binding MergePages, Mode=TwoWay}" />
+                  </Grid>
                   <Border Classes="divider" />
                   <Button Classes="ghost" HorizontalAlignment="Left"
                           Content="{Binding ExportOptionsResetLabel}"
@@ -94,7 +99,7 @@
             </Button.Flyout>
           </Button>
 
-          <!-- 选中即导出：格式变化由 ViewModel 直接触发导出 -->
+          <!-- 格式下拉只记录选择；真正导出由右侧导出按钮触发 -->
           <ComboBox Grid.Column="4" Width="132" VerticalAlignment="Center"
                     ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}"
                     ToolTip.Tip="{Binding FormatLabel}">
@@ -105,7 +110,20 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
 
-          <Button Grid.Column="5" Classes="icon win close" VerticalAlignment="Center"
+          <Button Grid.Column="5" Classes="icon sm" VerticalAlignment="Center"
+                  Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}"
+                  ToolTip.Tip="{Binding ExportLabel}">
+            <Path Data="M8,2.5 V9.5 M4.8,6.3 L8,9.5 L11.2,6.3 M3,12.5 H13"
+                  Width="16" Height="16" Stretch="None" />
+          </Button>
+
+          <Button Grid.Column="6" Classes="icon win" VerticalAlignment="Center"
+                  Click="OnMinimizeClick"
+                  ToolTip.Tip="{DynamicResource L.Window.Minimize}">
+            <Path Data="M3,8 H13" Width="16" Height="16" Stretch="None" />
+          </Button>
+
+          <Button Grid.Column="7" Classes="icon win close" VerticalAlignment="Center"
                   Margin="0,0,6,0" Click="OnCloseClick"
                   ToolTip.Tip="{DynamicResource L.Window.Close}">
             <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" Stretch="None" />

@@ -157,6 +157,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     private ResultItemViewModel? _selected;
     private int _pageIndex;
     private string _viewMode = "markdown";
+    private string _markdownPane = MarkdownPaneModes.Split;
     private string _markdownContent = string.Empty;
     private string _markdownPreviewContent = string.Empty;
     private string _htmlContent = string.Empty;
@@ -211,12 +212,14 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             new FormatOption("txt", "TXT"),
             new FormatOption("json", "JSON"),
             new FormatOption("csv", "CSV"),
-            new FormatOption("markdown", "Markdown")
+            new FormatOption("markdown", "Markdown"),
+            new FormatOption("html", "HTML"),
+            new FormatOption("docx", "Word"),
+            new FormatOption("xlsx", "Excel")
         ];
 
         _selectedFormat = Formats.FirstOrDefault(item =>
             string.Equals(item.Code, settings.Current.LastExportFormat, StringComparison.OrdinalIgnoreCase)) ?? Formats[0];
-
         _includeCoordinates = settings.Current.ExportIncludeCoordinates;
         _includeConfidence = settings.Current.ExportIncludeConfidence;
         _mergePages = settings.Current.ExportMergePages;
@@ -338,6 +341,59 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             }
         }
     }
+
+    /// <summary>Markdown 视图只看编辑区（左栏铺满）。</summary>
+    public bool IsMarkdownEditPane
+    {
+        get => _markdownPane == MarkdownPaneModes.Edit;
+        set
+        {
+            if (value)
+            {
+                SetMarkdownPane(MarkdownPaneModes.Edit);
+            }
+        }
+    }
+
+    /// <summary>Markdown 视图只看渲染结果（右栏铺满）。</summary>
+    public bool IsMarkdownPreviewPane
+    {
+        get => _markdownPane == MarkdownPaneModes.Preview;
+        set
+        {
+            if (value)
+            {
+                SetMarkdownPane(MarkdownPaneModes.Preview);
+            }
+        }
+    }
+
+    /// <summary>Markdown 视图编辑 / 预览分栏同显（默认）。</summary>
+    public bool IsMarkdownSplitPane
+    {
+        get => _markdownPane == MarkdownPaneModes.Split;
+        set
+        {
+            if (value)
+            {
+                SetMarkdownPane(MarkdownPaneModes.Split);
+            }
+        }
+    }
+
+    public bool ShowsMarkdownEditor => _markdownPane != MarkdownPaneModes.Preview;
+
+    public bool ShowsMarkdownPreview => _markdownPane != MarkdownPaneModes.Edit;
+
+    public bool ShowsMarkdownSplitDivider => _markdownPane == MarkdownPaneModes.Split;
+
+    /// <summary>编辑区占 5 列还是 1 列（仅编辑时铺满）。</summary>
+    public int MarkdownEditorColumnSpan => _markdownPane == MarkdownPaneModes.Edit ? 5 : 1;
+
+    /// <summary>预览区起始列：仅预览时从第 0 列开始铺满，分栏时落在右侧第 4 列。</summary>
+    public int MarkdownPreviewColumn => _markdownPane == MarkdownPaneModes.Preview ? 0 : 4;
+
+    public int MarkdownPreviewColumnSpan => _markdownPane == MarkdownPaneModes.Preview ? 5 : 1;
 
     /// <summary>结构化 HTML（只读，由 Markdown 渲染；规范 §5.1.2）。</summary>
     public bool IsHtmlMode
@@ -662,7 +718,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         get => _selectedFormat;
         set
         {
-            // 预览窗口的「导出格式」下拉：选中即导出（首次绑定与重复设置不触发）
+            // 格式下拉只负责选择并记住，导出由标题栏的导出按钮触发（避免选错格式就弹保存框）。
             if (value is null || ReferenceEquals(value, _selectedFormat))
             {
                 return;
@@ -670,7 +726,8 @@ public sealed class ResultPreviewViewModel : ViewModelBase
 
             if (SetProperty(ref _selectedFormat, value))
             {
-                ExportCommand.Execute(null);
+                _settings.Current.LastExportFormat = value.Code;
+                _settings.Save();
             }
         }
     }
@@ -735,7 +792,16 @@ public sealed class ResultPreviewViewModel : ViewModelBase
 
     public string MarkdownModeLabel => L("Result.Mode.Markdown");
 
-    public string MarkdownEditHint => L("Result.Markdown.EditHint");
+    /// <summary>编辑区提示：分栏时提右侧实时预览，单栏编辑时只提写回规则。</summary>
+    public string MarkdownEditHint => _markdownPane == MarkdownPaneModes.Edit
+        ? L("Result.Markdown.EditHint.Only")
+        : L("Result.Markdown.EditHint");
+
+    public string MarkdownEditPaneLabel => L("Result.Markdown.Pane.Edit");
+
+    public string MarkdownPreviewPaneLabel => L("Result.Markdown.Pane.Preview");
+
+    public string MarkdownSplitPaneLabel => L("Result.Markdown.Pane.Split");
 
     public string HtmlModeLabel => L("Result.Mode.Html");
 
@@ -846,16 +912,49 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         RefreshPageViews();
     }
 
+    /// <summary>Markdown 视图的三种显示方式。</summary>
+    private static class MarkdownPaneModes
+    {
+        public const string Edit = "edit";
+        public const string Preview = "preview";
+        public const string Split = "split";
+    }
+
+    /// <summary>切换编辑 / 预览 / 分栏；只改布局可见性与列跨度，不动编辑内容。</summary>
+    private void SetMarkdownPane(string mode)
+    {
+        if (string.Equals(_markdownPane, mode, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _markdownPane = mode;
+        OnPropertyChanged(nameof(IsMarkdownEditPane));
+        OnPropertyChanged(nameof(IsMarkdownPreviewPane));
+        OnPropertyChanged(nameof(IsMarkdownSplitPane));
+        OnPropertyChanged(nameof(ShowsMarkdownEditor));
+        OnPropertyChanged(nameof(ShowsMarkdownPreview));
+        OnPropertyChanged(nameof(ShowsMarkdownSplitDivider));
+        OnPropertyChanged(nameof(MarkdownEditHint));
+        OnPropertyChanged(nameof(MarkdownEditorColumnSpan));
+        OnPropertyChanged(nameof(MarkdownPreviewColumn));
+        OnPropertyChanged(nameof(MarkdownPreviewColumnSpan));
+    }
+
     /// <summary>HTML 超出 WebView 的 <c>NavigateToString</c> 上限时调用：跳过预览并给出提示。</summary>
-    public void ReportHtmlTooLarge() => ReportHtmlUnavailable(L("Result.Html.TooLarge"));
+    public void ReportHtmlTooLarge() => MarkHtmlUnavailable(L("Result.Html.TooLarge"));
 
     /// <summary>视图层探测到原生 WebView 不可用时调用：给出提示并回退到文本预览。</summary>
-    public void ReportHtmlUnavailable(string? reason)
+    public void ReportHtmlUnavailable(string? reason) =>
+        MarkHtmlUnavailable(string.IsNullOrWhiteSpace(reason)
+            ? L("Result.Html.Unavailable")
+            : F("Result.Html.UnavailableReason", reason));
+
+    /// <summary>HTML 视图不可用：换用给定的提示文案，并从 HTML 视图回退到文本预览。</summary>
+    private void MarkHtmlUnavailable(string text)
     {
         IsHtmlUnavailable = true;
-        HtmlUnavailableText = string.IsNullOrWhiteSpace(reason)
-            ? L("Result.Html.Unavailable")
-            : F("Result.Html.UnavailableReason", reason);
+        HtmlUnavailableText = text;
 
         if (IsHtmlMode)
         {
@@ -950,7 +1049,8 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             ResultMarkdownRenderer.Render(record.Result, MarkdownOptions()),
             new HtmlRenderOptions
             {
-                Title = record.FileName,
+                // 预览窗标题栏已经显示文件名，正文不再重复一遍文档头（导出仍带标题）。
+                Title = string.Empty,
                 // 应用内强制主题时覆盖系统的 prefers-color-scheme，避免预览与应用配色不一致。
                 Theme = _settings.Current.Theme switch
                 {
@@ -1684,6 +1784,9 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(ListTitle));
         OnPropertyChanged(nameof(MarkdownModeLabel));
         OnPropertyChanged(nameof(MarkdownEditHint));
+        OnPropertyChanged(nameof(MarkdownEditPaneLabel));
+        OnPropertyChanged(nameof(MarkdownPreviewPaneLabel));
+        OnPropertyChanged(nameof(MarkdownSplitPaneLabel));
         OnPropertyChanged(nameof(HtmlModeLabel));
         OnPropertyChanged(nameof(OverlayModeLabel));
         OnPropertyChanged(nameof(TextModeLabel));

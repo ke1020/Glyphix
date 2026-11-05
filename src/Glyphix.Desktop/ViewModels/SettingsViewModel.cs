@@ -114,7 +114,10 @@ public sealed class SettingsViewModel : ViewModelBase
         new("txt", "TXT"),
         new("json", "JSON"),
         new("csv", "CSV"),
-        new("markdown", "Markdown")
+        new("markdown", "Markdown"),
+        new("html", "HTML"),
+        new("docx", "Word"),
+        new("xlsx", "Excel")
     ];
 
     public IAsyncRelayCommand OpenModelDirectoryCommand { get; }
