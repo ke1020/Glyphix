@@ -194,11 +194,14 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
         var average = Average(blocks);
 
         _logger.LogInformation(
-            "PP-OCR 完成：{File}，{Boxes} 个文本框，{Chars} 条文本，{Layout}，耗时 {Elapsed}ms",
+            "PP-OCR 完成：{File}，{Boxes} 个文本框，{Chars} 条文本，{Layout}，平均置信度 {Confidence}，耗时 {Elapsed}ms",
             Path.GetFileName(input.SourcePath),
             boxes.Count,
             blocks.Count,
             parameters.PreserveLayout ? "版面分组" : "逐行输出",
+            average is { } averageConfidence
+                ? averageConfidence.ToString("P1", System.Globalization.CultureInfo.CurrentCulture)
+                : "—",
             stopwatch.ElapsedMilliseconds);
 
         return new OcrResult(

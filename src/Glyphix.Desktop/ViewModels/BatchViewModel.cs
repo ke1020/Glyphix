@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using Glyphix.Core.Configuration;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
@@ -29,6 +30,7 @@ public sealed class BatchViewModel : ViewModelBase
     private readonly IToastService _toast;
     private readonly ITaskLogService _log;
     private readonly ISettingsStore _settings;
+    private readonly ISecretStore _secretStore;
     private readonly IUiDispatcher _dispatcher;
     private readonly INavigationService _navigation;
     private readonly ILogger<BatchViewModel> _logger;
@@ -43,6 +45,7 @@ public sealed class BatchViewModel : ViewModelBase
     private bool _inferenceRecognizeSeals;
     private CancellationTokenSource? _cts;
     private BatchTaskItemViewModel? _overrideTask;
+    private bool _isAiConfigured;
 
     public BatchViewModel(
         IBatchRunner runner,
@@ -53,6 +56,7 @@ public sealed class BatchViewModel : ViewModelBase
         IToastService toast,
         ITaskLogService log,
         ISettingsStore settings,
+        ISecretStore secretStore,
         IUiDispatcher dispatcher,
         INavigationService navigation,
         IParameterMergeService merge,
@@ -68,6 +72,7 @@ public sealed class BatchViewModel : ViewModelBase
         _toast = toast;
         _log = log;
         _settings = settings;
+        _secretStore = secretStore;
         _dispatcher = dispatcher;
         _navigation = navigation;
         _logger = logger;
@@ -81,6 +86,7 @@ public sealed class BatchViewModel : ViewModelBase
         RetryFailedCommand = new AsyncRelayCommand(RetryFailedAsync);
         ToggleInferenceCommand = new RelayCommand(ToggleInference);
         ApplyRecommendedInferenceCommand = new RelayCommand(ApplyRecommendedInference);
+        OpenAiModelsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.AiModels));
 
         Tasks.CollectionChanged += HandleTasksChanged;
         _updater.Changed += HandleRegistryChanged;
@@ -88,6 +94,9 @@ public sealed class BatchViewModel : ViewModelBase
 
         RebuildOptions();
         ApplyDefaults();
+
+        // 打开任务开关前要知道「配置是否齐全」：先探一次，避免首次点击才等待。
+        _ = RefreshAiConfiguredAsync();
     }
 
     public string Title => L("Batch.PageTitle");
@@ -122,6 +131,23 @@ public sealed class BatchViewModel : ViewModelBase
 
     /// <summary>填入 MiniCPM-OCR 官方部署文档推荐的推理参数。</summary>
     public IRelayCommand ApplyRecommendedInferenceCommand { get; }
+
+    /// <summary>跳转「模型管理」：AI 开关打开但没配置时给用户一条出路。</summary>
+    public IRelayCommand OpenAiModelsCommand { get; }
+
+    /// <summary>任务级 AI 开关的列标题。</summary>
+    public string AiHeader => L("Batch.Table.Ai");
+
+    /// <summary>未配置提示条。</summary>
+    public string AiConfigNotice => L("Batch.Ai.NotConfigured");
+
+    public string AiConfigureText => L("Batch.Ai.Configure");
+
+    /// <summary>当前是否有可用的模型接入（接入 + 模型 + 密钥齐全）。</summary>
+    public bool IsAiConfigured => _isAiConfigured;
+
+    /// <summary>有任务开了 AI 但配置不全时，在队列上方常驻一条提示。</summary>
+    public bool ShowAiConfigNotice => !_isAiConfigured && Tasks.Any(task => task.AiEnabled);
 
     public EngineOption? SelectedEngineOption
     {
@@ -515,9 +541,11 @@ public sealed class BatchViewModel : ViewModelBase
                 RemoveTask,
                 OpenOverride,
                 OpenResult,
+                OnTaskAiToggled,
                 Localizer)
             {
-                IsOverrideEnabled = !IsRunning
+                IsOverrideEnabled = !IsRunning,
+                AiToggleEnabled = !IsRunning
             });
             added++;
         }
@@ -546,6 +574,17 @@ public sealed class BatchViewModel : ViewModelBase
             return;
         }
 
+        // 任务开了 AI 但没配置：直接开跑只会静默退回原文，不如先提示去配置。
+        if (pending.Any(task => task.AiEnabled))
+        {
+            await RefreshAiConfiguredAsync().ConfigureAwait(true);
+            if (!_isAiConfigured)
+            {
+                _toast.Show("Toast.AiNotConfigured", ToastLevel.Warning);
+                return;
+            }
+        }
+
         var options = BuildBatchOptions();
         IsRunning = true;
         _cts = new CancellationTokenSource();
@@ -567,7 +606,8 @@ public sealed class BatchViewModel : ViewModelBase
                     task.SourcePath,
                     options.DefaultLanguage,
                     task.ParameterOverride?.EngineId,
-                    task.ParameterOverride)).ToArray(),
+                    task.ParameterOverride,
+                    AiPostProcess: task.AiEnabled)).ToArray(),
                 options);
 
             await _runner.RunAsync(request, progress, _cts.Token).ConfigureAwait(true);
@@ -771,7 +811,9 @@ public sealed class BatchViewModel : ViewModelBase
             DefaultLanguage: SelectedLanguage?.Code ?? "auto",
             PreserveLayout: PreserveLayout,
             MaxConcurrency: SelectedConcurrency,
-            EngineOptions: BuildEngineOptions());
+            EngineOptions: BuildEngineOptions(),
+            // AI 后处理连接参数快照：是否真的调用由任务级开关决定（见 OcrTaskInput.AiPostProcess）。
+            AiPostProcess: (_settings.Current.AiPostProcess ?? new AiPostProcessSettings()).ToOptions());
     }
 
     /// <summary>
@@ -870,6 +912,8 @@ public sealed class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanceledCount));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(TaskCountBadge));
+        // 队列变化会直接影响「有没有任务开着 AI 却还没配置」的提示条。
+        OnPropertyChanged(nameof(ShowAiConfigNotice));
         OnPropertyChanged(nameof(OverallProgress));
         OnPropertyChanged(nameof(ExecutionStatus));
         NotifyExecutionDependents();
@@ -887,6 +931,7 @@ public sealed class BatchViewModel : ViewModelBase
         foreach (var task in Tasks)
         {
             task.IsOverrideEnabled = !IsRunning;
+            task.AiToggleEnabled = !IsRunning;
         }
     }
 
@@ -913,6 +958,56 @@ public sealed class BatchViewModel : ViewModelBase
 
         SelectedConcurrency = _settings.Current.MaxConcurrency;
         OnPropertyChanged(nameof(ParameterSummary));
+
+        // 模型管理页保存后可能补齐/清空配置：重新判断能否开启 AI。
+        _ = RefreshAiConfiguredAsync();
+    }
+
+    /// <summary>任务级 AI 开关变化：没配置就当场提示，并让提示条按需出现。</summary>
+    private void OnTaskAiToggled(BatchTaskItemViewModel task)
+    {
+        if (task.AiEnabled && !_isAiConfigured)
+        {
+            _toast.Show("Toast.AiNotConfigured", ToastLevel.Warning);
+        }
+
+        OnPropertyChanged(nameof(ShowAiConfigNotice));
+    }
+
+    /// <summary>
+    /// 重新判定「AI 是否可用」：当前接入要有模型，且在凭证库里存了密钥。
+    /// 密钥只在需要时读取，不缓存内容本身。
+    /// </summary>
+    private async Task RefreshAiConfiguredAsync()
+    {
+        var ai = (_settings.Current.AiPostProcess ?? new AiPostProcessSettings()).Normalize();
+        var provider = ai.ResolveActiveProvider();
+        var configured = provider is { } active && !string.IsNullOrWhiteSpace(active.Model);
+
+        if (configured)
+        {
+            try
+            {
+                var secret = await _secretStore
+                    .ReadAsync(AiProviderSecretKey.For(provider!.Id), CancellationToken.None)
+                    .ConfigureAwait(true);
+                configured = secret.Success && !string.IsNullOrWhiteSpace(secret.Secret);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException)
+            {
+                _logger.LogWarning(ex, "读取 AI 密钥失败");
+                configured = false;
+            }
+        }
+
+        if (_isAiConfigured == configured)
+        {
+            return;
+        }
+
+        _isAiConfigured = configured;
+        OnPropertyChanged(nameof(IsAiConfigured));
+        OnPropertyChanged(nameof(ShowAiConfigNotice));
     }
 
     protected override void OnLanguageChanged()
@@ -945,6 +1040,7 @@ public sealed class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(LanguageHeader));
         OnPropertyChanged(nameof(StatusHeader));
         OnPropertyChanged(nameof(ProgressHeader));
+        OnPropertyChanged(nameof(AiHeader));
         OnPropertyChanged(nameof(ActionsHeader));
         OnPropertyChanged(nameof(SucceededLabel));
         OnPropertyChanged(nameof(RunningLabel));

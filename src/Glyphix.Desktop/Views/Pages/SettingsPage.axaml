@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Glyphix.Desktop.ViewModels"
              xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:behaviors="using:Glyphix.Desktop.Behaviors"
              mc:Ignorable="d"
              x:Class="Glyphix.Desktop.Views.Pages.SettingsPage"
              x:DataType="vm:SettingsViewModel"
@@ -159,7 +160,8 @@
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <TextBlock Text="{Binding ModelDirectory}" Classes="mono" FontSize="11"
                            Foreground="{DynamicResource TextMuted}" MaxWidth="200"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           behaviors:OverflowToolTip.IsEnabled="True" />
                 <Button Classes="sm" Content="{Binding OpenLabel}" Command="{Binding OpenModelDirectoryCommand}" />
               </StackPanel>
             </Grid>
@@ -169,7 +171,8 @@
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <TextBlock Text="{Binding LogDirectory}" Classes="mono" FontSize="11"
                            Foreground="{DynamicResource TextMuted}" MaxWidth="200"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           behaviors:OverflowToolTip.IsEnabled="True" />
                 <Button Classes="sm" Content="{Binding OpenLabel}" Command="{Binding OpenLogDirectoryCommand}" />
               </StackPanel>
             </Grid>
@@ -211,7 +214,8 @@
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <TextBlock Text="{Binding CatalogSourceStatus}" Classes="stat-caption" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" MaxWidth="180" />
+                           TextTrimming="CharacterEllipsis" MaxWidth="180"
+                           behaviors:OverflowToolTip.IsEnabled="True" />
                 <Button Classes="sm ghost" Content="{Binding RestoreDefaultLabel}"
                         Command="{Binding RestoreCatalogSourceCommand}" />
               </StackPanel>

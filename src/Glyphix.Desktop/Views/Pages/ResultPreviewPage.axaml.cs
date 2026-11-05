@@ -30,6 +30,10 @@ public partial class ResultPreviewPage : UserControl
     /// <summary>WebView2 <c>NavigateToString</c> 的内容上限约 2 MB，这里留出余量。</summary>
     private const int MaxNavigableHtmlLength = 1_600_000;
 
+    /// <summary>拖到列表上下边缘多近开始自动滚动，以及每帧滚动的像素数。</summary>
+    private const double AutoScrollEdge = 32;
+    private const double AutoScrollStep = 14;
+
     private ResultPreviewViewModel? _viewModel;
     private NativeWebView? _webView;
     private Bitmap? _pageBitmap;
@@ -38,6 +42,15 @@ public partial class ResultPreviewPage : UserControl
     private ScrollViewer? _markdownEditorScroll;
     private ScrollViewer? _markdownPreviewScroll;
     private bool _syncingMarkdownScroll;
+
+    private PreviewBlockViewModel? _dragSource;
+    private PointerPressedEventArgs? _dragStartArgs;
+    private IPointer? _dragPointer;
+    private Point _dragStartPoint;
+    private bool _isDragging;
+    private DispatcherTimer? _dragLeaveTimer;
+    private DispatcherTimer? _autoScrollTimer;
+    private double _autoScrollStep;
 
     /// <summary>编辑区文本回灌 ViewModel 时置位，避免与 <c>MarkdownContent</c> 变化互相触发。</summary>
     private bool _syncingEditorText;
@@ -51,6 +64,10 @@ public partial class ResultPreviewPage : UserControl
         HtmlPreviewSupport.HostFailed += OnHostFailed;
 
         ConfigureMarkdownEditor();
+
+        // ListBox/ListBoxItem 在冒泡阶段会自己处理 Ctrl+↑/↓（表现成焦点框上下移动），
+        // 必须在隧道阶段先拦下来，分块排序快捷键才生效。
+        BlockList.AddHandler(KeyDownEvent, OnBlockListKeyDown, RoutingStrategies.Tunnel);
 
         // 分栏两侧的 ScrollViewer 在模板应用后才存在，挂载后延一帧再接管滚动同步。
         AttachedToVisualTree += (_, _) =>
@@ -304,6 +321,414 @@ public partial class ResultPreviewPage : UserControl
         if (!string.IsNullOrEmpty(id))
         {
             _viewModel?.SelectBlock(id);
+        }
+    }
+
+    /// <summary>分块拖拽排序：只在头部按下时记录起点，避免和文本框选词抢指针。</summary>
+    private void OnBlockHeaderPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control { DataContext: PreviewBlockViewModel block }
+            || !e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        // 捕获指针：否则快速划出头部区域后收不到 PointerMoved，拖拽起不来。
+        if (sender is Control header)
+        {
+            e.Pointer.Capture(header);
+            _dragPointer = e.Pointer;
+        }
+
+        _dragSource = block;
+        _dragStartArgs = e;
+        _dragStartPoint = e.GetPosition(this);
+        _isDragging = false;
+    }
+
+    private async void OnBlockHeaderMoved(object? sender, PointerEventArgs e)
+    {
+        if (_isDragging || _dragSource is null || _dragStartArgs is null)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(null).Properties.IsLeftButtonPressed)
+        {
+            ResetDrag();
+            return;
+        }
+
+        var delta = e.GetPosition(this) - _dragStartPoint;
+        if (Math.Abs(delta.X) < 6 && Math.Abs(delta.Y) < 6)
+        {
+            return;
+        }
+
+        _isDragging = true;
+
+        // 用标准 Text 格式承载块 id：自定义 application format 在 Avalonia 12 有标识符校验，
+        // 不合法会在静态/首次调用时抛 ArgumentException（曾导致打开预览即崩溃）。
+        // 落点是否接受只看内部的 _dragSource，外部拖入的文本一律忽略。
+        var transfer = new DataTransfer();
+        transfer.Add(DataTransferItem.CreateText(_dragSource.Id));
+
+        try
+        {
+            await DragDrop.DoDragDropAsync(_dragStartArgs, transfer, DragDropEffects.Move);
+        }
+        catch (Exception ex)
+        {
+            // 拖拽只是便利功能：任何平台异常都只记日志，按钮调整顺序仍然可用。
+            Log.Warning(ex, "分块拖拽不可用，已回退到按钮调整顺序");
+        }
+        finally
+        {
+            ResetDrag();
+            _viewModel?.ClearDropIndicator();
+        }
+    }
+
+    /// <summary>只是点了一下（没达到拖拽阈值）时释放指针捕获，避免捕获一直挂在这个控件上。</summary>
+    private void OnBlockHeaderReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_isDragging)
+        {
+            ResetDrag();
+        }
+    }
+
+    private void OnBlockDragOver(object? sender, DragEventArgs e)
+    {
+        _dragLeaveTimer?.Stop();
+        _dragLeaveTimer = null;
+
+        if (_dragSource is null || sender is not Control control
+            || control.DataContext is not PreviewBlockViewModel target)
+        {
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+
+        // 拖到列表上下边缘时自动滚动：长列表里不用先滚到目标位置再拖。
+        UpdateAutoScroll(e.GetPosition(BlockList));
+
+        if (ReferenceEquals(target, _dragSource))
+        {
+            // 拖到自己身上不显示插入线，也不接受投放。
+            _viewModel?.UpdateDropIndicator(null, false);
+            e.DragEffects = DragDropEffects.None;
+            return;
+        }
+
+        var after = e.GetPosition(control).Y > control.Bounds.Height / 2;
+        _viewModel?.UpdateDropIndicator(target, after);
+        e.DragEffects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private void OnBlockDragLeave(object? sender, RoutedEventArgs e)
+    {
+        // DragLeave 在指针同一卡片内部换子控件时也可能触发。这里延迟一小段时间再清提示，
+        // 期间只要收到新的 DragOver 就会取消——否则插入线会随鼠标移动反复显隐（闪烁主因）。
+        _dragLeaveTimer?.Stop();
+        StopAutoScroll();
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(80) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            _dragLeaveTimer = null;
+            _viewModel?.UpdateDropIndicator(null, false);
+        };
+
+        _dragLeaveTimer = timer;
+        timer.Start();
+    }
+
+    private void OnBlockDrop(object? sender, DragEventArgs e)
+    {
+        var source = _dragSource;
+        var target = (sender as Control)?.DataContext as PreviewBlockViewModel;
+        var after = sender is Control control
+                    && e.GetPosition(control).Y > control.Bounds.Height / 2;
+
+        ResetDrag();
+
+        if (source is not null && target is not null)
+        {
+            // 拖拽结束会重建列表：同样先把焦点锚到列表，避免焦点随卡片容器一起消失。
+            AnchorListFocus();
+            PreserveScroll(() => _viewModel?.MoveBlockTo(source, target, after));
+        }
+
+        e.Handled = true;
+    }
+
+    private void ResetDrag()
+    {
+        _dragPointer?.Capture(null);
+        _dragPointer = null;
+        _dragSource = null;
+        _dragStartArgs = null;
+        _isDragging = false;
+        StopAutoScroll();
+    }
+
+    /// <summary>指针贴近列表上下边缘时按固定步长滚动，离开边缘即停。</summary>
+    private void UpdateAutoScroll(Point positionInList)
+    {
+        var height = BlockList.Bounds.Height;
+        if (height <= 0)
+        {
+            StopAutoScroll();
+            return;
+        }
+
+        if (positionInList.Y < AutoScrollEdge)
+        {
+            StartAutoScroll(-AutoScrollStep);
+        }
+        else if (positionInList.Y > height - AutoScrollEdge)
+        {
+            StartAutoScroll(AutoScrollStep);
+        }
+        else
+        {
+            StopAutoScroll();
+        }
+    }
+
+    private void StartAutoScroll(double step)
+    {
+        _autoScrollStep = step;
+        if (_autoScrollTimer is { IsEnabled: true })
+        {
+            return;
+        }
+
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+        timer.Tick += (_, _) =>
+        {
+            var scroll = BlockList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+            if (scroll is null)
+            {
+                return;
+            }
+
+            var max = Math.Max(0, scroll.Extent.Height - scroll.Viewport.Height);
+            var next = Math.Clamp(scroll.Offset.Y + _autoScrollStep, 0, max);
+            if (Math.Abs(next - scroll.Offset.Y) < 0.5)
+            {
+                return;
+            }
+
+            scroll.Offset = new Vector(scroll.Offset.X, next);
+        };
+
+        _autoScrollTimer = timer;
+        timer.Start();
+    }
+
+    private void StopAutoScroll()
+    {
+        _autoScrollTimer?.Stop();
+        _autoScrollTimer = null;
+    }
+
+    /// <summary>当前选中块；列表项没选中时用最近点击的卡片兜底（焦点可能在卡片上）。</summary>
+    private PreviewBlockViewModel[] SelectedBlocks()
+    {
+        var selected = BlockList.SelectedItems?.OfType<PreviewBlockViewModel>().ToArray() ?? [];
+        if (selected.Length > 0)
+        {
+            return selected;
+        }
+
+        return _viewModel?.ActiveBlockItem is { } active ? [active] : [];
+    }
+
+    /// <summary>
+    /// 删除选中块（多选批量）。列表重建后把选中项交给最近的剩余块，
+    /// 这样连续按 Delete 可以一路清理相邻的错误块。
+    /// </summary>
+    private bool DeleteSelectedBlocks()
+    {
+        if (_viewModel is null)
+        {
+            return false;
+        }
+
+        var selected = SelectedBlocks();
+        if (selected.Length == 0)
+        {
+            return false;
+        }
+
+        var ordered = BlockList.Items.OfType<PreviewBlockViewModel>().ToList();
+        var anchor = ordered.FindIndex(item =>
+            selected.Any(target => string.Equals(target.Id, item.Id, StringComparison.Ordinal)));
+
+        // 焦点先锚到列表本身，再删：卡片容器会随重建销毁，事后就收不回焦点了。
+        AnchorListFocus();
+        PreserveScroll(() => _viewModel.DeleteBlocks(selected));
+
+        var remaining = BlockList.Items.OfType<PreviewBlockViewModel>().ToArray();
+        string[] nextIds = remaining.Length == 0
+            ? []
+            : [remaining[Math.Clamp(anchor, 0, remaining.Length - 1)].Id];
+
+        ReselectBlocks(nextIds);
+        return true;
+    }
+
+    /// <summary>
+    /// 分块列表快捷键：Delete 删除选中块，Ctrl+↑/↓ 移动一位（多选则整组移动，组内顺序不变），
+    /// Ctrl+Shift+↑/↓ 移到最前/最后，Ctrl+Z 撤销上一次编辑（顺序调整或删除）。
+    /// 焦点在文本框里时一律让给文本框（文本删除、撤销、光标移动优先）。
+    /// </summary>
+    private void OnBlockListKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel is null || e.Source is TextBox)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Delete && !e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            if (DeleteSelectedBlocks())
+            {
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (!e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            return;
+        }
+
+        if (e.Key == Key.Z)
+        {
+            if (!_viewModel.CanUndoBlockEdit)
+            {
+                return;
+            }
+
+            AnchorListFocus();
+            PreserveScroll(() => _viewModel.UndoBlockEditCommand.Execute(null));
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is not (Key.Up or Key.Down))
+        {
+            return;
+        }
+
+        var selected = SelectedBlocks();
+        if (selected.Length == 0)
+        {
+            return;
+        }
+
+        var ids = selected.Select(item => item.Id).ToArray();
+        var moved = false;
+
+        // 先锚定焦点再动列表：卡片容器随后会被重建销毁，焦点挂在容器上就再也收不回来。
+        AnchorListFocus();
+        PreserveScroll(() => moved = e.KeyModifiers.HasFlag(KeyModifiers.Shift)
+            ? _viewModel.MoveBlocksToEdge(selected, e.Key == Key.Up)
+            : _viewModel.MoveBlocks(selected, e.Key == Key.Up ? -1 : 1));
+
+        // 列表重建后选中项是新的对象：按 block id 重新选回来（焦点已经锚在列表上，不用再管）。
+        if (moved)
+        {
+            ReselectBlocks(ids);
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 把焦点锚在列表控件本身，而不是卡片容器上。
+    ///
+    /// 卡片容器会随 <c>BlockItems</c> 重建被销毁，焦点一旦挂在容器上就会掉到窗口；
+    /// 之后 Ctrl+↑/↓ 不再经过列表的隧道处理，而是被顶层焦点导航接管——表现为焦点跳到标签栏。
+    /// 所以必须在触发重建之前调用（容器销毁后收不回来），布局完成后再兜底确认一次。
+    /// </summary>
+    private void AnchorListFocus()
+    {
+        BlockList.Focus();
+
+        Dispatcher.UIThread.Post(
+            () =>
+            {
+                // 焦点落在重建后的某个卡片里也算正常：方向键会让列表主动聚焦容器。
+                if (!BlockList.IsKeyboardFocusWithin)
+                {
+                    BlockList.Focus();
+                }
+            },
+            DispatcherPriority.Loaded);
+    }
+
+    /// <summary>
+    /// 卡片上的顺序/删除按钮：点击会触发列表重建，先把焦点锚到列表本身，
+    /// 避免按钮随卡片容器销毁时焦点掉到窗口（随后 Ctrl+↑/↓ 就会跳到标签栏）。
+    /// </summary>
+    private void OnBlockActionClick(object? sender, RoutedEventArgs e) => AnchorListFocus();
+
+    /// <summary>
+    /// 调整顺序会整体重建分块列表，滚动条随之回到顶部；这里在操作前后保存/恢复偏移，
+    /// 连续调整时视野不会乱跳。
+    /// </summary>
+    private void PreserveScroll(Action action)
+    {
+        var scroll = BlockList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+        var offset = scroll?.Offset ?? default;
+        action();
+
+        if (scroll is null || offset.Y <= 0)
+        {
+            return;
+        }
+
+        scroll.Offset = offset;
+
+        // 重建后 extent 要等一帧才更新，布局完成后再补一次。
+        Dispatcher.UIThread.Post(
+            () => scroll.Offset = new Vector(scroll.Offset.X, offset.Y),
+            DispatcherPriority.Loaded);
+    }
+
+    private void ReselectBlocks(IReadOnlyCollection<string> ids)
+    {
+        var selection = BlockList.SelectedItems;
+        if (selection is null || ids.Count == 0)
+        {
+            return;
+        }
+
+        var wanted = ids.ToHashSet(StringComparer.Ordinal);
+        var current = selection.OfType<PreviewBlockViewModel>()
+            .Select(item => item.Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        // 列表没重建时选中项本来就是这些：再 Clear/Add 一次会让焦点离开列表项。
+        if (wanted.SetEquals(current))
+        {
+            return;
+        }
+
+        selection.Clear();
+        foreach (var item in BlockList.Items.OfType<PreviewBlockViewModel>())
+        {
+            if (wanted.Contains(item.Id))
+            {
+                selection.Add(item);
+            }
         }
     }
 

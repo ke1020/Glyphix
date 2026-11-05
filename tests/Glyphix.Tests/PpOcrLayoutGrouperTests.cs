@@ -39,6 +39,50 @@ public sealed class PpOcrLayoutGrouperTests
     }
 
     [Fact]
+    public void Group_InsertsOrphanLinesByPositionInsteadOfAppending()
+    {
+        PpDocLayoutBox[] regions =
+        [
+            new("title", OcrBlockKind.Title, 1, 10, 10, 200, 30, 0.9f, 0),
+            new("text", OcrBlockKind.Text, null, 10, 400, 300, 100, 0.9f, 1)
+        ];
+        OcrBlock[] lines =
+        [
+            new("标题", 12, 12, 180, 24, 0.9, OcrBlockKind.Text),
+            new("正文", 12, 405, 280, 80, 0.8, OcrBlockKind.Text),
+            // 未命中任何区域的孤立行，位于两个区域之间
+            new("图表说明", 10, 200, 120, 20, 0.7, OcrBlockKind.Text)
+        ];
+
+        var blocks = PpOcrLayoutGrouper.Group(regions, lines, maxRegions: 64, minRegionPixels: 8);
+
+        Assert.NotNull(blocks);
+        // 旧的「追加到末尾」会让说明文字跑到正文后面
+        Assert.Equal(["标题", "图表说明", "正文"], blocks!.Select(block => block.Text));
+        Assert.Equal([0, 1, 2], blocks.Select(block => block.ReadingOrder ?? -1));
+    }
+
+    [Fact]
+    public void Group_AssignsLineToRegionWithLargestOverlap()
+    {
+        PpDocLayoutBox[] regions =
+        [
+            // 大区域先出现：旧的「中心点 + 首个命中」会把下面这行判给它。
+            new("text", OcrBlockKind.Text, null, 0, 0, 400, 200, 0.9f, 0),
+            new("table", OcrBlockKind.Table, null, 350, 0, 110, 200, 0.8f, 1)
+        ];
+        // 行中心 (380,60) 落在两个区域里，但与表格区域的交集更大（70×20 > 60×20）。
+        OcrBlock[] lines = [new("表头", 340, 50, 80, 20, 0.8, OcrBlockKind.Text)];
+
+        var blocks = PpOcrLayoutGrouper.Group(regions, lines, maxRegions: 64, minRegionPixels: 8);
+
+        Assert.NotNull(blocks);
+        var only = Assert.Single(blocks!);
+        Assert.Equal(OcrBlockKind.Table, only.Kind);
+        Assert.Equal("表头", only.Text);
+    }
+
+    [Fact]
     public void Group_ReturnsNullWithoutRegionsOrLines()
     {
         OcrBlock[] lines = [new("x", 0, 0, 10, 10, 0.5, OcrBlockKind.Text)];

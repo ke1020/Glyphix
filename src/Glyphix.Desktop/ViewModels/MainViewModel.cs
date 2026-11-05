@@ -24,6 +24,7 @@ public sealed class MainViewModel : ViewModelBase
     public MainViewModel(
         EngineCenterViewModel engineCenter,
         BatchViewModel batch,
+        AiModelsViewModel aiModels,
         TaskLogViewModel taskLog,
         SettingsViewModel settings,
         IAppPaths paths,
@@ -51,6 +52,7 @@ public sealed class MainViewModel : ViewModelBase
         {
             [NavigationPages.Engine] = engineCenter,
             [NavigationPages.Batch] = batch,
+            [NavigationPages.AiModels] = aiModels,
             [NavigationPages.Log] = taskLog,
             [NavigationPages.Settings] = settings
         };
@@ -59,6 +61,7 @@ public sealed class MainViewModel : ViewModelBase
         [
             new NavItemViewModel(NavigationPages.Batch, "Nav.Batch", FluentIcons.Common.Symbol.List, localizer, () => NavigateTo(NavigationPages.Batch)),
             new NavItemViewModel(NavigationPages.Engine, "Nav.Engine", FluentIcons.Common.Symbol.Database, localizer, () => NavigateTo(NavigationPages.Engine)),
+            new NavItemViewModel(NavigationPages.AiModels, "Nav.AiModels", FluentIcons.Common.Symbol.Sparkle, localizer, () => NavigateTo(NavigationPages.AiModels)),
             new NavItemViewModel(NavigationPages.Log, "Nav.Log", FluentIcons.Common.Symbol.Document, localizer, () => NavigateTo(NavigationPages.Log)),
             new NavItemViewModel(NavigationPages.Settings, "Nav.Settings", FluentIcons.Common.Symbol.Settings, localizer, () => NavigateTo(NavigationPages.Settings))
         ];

@@ -12,11 +12,14 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     private readonly Action<BatchTaskItemViewModel> _onRemove;
     private readonly Action<BatchTaskItemViewModel> _onOverride;
     private readonly Action<BatchTaskItemViewModel> _onOpenResult;
+    private readonly Action<BatchTaskItemViewModel> _onAiToggled;
 
     private BatchItemState _state = BatchItemState.Pending;
     private OcrStage? _stage;
     private double _progress;
     private bool _isOverrideEnabled = true;
+    private bool _aiEnabled;
+    private bool _aiToggleEnabled = true;
     private OcrResult? _result;
     private ResultRecord? _record;
     private OcrParameterOverride? _parameterOverride;
@@ -30,6 +33,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         Action<BatchTaskItemViewModel> onRemove,
         Action<BatchTaskItemViewModel> onOverride,
         Action<BatchTaskItemViewModel> onOpenResult,
+        Action<BatchTaskItemViewModel> onAiToggled,
         ILocalizer localizer)
         : base(localizer)
     {
@@ -40,6 +44,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         _onRemove = onRemove;
         _onOverride = onOverride;
         _onOpenResult = onOpenResult;
+        _onAiToggled = onAiToggled;
 
         RemoveCommand = new RelayCommand(() => _onRemove(this));
         OverrideCommand = new RelayCommand(() => _onOverride(this));
@@ -104,14 +109,17 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>未开始也显示 0%：进度列常显，避免加入队列后整列为空。</summary>
     public string ProgressText => State switch
     {
         BatchItemState.Succeeded => L("Batch.Progress.Done"),
         BatchItemState.Running => UiFormat.Percent(Progress),
+        BatchItemState.Pending => UiFormat.Percent(0),
         _ => "—"
     };
 
-    public bool ShowProgress => State == BatchItemState.Running;
+    /// <summary>未开始也显示进度条（0%）：加入队列后进度列就有明确的「还没开始跑」的视觉反馈。</summary>
+    public bool ShowProgress => State is BatchItemState.Pending or BatchItemState.Running;
 
     /// <summary>引擎上报的细化阶段；终态与非运行时为 null。</summary>
     public OcrStage? Stage
@@ -188,6 +196,33 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         set => SetProperty(ref _isOverrideEnabled, value);
     }
 
+    /// <summary>
+    /// 本任务是否调用在线模型校对（隐私优先，默认关闭）。
+    /// 开关只影响下一次执行：批次参数在开始时快照，运行中改动不生效。
+    /// </summary>
+    public bool AiEnabled
+    {
+        get => _aiEnabled;
+        set
+        {
+            if (!SetProperty(ref _aiEnabled, value))
+            {
+                return;
+            }
+
+            _onAiToggled(this);
+        }
+    }
+
+    /// <summary>批次运行中禁用 AI 开关，避免“开了但本次没跑”的误解。</summary>
+    public bool AiToggleEnabled
+    {
+        get => _aiToggleEnabled;
+        set => SetProperty(ref _aiToggleEnabled, value);
+    }
+
+    public string AiTip => L("Batch.Ai.Toggle");
+
     public void ResetForRun()
     {
         _errorKey = null;
@@ -215,7 +250,16 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
 
         State = progress.State;
         Stage = progress.State == BatchItemState.Running ? progress.Stage : null;
-        Progress = progress.Progress;
+
+        if (progress.State == BatchItemState.Running && double.IsFinite(progress.Progress))
+        {
+            // 识别与 AI 校验共用同一条进度条，Progress<T> 异步投递可能乱序：运行中只允许前进。
+            Progress = Math.Clamp(Math.Max(Progress, progress.Progress), 0, 1);
+        }
+        else
+        {
+            Progress = progress.Progress;
+        }
 
         switch (progress.State)
         {

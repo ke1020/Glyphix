@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
@@ -60,6 +61,42 @@ public sealed class ExportFormatTests
         Assert.Contains("合计", html, StringComparison.Ordinal);
         // 页眉页脚不进正文，与 Markdown / docx 一致。
         Assert.DoesNotContain("页脚文字", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Format_Json_CarriesSourceAndUncertain()
+    {
+        var result = new OcrResult(
+            "task-1",
+            "demo",
+            "1.0",
+            "zh",
+            [
+                new OcrPage(
+                    1,
+                    100,
+                    100,
+                    [
+                        new OcrBlock("合并后的段落", 0, 0, 100, 20, 0.9, OcrBlockKind.Text)
+                        {
+                            Source = OcrBlockSource.Ai,
+                            Uncertain = true
+                        },
+                        new OcrBlock("原文", 0, 30, 100, 20, 0.9, OcrBlockKind.Text)
+                    ])
+            ],
+            TimeSpan.FromSeconds(1),
+            0.9,
+            []);
+
+        var json = ExportFormatter.Format(result, new ExportOptions(false, false, true), "json", "结果");
+
+        using var document = JsonDocument.Parse(json);
+        var blocks = document.RootElement.GetProperty("pages")[0].GetProperty("blocks");
+        Assert.Equal("Ai", blocks[0].GetProperty("source").GetString());
+        Assert.True(blocks[0].GetProperty("uncertain").GetBoolean());
+        Assert.Equal("Ocr", blocks[1].GetProperty("source").GetString());
+        Assert.False(blocks[1].GetProperty("uncertain").GetBoolean());
     }
 
     [Fact]

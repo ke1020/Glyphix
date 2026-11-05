@@ -75,23 +75,23 @@
             </Panel>
             <Button.Flyout>
               <Flyout Placement="BottomEdgeAlignedRight">
-                <StackPanel Spacing="10" MinWidth="190">
+                <StackPanel Spacing="12" MinWidth="210">
                   <TextBlock Text="{Binding ExportOptionsTitle}" Classes="card-title" />
-                  <!-- 开关统一靠右：标签在左、Switch 在右 -->
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="24">
-                    <TextBlock Text="{Binding CoordinatesLabel}" VerticalAlignment="Center" />
+                  <!-- 开关统一靠右：标签在左、Switch 在右；标签用次级文字色，避免与标题抢层级 -->
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="26">
+                    <TextBlock Text="{Binding CoordinatesLabel}" Classes="setting-label" VerticalAlignment="Center" />
                     <ToggleSwitch Grid.Column="1" IsChecked="{Binding IncludeCoordinates, Mode=TwoWay}" />
                   </Grid>
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="24">
-                    <TextBlock Text="{Binding ConfidenceLabel}" VerticalAlignment="Center" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="26">
+                    <TextBlock Text="{Binding ConfidenceLabel}" Classes="setting-label" VerticalAlignment="Center" />
                     <ToggleSwitch Grid.Column="1" IsChecked="{Binding IncludeConfidence, Mode=TwoWay}" />
                   </Grid>
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="24">
-                    <TextBlock Text="{Binding MergePagesLabel}" VerticalAlignment="Center" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="26">
+                    <TextBlock Text="{Binding MergePagesLabel}" Classes="setting-label" VerticalAlignment="Center" />
                     <ToggleSwitch Grid.Column="1" IsChecked="{Binding MergePages, Mode=TwoWay}" />
                   </Grid>
                   <Border Classes="divider" />
-                  <Button Classes="ghost" HorizontalAlignment="Left"
+                  <Button Classes="ghost sm" HorizontalAlignment="Left"
                           Content="{Binding ExportOptionsResetLabel}"
                           Command="{Binding ResetExportOptionsCommand}" />
                 </StackPanel>

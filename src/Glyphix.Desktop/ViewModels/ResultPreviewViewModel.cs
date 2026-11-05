@@ -50,7 +50,16 @@ public sealed class PreviewBlockViewModel : ObservableObject
     private readonly Action<PreviewBlockViewModel> _commit;
     private string _text;
     private string _sourceText;
+    private bool _isAiSource;
     private bool _isActive;
+    private bool _isDropBefore;
+    private bool _isDropAfter;
+    private string _positionInput = string.Empty;
+    private string _positionText = string.Empty;
+    private string _positionHint = string.Empty;
+    private string _positionConfirmText = string.Empty;
+    private int _positionTotal = 1;
+    private int _positionCurrent = 1;
 
     public PreviewBlockViewModel(
         int index,
@@ -63,13 +72,28 @@ public sealed class PreviewBlockViewModel : ObservableObject
         bool isLowConfidence,
         bool isUncertain,
         bool isActive,
-        Action<PreviewBlockViewModel> commit)
+        Action<PreviewBlockViewModel> commit,
+        Action<PreviewBlockViewModel> moveUp,
+        Action<PreviewBlockViewModel> moveDown,
+        Action<PreviewBlockViewModel> delete,
+        string? originalTextTip = null,
+        bool canMoveUp = true,
+        bool canMoveDown = true,
+        string? uncertainTip = null,
+        string? deleteTip = null)
     {
         UncertainText = uncertainText;
+        UncertainTip = uncertainTip;
+        DeleteTip = deleteTip;
+        OriginalTextTip = originalTextTip;
+        MoveUpCommand = new RelayCommand(() => moveUp(this), () => canMoveUp);
+        MoveDownCommand = new RelayCommand(() => moveDown(this), () => canMoveDown);
+        DeleteCommand = new RelayCommand(() => delete(this));
         Index = index;
         Id = id;
         _text = block.Text;
         _sourceText = sourceText;
+        _isAiSource = block.Source == OcrBlockSource.Ai;
         _commit = commit;
         KindText = kindText;
         MetaText = metaText;
@@ -87,6 +111,101 @@ public sealed class PreviewBlockViewModel : ObservableObject
 
     public string SourceText => _sourceText;
 
+    /// <summary>来源徽标高亮（AI 改写用强调色，其他来源保持弱化灰）。</summary>
+    public bool IsAiSource => _isAiSource;
+
+    /// <summary>人工调整阅读顺序：只重编号 ReadingOrder，不改文本与来源。</summary>
+    public IRelayCommand MoveUpCommand { get; }
+
+    public IRelayCommand MoveDownCommand { get; }
+
+    /// <summary>删除该块（Delete 键同效）：从结果中移除，Ctrl+Z 可还原。</summary>
+    public IRelayCommand DeleteCommand { get; }
+
+    /// <summary>删除按钮的说明：强调可撤销，避免误删后手足无措。</summary>
+    public string? DeleteTip { get; }
+
+    /// <summary>序号徽标（如 <c>3/17</c>）：点开可直接跳到第 n 位。</summary>
+    public string PositionText => _positionText;
+
+    public string PositionHint => _positionHint;
+
+    public string PositionConfirmText => _positionConfirmText;
+
+    /// <summary>可跳位的块才显示序号按钮；页眉页脚固定不动。</summary>
+    public bool CanJump { get; private set; }
+
+    /// <summary>目标位输入框的文本（1 起，含辅助块在内的显示位置）。</summary>
+    public string PositionInput
+    {
+        get => _positionInput;
+        set => SetProperty(ref _positionInput, value);
+    }
+
+    public IRelayCommand? JumpCommand { get; private set; }
+
+    public IRelayCommand? DecreasePositionCommand { get; private set; }
+
+    public IRelayCommand? IncreasePositionCommand { get; private set; }
+
+    /// <summary>启用「跳到第 n 位」（页眉页脚不启用）。</summary>
+    public void EnablePositionJump(
+        string positionText,
+        string hint,
+        string confirmText,
+        int position,
+        int total,
+        Action<PreviewBlockViewModel, int> moveToPosition)
+    {
+        _positionText = positionText;
+        _positionHint = hint;
+        _positionConfirmText = confirmText;
+        _positionTotal = Math.Max(1, total);
+        _positionCurrent = Math.Clamp(position, 1, _positionTotal);
+        _positionInput = _positionCurrent.ToString(CultureInfo.CurrentCulture);
+        CanJump = true;
+
+        JumpCommand = new RelayCommand(() => moveToPosition(this, ParsePosition()));
+        DecreasePositionCommand = new RelayCommand(() => StepPosition(-1));
+        IncreasePositionCommand = new RelayCommand(() => StepPosition(1));
+
+        OnPropertyChanged(nameof(PositionText));
+        OnPropertyChanged(nameof(PositionHint));
+        OnPropertyChanged(nameof(PositionConfirmText));
+        OnPropertyChanged(nameof(PositionInput));
+        OnPropertyChanged(nameof(CanJump));
+        OnPropertyChanged(nameof(JumpCommand));
+        OnPropertyChanged(nameof(DecreasePositionCommand));
+        OnPropertyChanged(nameof(IncreasePositionCommand));
+    }
+
+    /// <summary>步进器：按当前输入值 ±1，越界收敛到 1..总数。</summary>
+    private void StepPosition(int delta)
+    {
+        var next = Math.Clamp(ParsePosition() + delta, 1, _positionTotal);
+        PositionInput = next.ToString(CultureInfo.CurrentCulture);
+    }
+
+    /// <summary>解析输入框：非法输入回退到原位置，避免把块丢到不存在的位置。</summary>
+    private int ParsePosition() =>
+        int.TryParse(_positionInput, NumberStyles.Integer, CultureInfo.CurrentCulture, out var value)
+            ? Math.Clamp(value, 1, _positionTotal)
+            : _positionCurrent;
+
+    /// <summary>拖拽插入提示：显示在本项上方。</summary>
+    public bool IsDropBefore
+    {
+        get => _isDropBefore;
+        set => SetProperty(ref _isDropBefore, value);
+    }
+
+    /// <summary>拖拽插入提示：显示在本项下方。</summary>
+    public bool IsDropAfter
+    {
+        get => _isDropAfter;
+        set => SetProperty(ref _isDropAfter, value);
+    }
+
     public string MetaText { get; }
 
     public bool IsLowConfidence { get; }
@@ -94,6 +213,12 @@ public sealed class PreviewBlockViewModel : ObservableObject
     public bool IsUncertain { get; }
 
     public string UncertainText { get; }
+
+    /// <summary>「不确定」徽标的说明：它是 AI 标注的复核提示，不是按钮。</summary>
+    public string? UncertainTip { get; }
+
+    /// <summary>AI 改写前的原文（设计 §10.1）：仅内存供对照，作为来源徽标的悬浮提示。</summary>
+    public string? OriginalTextTip { get; }
 
     public string Text
     {
@@ -113,8 +238,8 @@ public sealed class PreviewBlockViewModel : ObservableObject
         set => SetProperty(ref _isActive, value);
     }
 
-    /// <summary>编辑回写后刷新来源标记（如 OCR → 人工）。</summary>
-    public void UpdateSource(string sourceText)
+    /// <summary>编辑回写后刷新来源标记（如 OCR → 人工），同步 AI 高亮状态。</summary>
+    public void UpdateSource(string sourceText, bool isAiSource)
     {
         if (string.Equals(_sourceText, sourceText, StringComparison.Ordinal))
         {
@@ -123,8 +248,23 @@ public sealed class PreviewBlockViewModel : ObservableObject
 
         _sourceText = sourceText;
         OnPropertyChanged(nameof(SourceText));
+
+        if (_isAiSource != isAiSource)
+        {
+            _isAiSource = isAiSource;
+            OnPropertyChanged(nameof(IsAiSource));
+        }
     }
 }
+
+/// <summary>
+/// 分块编辑的撤销快照：调整顺序只记当页每块的 ReadingOrder（数组下标不变，文本编辑不受影响），
+/// 删除则记整页块快照——块数变了，只能整页还原。
+/// </summary>
+internal sealed record BlockEditSnapshot(
+    int PageNumber,
+    int?[]? ReadingOrder = null,
+    IReadOnlyList<OcrBlock>? Blocks = null);
 
 /// <summary>
 /// 结果预览（设计文档 §11.4）：只读分页预览、低置信度标记、警告卡片与导出。
@@ -133,6 +273,9 @@ public sealed class ResultPreviewViewModel : ViewModelBase
 {
     /// <summary>低置信度阈值（规范 §4.4 建议 0.8）。</summary>
     private const double LowConfidenceThreshold = 0.8;
+
+    /// <summary>分块编辑撤销栈深：够覆盖一段连续调整，又不至于无限增长。</summary>
+    private const int MaxBlockUndo = 20;
 
     private static readonly HashSet<string> RasterExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -165,6 +308,9 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     private bool _isHtmlUnavailable;
     private string _htmlUnavailableText = string.Empty;
     private string? _activeBlockId;
+    private PreviewBlockViewModel? _dropTarget;
+    private bool _dropAfter;
+    private List<BlockEditSnapshot> _blockUndo = [];
     private string? _pageImagePath;
     private string _pageImageHint = string.Empty;
     private string _overlayHint = string.Empty;
@@ -230,6 +376,8 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         NextPageCommand = new RelayCommand(() => PageIndex++);
         OpenResultDirectoryCommand = new AsyncRelayCommand(OpenResultDirectoryAsync);
         ResetExportOptionsCommand = new RelayCommand(ResetExportOptions);
+        ResetBlockOrderCommand = new RelayCommand(ResetBlockOrder);
+        UndoBlockEditCommand = new RelayCommand(UndoBlockEdit);
 
         store.Added += HandleResultAdded;
         foreach (var item in store.Items)
@@ -279,6 +427,14 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     /// <summary>把导出选项恢复为默认值（不含坐标、含置信度、合并多页）。</summary>
     public IRelayCommand ResetExportOptionsCommand { get; }
 
+    /// <summary>按 bbox 重排本页顺序（撤销人工调整）。</summary>
+    public IRelayCommand ResetBlockOrderCommand { get; }
+
+    /// <summary>撤销上一次分块编辑（Ctrl+Z）：顺序调整只回退顺序，删除则整页还原。</summary>
+    public IRelayCommand UndoBlockEditCommand { get; }
+
+    public bool CanUndoBlockEdit => _blockUndo.Count > 0;
+
     public ResultItemViewModel? SelectedResult
     {
         get => _selected;
@@ -287,6 +443,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             if (SetProperty(ref _selected, value))
             {
                 _pageIndex = 0;
+                ClearBlockUndo();
                 RefreshPreview();
             }
         }
@@ -315,6 +472,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             var clamped = Math.Clamp(value, 0, Math.Max(0, SelectedResult!.Record.Result.Pages.Count - 1));
             if (SetProperty(ref _pageIndex, clamped))
             {
+                ClearBlockUndo();
                 OnPropertyChanged(nameof(PageLabel));
                 OnPropertyChanged(nameof(CanPrevious));
                 OnPropertyChanged(nameof(CanNext));
@@ -814,6 +972,14 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     public string RawModeLabel => L("Result.Mode.Raw");
 
     public string BlockEditHint => L("Result.Block.EditHint");
+
+    /// <summary>按 bbox 重排本页顺序，撤销人工调整。</summary>
+    public string ResetBlockOrderText => L("Result.Block.ResetOrder");
+
+    public string UndoBlockEditText => L("Result.Block.Undo");
+
+    /// <summary>删除按钮/快捷键的说明：删除后可用 Ctrl+Z 还原。</summary>
+    public string DeleteBlockTip => L("Result.Block.DeleteTip");
 
     public string InfoTitle => L("Result.Info.Title");
 
@@ -1343,6 +1509,8 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     /// <summary>分块视图：展示类型/置信度/坐标/来源，文本可编辑回写 IR（规范 §5.3）。</summary>
     private void RefreshBlocks()
     {
+        // 重建列表会让旧项失效：插入提示必须先清掉，避免指向已脱离列表的对象。
+        ClearDropIndicatorCore();
         BlockItems.Clear();
 
         var page = CurrentPage;
@@ -1351,10 +1519,21 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             return;
         }
 
-        foreach (var (block, index) in OcrBlockOrdering.OrderWithIndex(page.Blocks))
+        var ordered = OcrBlockOrdering.OrderWithIndex(page.Blocks);
+        for (var position = 0; position < ordered.Count; position++)
         {
+            var (block, index) = ordered[position];
             var id = ResultHtmlRenderer.BlockId(page.PageNumber, index);
-            BlockItems.Add(new PreviewBlockViewModel(
+
+            // 页眉页脚脚注固定首尾，自身不可移动；正文只在正文序列内上下移动，
+            // 相邻是页脚时也能继续上移（移动后页脚会被重新归位到最后）。
+            var movable = !OcrBlockOrdering.IsAuxiliary(block);
+            var bodyPosition = ordered.Take(position).Count(item => !OcrBlockOrdering.IsAuxiliary(item.Block));
+            var bodyCount = ordered.Count(item => !OcrBlockOrdering.IsAuxiliary(item.Block));
+            var canMoveUp = movable && bodyPosition > 0;
+            var canMoveDown = movable && bodyPosition < bodyCount - 1;
+
+            var item = new PreviewBlockViewModel(
                 index,
                 id,
                 block,
@@ -1373,7 +1552,34 @@ public sealed class ResultPreviewViewModel : ViewModelBase
                 IsLowConfidence(block),
                 block.Uncertain,
                 string.Equals(_activeBlockId, id, StringComparison.Ordinal),
-                CommitBlockEdit));
+                CommitBlockEdit,
+                MoveBlockUp,
+                MoveBlockDown,
+                DeleteBlock,
+                // 只在 AI 实际改写过文本时才给对照提示：未改写时 OriginalText 为空；
+                // 历史记录里存在「原文与正文完全一致」的脏数据，这里一并滤掉。
+                block.OriginalText is { Length: > 0 } original
+                    && !string.Equals(original, block.Text, StringComparison.Ordinal)
+                    ? F("Result.Block.Original", original)
+                    : null,
+                canMoveUp,
+                canMoveDown,
+                L("Result.Block.UncertainTip"),
+                L("Result.Block.DeleteTip"));
+
+            // 页眉页脚固定不动，不提供跳位入口；其余块给出「第 n/总数」徽标，点开可直接跳位。
+            if (movable)
+            {
+                item.EnablePositionJump(
+                    F("Result.Block.Position", position + 1, ordered.Count),
+                    F("Result.Block.PositionHint", ordered.Count),
+                    L("Result.Block.PositionConfirm"),
+                    position + 1,
+                    ordered.Count,
+                    MoveBlockToPosition);
+            }
+
+            BlockItems.Add(item);
         }
     }
 
@@ -1467,6 +1673,329 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         // HTML 只读视图由 Markdown 渲染，不含块级锚点，选中态不驱动 WebView 重导航。
     }
 
+    /// <summary>
+    /// 拖拽插入提示。DragOver 会随指针高频触发，这里只在「目标或前后侧真的变了」时才动属性，
+    /// 否则每帧切换 IsVisible 会让目标区域反复重绘（表现为闪烁）。
+    /// </summary>
+    public void UpdateDropIndicator(PreviewBlockViewModel? target, bool after)
+    {
+        if (ReferenceEquals(_dropTarget, target) && _dropAfter == after)
+        {
+            return;
+        }
+
+        ClearDropIndicatorCore();
+
+        if (target is null)
+        {
+            return;
+        }
+
+        _dropTarget = target;
+        _dropAfter = after;
+        target.IsDropBefore = !after;
+        target.IsDropAfter = after;
+    }
+
+    public void ClearDropIndicator() => ClearDropIndicatorCore();
+
+    private void ClearDropIndicatorCore()
+    {
+        if (_dropTarget is null)
+        {
+            return;
+        }
+
+        _dropTarget.IsDropBefore = false;
+        _dropTarget.IsDropAfter = false;
+        _dropTarget = null;
+        _dropAfter = false;
+    }
+
+    /// <summary>
+    /// 拖拽落点：把 <paramref name="source"/> 插到 <paramref name="target"/> 前/后。
+    /// 与按钮调整共用同一套重编号逻辑，只改 <c>ReadingOrder</c>。
+    /// </summary>
+    public void MoveBlockTo(PreviewBlockViewModel? source, PreviewBlockViewModel? target, bool after)
+    {
+        ClearDropIndicator();
+
+        if (source is null || target is null || ReferenceEquals(source, target))
+        {
+            return;
+        }
+
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null)
+        {
+            return;
+        }
+
+        var blocks = OcrBlockOrdering.MoveTo(page.Blocks, source.Index, target.Index, after);
+        if (ReferenceEquals(blocks, page.Blocks))
+        {
+            return;
+        }
+
+        ApplyBlockOrder(record, page, blocks, "拖拽调整", after ? 1 : -1);
+    }
+
+    /// <summary>
+    /// 人工调整顺序：只重编号 <c>ReadingOrder</c>，数组顺序与 <c>Source</c> 都不动——
+    /// <c>Source</c> 表示文本来源，挪动顺序没改文本，改了会让 AI 徽标无故消失。
+    /// </summary>
+    private void MoveBlock(PreviewBlockViewModel item, int offset)
+    {
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null)
+        {
+            return;
+        }
+
+        var blocks = OcrBlockOrdering.Move(page.Blocks, item.Index, offset);
+        if (ReferenceEquals(blocks, page.Blocks))
+        {
+            return;
+        }
+
+        ApplyBlockOrder(record, page, blocks, "调整顺序", offset);
+    }
+
+    private void MoveBlockUp(PreviewBlockViewModel item) => MoveBlock(item, -1);
+
+    private void MoveBlockDown(PreviewBlockViewModel item) => MoveBlock(item, 1);
+
+    /// <summary>
+    /// 多选批量移动（Ctrl+↑/↓）：组内相对顺序不变，页眉页脚固定不参与。
+    /// 单选时走 <see cref="OcrBlockOrdering.Move"/>，多选走 <see cref="OcrBlockOrdering.MoveMany"/>。
+    /// 返回是否真的移动了：已经到顶/到底时返回 false，视图据此避免无谓地重建选中项与焦点。
+    /// </summary>
+    public bool MoveBlocks(IReadOnlyCollection<PreviewBlockViewModel> items, int offset)
+    {
+        if (items.Count == 0 || offset == 0)
+        {
+            return false;
+        }
+
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null)
+        {
+            return false;
+        }
+
+        var indices = items.Select(item => item.Index).ToArray();
+        var blocks = indices.Length == 1
+            ? OcrBlockOrdering.Move(page.Blocks, indices[0], offset)
+            : OcrBlockOrdering.MoveMany(page.Blocks, indices, offset);
+        if (ReferenceEquals(blocks, page.Blocks))
+        {
+            return false;
+        }
+
+        ApplyBlockOrder(record, page, blocks, indices.Length > 1 ? "批量调整顺序" : "调整顺序", offset);
+        return true;
+    }
+
+    /// <summary>Ctrl+Shift+↑/↓：整组移到最前/最后；返回是否真的移动了。</summary>
+    public bool MoveBlocksToEdge(IReadOnlyCollection<PreviewBlockViewModel> items, bool toTop)
+    {
+        if (items.Count == 0)
+        {
+            return false;
+        }
+
+        var page = CurrentPage;
+        if (page is null)
+        {
+            return false;
+        }
+
+        return MoveBlocks(items, toTop ? -page.Blocks.Count : page.Blocks.Count);
+    }
+
+    /// <summary>最近点击的块（焦点在卡片上时快捷键用它兜底，不必先选中列表项）。</summary>
+    public PreviewBlockViewModel? ActiveBlockItem => BlockItems.FirstOrDefault(
+        item => string.Equals(item.Id, _activeBlockId, StringComparison.Ordinal));
+
+    /// <summary>按序号跳位（序号含页眉页脚在内的显示位置）。</summary>
+    public void MoveBlockToPosition(PreviewBlockViewModel item, int position)
+    {
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null)
+        {
+            return;
+        }
+
+        var blocks = OcrBlockOrdering.MoveToPosition(page.Blocks, item.Index, position);
+        if (ReferenceEquals(blocks, page.Blocks))
+        {
+            return;
+        }
+
+        ApplyBlockOrder(record, page, blocks, "跳转顺序", 0);
+    }
+
+    /// <summary>
+    /// 撤销上一次分块编辑：顺序调整把当页 ReadingOrder 恢复成快照，
+    /// 删除则还原整页块（含文本与被删掉的块）。
+    /// </summary>
+    private void UndoBlockEdit()
+    {
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null || _blockUndo.Count == 0)
+        {
+            return;
+        }
+
+        var snapshot = _blockUndo[^1];
+        _blockUndo.RemoveAt(_blockUndo.Count - 1);
+        OnPropertyChanged(nameof(CanUndoBlockEdit));
+
+        if (snapshot.PageNumber != page.PageNumber)
+        {
+            return;
+        }
+
+        SavePageBlocks(record, page, RestoreSnapshot(snapshot, page));
+        RefreshBlocks();
+        Log.Information("撤销分块编辑：第 {Page} 页，剩余 {Steps} 步", PageIndex + 1, _blockUndo.Count);
+    }
+
+    /// <summary>整页快照优先；只有 ReadingOrder 的顺序快照按数组下标逐块还原，文本保持当前值。</summary>
+    private static IReadOnlyList<OcrBlock> RestoreSnapshot(BlockEditSnapshot snapshot, OcrPage page)
+    {
+        if (snapshot.Blocks is { } full)
+        {
+            return full;
+        }
+
+        var order = snapshot.ReadingOrder ?? [];
+        var blocks = new OcrBlock[page.Blocks.Count];
+        for (var i = 0; i < blocks.Length; i++)
+        {
+            blocks[i] = i < order.Length
+                ? page.Blocks[i] with { ReadingOrder = order[i] }
+                : page.Blocks[i];
+        }
+
+        return blocks;
+    }
+
+    /// <summary>记录调整前的顺序快照（只存 ReadingOrder，文本/来源不受影响）。</summary>
+    private void PushOrderUndo(OcrPage page) =>
+        PushBlockUndo(new BlockEditSnapshot(
+            page.PageNumber,
+            [.. page.Blocks.Select(block => block.ReadingOrder)]));
+
+    /// <summary>记录删除前的整页块快照：块数变了，无法只靠 ReadingOrder 还原。</summary>
+    private void PushDeleteUndo(OcrPage page) =>
+        PushBlockUndo(new BlockEditSnapshot(page.PageNumber, Blocks: [.. page.Blocks]));
+
+    private void PushBlockUndo(BlockEditSnapshot snapshot)
+    {
+        _blockUndo.Add(snapshot);
+
+        if (_blockUndo.Count > MaxBlockUndo)
+        {
+            _blockUndo.RemoveAt(0);
+        }
+
+        OnPropertyChanged(nameof(CanUndoBlockEdit));
+    }
+
+    private void ClearBlockUndo()
+    {
+        if (_blockUndo.Count == 0)
+        {
+            return;
+        }
+
+        _blockUndo = [];
+        OnPropertyChanged(nameof(CanUndoBlockEdit));
+    }
+
+    /// <summary>撤销人工调整：按 bbox 的 XY-cut 重排（与版面检测同一套算法）。</summary>
+    private void ResetBlockOrder()
+    {
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null)
+        {
+            return;
+        }
+
+        var blocks = OcrBlockOrdering.ResetToLayoutOrder(page.Blocks);
+        if (ReferenceEquals(blocks, page.Blocks) || SameOrder(page.Blocks, blocks))
+        {
+            return;
+        }
+
+        ApplyBlockOrder(record, page, blocks, "重置顺序", 0);
+    }
+
+    private static bool SameOrder(IReadOnlyList<OcrBlock> before, IReadOnlyList<OcrBlock> after) =>
+        before.Select(block => block.ReadingOrder).SequenceEqual(after.Select(block => block.ReadingOrder));
+
+    private void ApplyBlockOrder(
+        ResultRecord record,
+        OcrPage page,
+        IReadOnlyList<OcrBlock> blocks,
+        string action,
+        int offset)
+    {
+        PushOrderUndo(page);
+        SavePageBlocks(record, page, blocks);
+        RefreshBlocks();
+        Log.Information(
+            "分块{Action}：第 {Page} 页，偏移 {Offset}，块数 {Count}",
+            action,
+            PageIndex + 1,
+            offset,
+            blocks.Count);
+    }
+
+    /// <summary>
+    /// 删除分块（多选批量，Delete 键/卡片删除按钮共用）：从 IR 移除后连续重编号阅读顺序，
+    /// 并把删除前的整页块压入撤销栈——误删可以用 Ctrl+Z 整页还原。
+    /// </summary>
+    public void DeleteBlocks(IReadOnlyCollection<PreviewBlockViewModel> items)
+    {
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null)
+        {
+            return;
+        }
+
+        var blocks = OcrBlockOrdering.Remove(page.Blocks, [.. items.Select(item => item.Index)]);
+        if (ReferenceEquals(blocks, page.Blocks))
+        {
+            return;
+        }
+
+        PushDeleteUndo(page);
+        SavePageBlocks(record, page, blocks);
+        RefreshBlocks();
+        Log.Information(
+            "删除分块：第 {Page} 页，删除 {Removed} 块，剩余 {Remaining} 块",
+            PageIndex + 1,
+            page.Blocks.Count - blocks.Count,
+            blocks.Count);
+    }
+
+    /// <summary>删除单个块（卡片上的删除按钮）：一次只删这一块，不受多选影响。</summary>
+    private void DeleteBlock(PreviewBlockViewModel item) => DeleteBlocks([item]);
+
     /// <summary>分块视图编辑提交：写回 IR 并把来源标为人工（规范 §5.3 / §3.3）。</summary>
     private void CommitBlockEdit(PreviewBlockViewModel item)
     {
@@ -1487,7 +2016,9 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         blocks[item.Index] = original with { Text = item.Text, Source = OcrBlockSource.Human };
 
         SavePageBlocks(record, page, blocks);
-        item.UpdateSource(SourceText(blocks[item.Index]));
+        item.UpdateSource(
+            SourceText(blocks[item.Index]),
+            blocks[item.Index].Source == OcrBlockSource.Ai);
     }
 
     /// <summary>
@@ -1795,6 +2326,9 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(OverlayHint));
         OnPropertyChanged(nameof(HasOverlayHint));
         OnPropertyChanged(nameof(BlockEditHint));
+        OnPropertyChanged(nameof(ResetBlockOrderText));
+        OnPropertyChanged(nameof(UndoBlockEditText));
+        OnPropertyChanged(nameof(DeleteBlockTip));
         OnPropertyChanged(nameof(InfoTitle));
         OnPropertyChanged(nameof(InfoEngineLabel));
         OnPropertyChanged(nameof(InfoLanguageLabel));

@@ -64,6 +64,7 @@ public sealed class PpDocLayoutTests
     [Fact]
     public void Decode_SortsByPagePosition()
     {
+        // 模型行序不可信：检测行是「页面下方」在前，解码后必须按阅读位置纠正为自上而下。
         float[] detections =
         [
             22f, 0.9f, 0.1f, 0.8f, 0.3f, 0.9f, 0f,   // 页面下方
@@ -75,6 +76,47 @@ public sealed class PpDocLayoutTests
         Assert.Equal(2, decoded.Count);
         Assert.True(decoded[0].Y < decoded[1].Y);
         Assert.Equal([1, 2], decoded.Select(box => box.Order));
+    }
+
+    [Fact]
+    public void Decode_TwoColumns_ReadsLeftColumnBeforeRight()
+    {
+        // 左右两栏的行各自对齐：逐行比较会得到「左①右①左②右②」，XY-cut 应按栏读到「左①左②右①右②」。
+        float[] detections =
+        [
+            22f, 0.9f, 0.05f, 0.30f, 0.45f, 0.36f, 0f,   // 左②
+            22f, 0.9f, 0.60f, 0.10f, 1.00f, 0.16f, 0f,   // 右①
+            22f, 0.9f, 0.05f, 0.10f, 0.45f, 0.16f, 0f,   // 左①
+            22f, 0.9f, 0.60f, 0.30f, 1.00f, 0.36f, 0f    // 右②
+        ];
+
+        var decoded = PpDocLayoutDecoder.Decode(detections, columns: 7, rows: 4, pageWidth: 1000, pageHeight: 1000);
+
+        Assert.Equal(4, decoded.Count);
+        Assert.Equal(
+            [(50, 100), (50, 300), (600, 100), (600, 300)],
+            decoded.Select(box => ((int)box.X, (int)box.Y)));
+        Assert.Equal([1, 2, 3, 4], decoded.Select(box => box.Order));
+    }
+
+    [Fact]
+    public void Decode_PinsHeaderFirstAndFooterLast()
+    {
+        // 页眉（通栏）在检测表里排最后：解码后必须固定在首位；页脚固定在末位。
+        float[] detections =
+        [
+            22f, 0.9f, 0.05f, 0.40f, 0.45f, 0.50f, 0f,   // 左栏正文（text）
+            22f, 0.9f, 0.60f, 0.40f, 0.95f, 0.50f, 0f,   // 右栏正文（text）
+            12f, 0.9f, 0.05f, 0.02f, 0.95f, 0.06f, 0f,   // header（页面顶部）
+            8f, 0.9f, 0.05f, 0.95f, 0.95f, 0.99f, 0f     // footer（页面底部）
+        ];
+
+        var decoded = PpDocLayoutDecoder.Decode(detections, columns: 7, rows: 4, pageWidth: 1000, pageHeight: 1000);
+
+        Assert.Equal(
+            ["header", "text", "text", "footer"],
+            decoded.OrderBy(box => box.Order).Select(box => box.Label));
+        Assert.Equal([1, 2, 3, 4], decoded.OrderBy(box => box.Order).Select(box => box.Order));
     }
 
     [Fact]

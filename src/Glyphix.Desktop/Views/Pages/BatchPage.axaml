@@ -4,6 +4,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:vm="using:Glyphix.Desktop.ViewModels"
              xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:behaviors="using:Glyphix.Desktop.Behaviors"
              mc:Ignorable="d"
              x:Class="Glyphix.Desktop.Views.Pages.BatchPage"
              x:DataType="vm:BatchViewModel"
@@ -112,7 +113,7 @@
 
     <!-- 队列 -->
     <Border Grid.Row="2" Classes="card" Padding="0" ClipToBounds="True">
-      <Grid RowDefinitions="Auto,Auto,*">
+      <Grid RowDefinitions="Auto,Auto,Auto,*">
         <Grid ColumnDefinitions="*,Auto" Margin="14,12,14,8">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <TextBlock Text="{Binding QueueTitle}" Classes="card-title" />
@@ -123,33 +124,48 @@
           <TextBlock Grid.Column="1" Text="{Binding ExecutionStatus}" Classes="hint" VerticalAlignment="Center" />
         </Grid>
 
-        <Grid Grid.Row="1" ColumnDefinitions="*,88,150,124,120,150,112" Margin="14,0" Height="30">
+        <!-- AI 开关打开但模型没配好：卡片内常驻提示 + 一键去配置（不自动跳转，避免打断加文件） -->
+        <Border Grid.Row="1" Classes="notice" Margin="14,0,14,10"
+                IsVisible="{Binding ShowAiConfigNotice}">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+            <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding AiConfigNotice}" TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="2" Classes="sm" Content="{Binding AiConfigureText}"
+                    Command="{Binding OpenAiModelsCommand}" />
+          </Grid>
+        </Border>
+
+        <Grid Grid.Row="2" ColumnDefinitions="*,76,120,100,116,96,76,90" Margin="14,0" Height="30">
           <TextBlock Text="{Binding FileHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="1" Text="{Binding SizeHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="2" Text="{Binding EngineHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="3" Text="{Binding LanguageHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="4" Text="{Binding StatusHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="5" Text="{Binding ProgressHeader}" Classes="stat-caption" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="6" Text="{Binding ActionsHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="6" Text="{Binding AiHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="7" Text="{Binding ActionsHeader}" Classes="stat-caption" VerticalAlignment="Center" />
         </Grid>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
           <ListBox ItemsSource="{Binding Tasks}"
                    Background="Transparent" Padding="0" BorderThickness="0">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:BatchTaskItemViewModel">
                 <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
-                  <Grid ColumnDefinitions="*,88,150,124,120,150,112" Height="50" Margin="14,0">
+                  <Grid ColumnDefinitions="*,76,120,100,116,96,76,90" Height="50" Margin="14,0">
                     <StackPanel VerticalAlignment="Center" Spacing="1">
-                      <TextBlock Text="{Binding FileName}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding FileName}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                 behaviors:OverflowToolTip.IsEnabled="True" />
                       <TextBlock Text="{Binding AddedAtText}" FontSize="10" Foreground="{DynamicResource TextMuted}" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding SizeText}" Classes="mono" FontSize="11"
                                Foreground="{DynamicResource TextBody}" VerticalAlignment="Center" />
                     <TextBlock Grid.Column="2" Text="{Binding EngineText}" Classes="hint" VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis" />
+                               TextTrimming="CharacterEllipsis" behaviors:OverflowToolTip.IsEnabled="True" />
                     <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
-                      <TextBlock Text="{Binding LanguageText}" Classes="hint" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding LanguageText}" Classes="hint" TextTrimming="CharacterEllipsis"
+                                 behaviors:OverflowToolTip.IsEnabled="True" />
                       <TextBlock Text="{Binding OverrideLabel}" FontSize="10" Foreground="{DynamicResource Accent}"
                                  IsVisible="{Binding HasOverride}" />
                     </StackPanel>
@@ -158,10 +174,11 @@
                         <Border Classes="dot" Classes.ready="{Binding IsSucceeded}" Classes.warning="{Binding IsRunning}"
                                 Classes.danger="{Binding IsFailedState}" />
                         <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="{DynamicResource TextBody}"
-                                   TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding StatusText}" />
+                                   TextTrimming="CharacterEllipsis" behaviors:OverflowToolTip.IsEnabled="True" />
                       </StackPanel>
                       <TextBlock Text="{Binding ErrorMessage}" FontSize="10" Foreground="{DynamicResource Danger}"
-                                 IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" MaxWidth="120" />
+                                 IsVisible="{Binding HasError}" TextTrimming="CharacterEllipsis" MaxWidth="110"
+                                 behaviors:OverflowToolTip.IsEnabled="True" />
                     </StackPanel>
                     <Grid Grid.Column="5" ColumnDefinitions="*,Auto" ColumnSpacing="6"
                           VerticalAlignment="Center" Margin="0,0,12,0">
@@ -169,10 +186,16 @@
                       <ProgressBar IsVisible="{Binding ShowProgress}" Maximum="100" MinWidth="0"
                                    HorizontalAlignment="Stretch" VerticalAlignment="Center"
                                    Value="{Binding Progress, Converter={StaticResource ProgressToPercent}}" />
+                      <!-- 未开始也显示空的进度条 + 0%，运行中两者一起前进 -->
                       <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="stat-caption"
-                                 VerticalAlignment="Center" IsVisible="{Binding ShowProgress}" />
+                                 VerticalAlignment="Center" />
                     </Grid>
-                    <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <!-- 任务级 AI 开关：默认关闭，只对下一次执行生效 -->
+                    <ToggleSwitch Grid.Column="6" IsChecked="{Binding AiEnabled, Mode=TwoWay}"
+                                  IsEnabled="{Binding AiToggleEnabled}"
+                                  HorizontalAlignment="Left" VerticalAlignment="Center"
+                                  ToolTip.Tip="{Binding AiTip}" />
+                    <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                       <Button Classes="icon sm" Command="{Binding OpenResultCommand}" IsVisible="{Binding CanOpenResult}"
                               ToolTip.Tip="{DynamicResource L.Batch.Action.ViewResult}">
                         <icons:SymbolIcon Symbol="Eye" FontSize="13" />

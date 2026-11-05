@@ -31,6 +31,9 @@
     <DataTemplate DataType="vm:BatchViewModel">
       <pages:BatchPage />
     </DataTemplate>
+    <DataTemplate DataType="vm:AiModelsViewModel">
+      <pages:AiModelsPage />
+    </DataTemplate>
     <DataTemplate DataType="vm:TaskLogViewModel">
       <pages:TaskLogPage />
     </DataTemplate>

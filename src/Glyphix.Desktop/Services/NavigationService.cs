@@ -4,6 +4,7 @@ public static class NavigationPages
 {
     public const string Engine = "engine";
     public const string Batch = "batch";
+    public const string AiModels = "ai-models";
     public const string Log = "log";
     public const string Settings = "settings";
 }

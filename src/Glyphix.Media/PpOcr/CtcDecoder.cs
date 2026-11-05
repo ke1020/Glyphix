@@ -39,9 +39,19 @@ public static class CtcDecoder
             var offset = t * classCount;
             var best = 0;
             var bestValue = logits[offset];
+
+            // 顺路统计整行的和与最小值：用来判断这一行是概率分布还是 logits。
+            var rowSum = (double)bestValue;
+            var rowMin = bestValue;
             for (var c = 1; c < classCount; c++)
             {
                 var value = logits[offset + c];
+                rowSum += value;
+                if (value < rowMin)
+                {
+                    rowMin = value;
+                }
+
                 if (value > bestValue)
                 {
                     bestValue = value;
@@ -74,19 +84,43 @@ public static class CtcDecoder
 
             builder.Append(token);
 
-            // softmax 只用所选类别的概率，避免整行指数运算
-            var sum = 0d;
-            for (var c = 0; c < classCount; c++)
-            {
-                sum += Math.Exp(logits[offset + c] - bestValue);
-            }
-
-            probabilitySum += 1d / sum;
+            // PP-OCR 导出的 inference 模型已内置 softmax：一行输出本就是概率分布（非负、求和≈1），
+            // 直接取该类的概率即可。旧实现无条件再 softmax 一次，会把置信度压到万分之一，
+            // 最终界面上所有块的置信度都显示成 0%。
+            probabilitySum += IsProbabilityRow(rowSum, rowMin)
+                ? bestValue
+                : SoftmaxProbability(logits, offset, classCount, bestValue);
             characterCount++;
         }
 
         var text = builder.ToString();
         return new CtcResult(text, characterCount == 0 ? 0 : probabilitySum / characterCount);
+    }
+
+    /// <summary>概率分布行的判定容差：float32 累加误差远小于此值。</summary>
+    private const double ProbabilitySumTolerance = 0.01;
+
+    /// <summary>
+    /// 一行输出是否已经是概率分布：全为非负且求和≈1（softmax 已内置在模型里）。
+    /// logits 的求和没有这种约束，会走到 <see cref="SoftmaxProbability"/>。
+    /// </summary>
+    private static bool IsProbabilityRow(double sum, float min) =>
+        min >= 0 && Math.Abs(sum - 1d) <= ProbabilitySumTolerance;
+
+    /// <summary>按 logits 计算所选类别的 softmax 概率。</summary>
+    private static double SoftmaxProbability(
+        ReadOnlySpan<float> logits,
+        int offset,
+        int classCount,
+        float bestValue)
+    {
+        var sum = 0d;
+        for (var c = 0; c < classCount; c++)
+        {
+            sum += Math.Exp(logits[offset + c] - bestValue);
+        }
+
+        return sum > 0 ? 1d / sum : 0d;
     }
 
     /// <summary>

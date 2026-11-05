@@ -129,8 +129,14 @@
           </Grid>
         </Grid>
 
-        <!-- 结构化 HTML（只读，由 Markdown 渲染；规范 §5.1.2）：整篇交给平台原生 WebView -->
-        <ContentControl x:Name="HtmlHost" IsVisible="{Binding IsHtmlMode}" />
+        <!-- 结构化 HTML（只读，由 Markdown 渲染；规范 §5.1.2）：整篇交给平台原生 WebView。
+             原生 WebView 是方形表面，不会参与 Avalonia 的圆角裁剪，贴边时会把卡片圆角与描边整个盖住
+             （表现为"圆角边框显示不全"）。这里内缩一个圆角半径，让卡片自身边框完整可见。 -->
+        <Border IsVisible="{Binding IsHtmlMode}" Margin="12"
+                CornerRadius="{DynamicResource RadiusCard}"
+                Background="Transparent" ClipToBounds="True">
+          <ContentControl x:Name="HtmlHost" />
+        </Border>
 
         <!-- ListBox 自带虚拟化：PaddleOCR-VL 单页可达数百行，非虚拟化列表会卡住界面。
              选中态由数据侧的 Classes.active 表达，容器不再画选中背景。 -->
@@ -194,9 +200,24 @@
         <!-- 分块文本（规范 §5.3）：类型/置信度/坐标/来源，文本编辑后回写 IR。
              每项含 TextBox，必须虚拟化，否则几百个块会长时间占用界面线程。 -->
         <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsBlocksMode}">
-          <TextBlock Text="{Binding BlockEditHint}" Classes="hint" Margin="12,12,12,4" TextWrapping="Wrap" />
-          <ListBox Grid.Row="1" ItemsSource="{Binding BlockItems}" Margin="8"
+          <!-- ColumnSpacing：说明文本与右侧操作按钮之间留出间距，换行时也不会贴上去 -->
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="12,12,12,4">
+            <TextBlock Text="{Binding BlockEditHint}" Classes="hint" TextWrapping="Wrap"
+                       VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <!-- 顺序调整与删除都可逐步撤销（Ctrl+Z），不必整页重置 -->
+              <Button Classes="sm" Content="{Binding UndoBlockEditText}"
+                      Command="{Binding UndoBlockEditCommand}"
+                      IsEnabled="{Binding CanUndoBlockEdit}" />
+              <!-- 人工调整顺序后可按 bbox 重排回去（同一套 XY-cut），避免误操作无法恢复 -->
+              <Button Classes="sm" Content="{Binding ResetBlockOrderText}"
+                      Command="{Binding ResetBlockOrderCommand}" />
+            </StackPanel>
+          </Grid>
+          <!-- Focusable 必须显式保留：快捷键的焦点锚在列表本身（卡片容器会被重建销毁） -->
+          <ListBox x:Name="BlockList" Grid.Row="1" ItemsSource="{Binding BlockItems}" Margin="8"
                    Background="Transparent" BorderThickness="0" Padding="0"
+                   SelectionMode="Multiple" Focusable="True"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.Styles>
               <Style Selector="ListBoxItem">
@@ -210,28 +231,102 @@
             </ListBox.Styles>
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:PreviewBlockViewModel">
-                <Border Classes="preview-line" Classes.low="{Binding IsLowConfidence}"
-                        Classes.active="{Binding IsActive}" Margin="4,3" Padding="8,6"
-                        PointerPressed="OnBlockPressed">
-                  <StackPanel Spacing="5">
-                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
-                      <Border Classes="chip sm" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding KindText}" />
-                      </Border>
-                      <TextBlock Grid.Column="1" Text="{Binding MetaText}" Classes="stat-caption"
-                                 VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2" Text="{Binding SourceText}" Classes="stat-caption"
-                                 VerticalAlignment="Center" />
-                      <Border Grid.Column="4" Classes="chip sm" VerticalAlignment="Center"
-                              IsVisible="{Binding IsUncertain}" Background="{DynamicResource WarnSoft}">
-                        <TextBlock Text="{Binding UncertainText}" Foreground="{DynamicResource Warn}" />
-                      </Border>
-                    </Grid>
-                    <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                             FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"
-                             MinHeight="30" MaxHeight="180" />
-                  </StackPanel>
-                </Border>
+                <!-- 插入提示与卡片同级叠加：不参与布局，DragOver 时不会引起列表抖动/闪烁 -->
+                <Panel Margin="4,3">
+                  <Border Classes="preview-line" Classes.low="{Binding IsLowConfidence}"
+                          Classes.active="{Binding IsActive}" Padding="8,6"
+                          PointerPressed="OnBlockPressed"
+                          DragDrop.AllowDrop="True"
+                          DragDrop.DragOver="OnBlockDragOver"
+                          DragDrop.DragLeave="OnBlockDragLeave"
+                          DragDrop.Drop="OnBlockDrop">
+                    <StackPanel Spacing="5">
+                      <!-- 拖动柄：只在头部区域起拖，避免和下方文本框的选词冲突 -->
+                      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="8"
+                            Background="Transparent" Cursor="SizeAll"
+                            PointerPressed="OnBlockHeaderPressed"
+                            PointerMoved="OnBlockHeaderMoved"
+                            PointerReleased="OnBlockHeaderReleased">
+                        <Border Classes="chip sm" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding KindText}" />
+                        </Border>
+                        <!-- 序号徽标：点开直接跳到第 n 位（页眉页脚不提供） -->
+                        <Button Grid.Column="1" Classes="chip sm" Padding="6,2" VerticalAlignment="Center"
+                                Content="{Binding PositionText}" IsVisible="{Binding CanJump}"
+                                ToolTip.Tip="{Binding PositionHint}">
+                          <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                              <StackPanel Spacing="12" Width="208">
+                                <TextBlock Text="{Binding PositionHint}" Classes="hint" TextWrapping="Wrap" />
+                                <!-- 自绘步进器：Fluent 的 NumericUpDown 会带出一圈与暗色主题不搭的白边 -->
+                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                                  <Button Classes="icon sm" Command="{Binding DecreasePositionCommand}"
+                                          Content="−" FontSize="13" />
+                                  <TextBox Grid.Column="1" Height="28" Padding="6,1"
+                                           TextAlignment="Center" FontSize="{DynamicResource FontSizeSmall}"
+                                           Text="{Binding PositionInput, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}">
+                                    <TextBox.KeyBindings>
+                                      <KeyBinding Gesture="Enter" Command="{Binding JumpCommand}" />
+                                    </TextBox.KeyBindings>
+                                  </TextBox>
+                                  <Button Grid.Column="2" Classes="icon sm" Command="{Binding IncreasePositionCommand}"
+                                          Content="+" FontSize="13" />
+                                </Grid>
+                                <Button Classes="primary sm" HorizontalAlignment="Stretch"
+                                        Content="{Binding PositionConfirmText}"
+                                        Command="{Binding JumpCommand}" />
+                              </StackPanel>
+                            </Flyout>
+                          </Button.Flyout>
+                        </Button>
+                        <TextBlock Grid.Column="2" Text="{Binding MetaText}" Classes="stat-caption"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Text="{Binding SourceText}" Classes="stat-caption"
+                                   Classes.ai="{Binding IsAiSource}" VerticalAlignment="Center"
+                                   ToolTip.Tip="{Binding OriginalTextTip}" />
+                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="2"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center">
+                          <!-- 三个按钮都会触发列表重建：点击时先把焦点锚回列表，避免焦点掉到窗口 -->
+                          <Button Classes="icon sm" Command="{Binding MoveUpCommand}"
+                                  Click="OnBlockActionClick">
+                            <icons:SymbolIcon Symbol="ArrowUp" FontSize="12" />
+                          </Button>
+                          <Button Classes="icon sm" Command="{Binding MoveDownCommand}"
+                                  Click="OnBlockActionClick">
+                            <icons:SymbolIcon Symbol="ArrowDown" FontSize="12" />
+                          </Button>
+                          <!-- 删除该块：悬停变红（destructive），误删可用 Ctrl+Z 还原 -->
+                          <Button Classes="icon sm close" Command="{Binding DeleteCommand}"
+                                  Click="OnBlockActionClick"
+                                  ToolTip.Tip="{Binding DeleteTip}">
+                            <icons:SymbolIcon Symbol="Delete" FontSize="12" />
+                          </Button>
+                        </StackPanel>
+                        <!-- 中性标签底 + Warn 文字：保留「不确定」语义，不铺土黄底色 -->
+                        <!-- 「不确定」是 AI 校对给出的复核提示（只读徽标，不是按钮） -->
+                        <Border Grid.Column="5" Classes="chip sm" VerticalAlignment="Center"
+                                IsVisible="{Binding IsUncertain}"
+                                ToolTip.Tip="{Binding UncertainTip}">
+                          <TextBlock Text="{Binding UncertainText}" Foreground="{DynamicResource Warn}" />
+                        </Border>
+                      </Grid>
+                      <TextBox Text="{Binding Text, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                               FontSize="12.5" TextWrapping="Wrap" AcceptsReturn="True"
+                               MinHeight="30" MaxHeight="180" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- 插入线必须画在卡片之后：卡片底色不透明，放在前面会被整块盖住（表现为"不显示"）。
+                       同时关掉命中测试，否则指针落在 3px 线上会收不到 DragOver/Drop。 -->
+                  <Border Height="3" Margin="6,0" CornerRadius="1" VerticalAlignment="Top"
+                          Background="{DynamicResource Accent}"
+                          IsHitTestVisible="False"
+                          IsVisible="{Binding IsDropBefore}" />
+                  <Border Height="3" Margin="6,0" CornerRadius="1" VerticalAlignment="Bottom"
+                          Background="{DynamicResource Accent}"
+                          IsHitTestVisible="False"
+                          IsVisible="{Binding IsDropAfter}" />
+                </Panel>
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>

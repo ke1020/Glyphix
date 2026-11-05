@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Glyphix.Ai;
 using Glyphix.Core.Configuration;
 using Glyphix.Core.Contracts;
+using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
 using Glyphix.Desktop.Services;
 using Glyphix.Media;

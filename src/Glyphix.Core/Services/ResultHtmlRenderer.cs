@@ -598,22 +598,22 @@ public static class ResultHtmlRenderer
         :root {
           color-scheme: light dark;
           --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #6b7280;
-          --border: #e2e6ea; --warn: #b45309; --warn-bg: #fdf3d8; --accent: #2f6fed;
+          --border: #e2e6ea; --warn: #b45309; --warn-bg: rgba(127, 127, 127, .12); --accent: #2f6fed;
           --sb-thumb: rgba(15, 23, 42, .26); --sb-thumb-hover: rgba(15, 23, 42, .42);
         }
         @media (prefers-color-scheme: dark) {
           :root { --bg: #14171c; --card: #1b1f26; --text: #e6e9ee; --muted: #99a2ae;
-                  --border: #2a303a; --warn: #fbbf24; --warn-bg: #3b2c0c; --accent: #7aa2ff;
+                  --border: #2a303a; --warn: #fbbf24; --warn-bg: rgba(127, 127, 127, .20); --accent: #7aa2ff;
                   --sb-thumb: rgba(226, 232, 240, .24); --sb-thumb-hover: rgba(226, 232, 240, .40); }
         }
         /* 应用内强制主题时覆盖系统偏好（选择器权重高于 :root） */
         html[data-theme="dark"] { color-scheme: dark;
           --bg: #14171c; --card: #1b1f26; --text: #e6e9ee; --muted: #99a2ae;
-          --border: #2a303a; --warn: #fbbf24; --warn-bg: #3b2c0c; --accent: #7aa2ff;
+          --border: #2a303a; --warn: #fbbf24; --warn-bg: rgba(127, 127, 127, .20); --accent: #7aa2ff;
           --sb-thumb: rgba(226, 232, 240, .24); --sb-thumb-hover: rgba(226, 232, 240, .40); }
         html[data-theme="light"] { color-scheme: light;
           --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #6b7280;
-          --border: #e2e6ea; --warn: #b45309; --warn-bg: #fdf3d8; --accent: #2f6fed;
+          --border: #e2e6ea; --warn: #b45309; --warn-bg: rgba(127, 127, 127, .12); --accent: #2f6fed;
           --sb-thumb: rgba(15, 23, 42, .26); --sb-thumb-hover: rgba(15, 23, 42, .42); }
         * { box-sizing: border-box; }
         /* 滚动条对齐应用（Avalonia Fluent）：细窄、无箭头、透明轨道、圆角半透明滑块，悬停加深 */

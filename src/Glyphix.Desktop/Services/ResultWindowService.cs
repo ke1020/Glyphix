@@ -2,8 +2,10 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Glyphix.Core.Domain;
+using Glyphix.Desktop.Services.Feedback;
 using Glyphix.Desktop.ViewModels;
 using Glyphix.Desktop.Views;
+using Microsoft.Extensions.Logging;
 
 namespace Glyphix.Desktop.Services;
 
@@ -24,13 +26,21 @@ public sealed class ResultWindowService : IResultWindowService
 {
     private readonly IAppWindowAccessor _accessor;
     private readonly ResultPreviewViewModel _viewModel;
+    private readonly IToastService _toasts;
+    private readonly ILogger<ResultWindowService> _logger;
     private ResultPreviewWindow? _window;
     private bool _isOpen;
 
-    public ResultWindowService(IAppWindowAccessor accessor, ResultPreviewViewModel viewModel)
+    public ResultWindowService(
+        IAppWindowAccessor accessor,
+        ResultPreviewViewModel viewModel,
+        IToastService toasts,
+        ILogger<ResultWindowService> logger)
     {
         _accessor = accessor;
         _viewModel = viewModel;
+        _toasts = toasts;
+        _logger = logger;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -51,6 +61,22 @@ public sealed class ResultWindowService : IResultWindowService
     }
 
     public void Show(ResultRecord record)
+    {
+        try
+        {
+            ShowCore(record);
+        }
+        catch (Exception ex)
+        {
+            // 预览窗口的构造/XAML 加载失败不能终止进程：记日志 + 提示，主窗口继续可用。
+            _logger.LogError(ex, "打开结果预览窗口失败");
+            _window = null;
+            IsOpen = false;
+            _toasts.Show("Toast.ResultOpenFailed", ToastLevel.Error);
+        }
+    }
+
+    private void ShowCore(ResultRecord record)
     {
         _viewModel.Select(record);
 

@@ -122,7 +122,11 @@ public static class ExportFormatter
                 width = options.IncludeCoordinates ? block.Width : (double?)null,
                 height = options.IncludeCoordinates ? block.Height : (double?)null,
                 confidence = options.IncludeConfidence ? block.Confidence : (double?)null,
-                kind = block.Kind.ToString()
+                kind = block.Kind.ToString(),
+                // 可追溯（设计 §9.3、规范 §3.3）：来源与「AI 不确定」标记必须随 JSON 一起导出，
+                // 否则 AI 改写与人工编辑在下游无法区分。
+                source = block.Source.ToString(),
+                uncertain = block.Uncertain
             })
         });
 

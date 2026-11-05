@@ -32,6 +32,21 @@ public sealed class PpOcrPostProcessTests
     }
 
     [Fact]
+    public void CtcDecoder_ProbabilityRows_TakeMaxProbabilityAsConfidence()
+    {
+        // PaddleOCR 导出的 inference 模型已内置 softmax：输出行本就是概率分布，
+        // 直接取该类概率；再 softmax 一次会把 0.93 压成万分之一（界面全变 0%）。
+        const int timeSteps = 1;
+        const int classCount = 3;
+        float[] probabilities = [0.05f, 0.93f, 0.02f];   // blank / A / B
+
+        var result = CtcDecoder.Decode(probabilities, timeSteps, classCount, ["A", "B"]);
+
+        Assert.Equal("A", result.Text);
+        Assert.Equal(0.93, result.Confidence, 6);
+    }
+
+    [Fact]
     public void CtcDecoder_AllBlank_ReturnsEmpty()
     {
         const int timeSteps = 3;

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Glyphix.Ai;
+using Glyphix.Ai.PostProcess;
 using Glyphix.Core;
 using Glyphix.Core.Contracts;
 using Glyphix.Desktop.Services.Feedback;
@@ -40,6 +41,8 @@ public static class CompositionRoot
         AppLogger.SetDebugMode(settingsStore.Current.DebugMode);
 
         services.AddSingleton<IProxyEndpointProvider, PlatformProxyEndpointProvider>();
+        // AI 后处理的密钥来源：Key 走 ISecretStore，不落配置文件（设计 §10.2）。
+        services.AddSingleton<IAiApiKeyProvider, SecretStoreAiApiKeyProvider>();
         services.AddGlyphixAi(new AiOptions
         {
             CacheDirectory = Path.Combine(paths.CacheDirectory, "catalog"),
@@ -104,6 +107,7 @@ public static class CompositionRoot
         services.AddSingleton<EngineCenterViewModel>();
         services.AddSingleton<BatchViewModel>();
         services.AddSingleton<ResultPreviewViewModel>();
+        services.AddSingleton<AiModelsViewModel>();
         services.AddSingleton<TaskLogViewModel>();
         services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<MainViewModel>();

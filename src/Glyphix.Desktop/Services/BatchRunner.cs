@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
+using Glyphix.Desktop.Services.Feedback;
 using Microsoft.Extensions.Logging;
 
 namespace Glyphix.Desktop.Services;
@@ -14,12 +15,21 @@ public sealed class BatchRunner : IBatchRunner
 {
     private readonly IEngineRegistry _registry;
     private readonly IParameterMergeService _merge;
+    private readonly IAiPostProcessor _aiPostProcessor;
+    private readonly ITaskLogService _taskLog;
     private readonly ILogger<BatchRunner> _logger;
 
-    public BatchRunner(IEngineRegistry registry, IParameterMergeService merge, ILogger<BatchRunner> logger)
+    public BatchRunner(
+        IEngineRegistry registry,
+        IParameterMergeService merge,
+        IAiPostProcessor aiPostProcessor,
+        ITaskLogService taskLog,
+        ILogger<BatchRunner> logger)
     {
         _registry = registry;
         _merge = merge;
+        _aiPostProcessor = aiPostProcessor;
+        _taskLog = taskLog;
         _logger = logger;
     }
 
@@ -35,6 +45,12 @@ public sealed class BatchRunner : IBatchRunner
     }
 
     private const int AppSettingsLimit = 3;
+
+    /// <summary>
+    /// 识别阶段（引擎自身 0→1，含引擎侧后处理）占任务总进度的比例；
+    /// 开启 AI 校验时余下部分留给校验，两段首尾相接，进度条不会在换阶段时倒退。
+    /// </summary>
+    private const double RecognitionShare = 0.85;
 
     private async Task RunItemAsync(
         OcrTaskInput input,
@@ -92,13 +108,22 @@ public sealed class BatchRunner : IBatchRunner
             var parameters = _merge.Merge(
                 appDefaults, engineDefaults, batchLayer, input.Override, options.EngineOptions, null);
 
+            // 任务级开关：关掉的项完全跳过 AI 阶段（零网络、零 token）。
+            var aiOptions = input.AiPostProcess ? options.AiPostProcess : null;
+
+            // 识别只占总进度的一部分，余下留给 AI 校验：两段拼成同一条任务进度，切换阶段时不倒退。
+            var recognitionShare = WillRunAiPostProcess(aiOptions) ? RecognitionShare : 1d;
+
             var engineProgress = new Progress<OcrProgress>(value =>
                 progress?.Report(new BatchProgress(
-                    taskId, BatchItemState.Running, value.Progress, null, null, null, value.Stage)));
+                    taskId, BatchItemState.Running, value.Progress * recognitionShare, null, null, null, value.Stage)));
 
             var stopwatch = Stopwatch.StartNew();
             var result = await engine.RecognizeAsync(input, parameters, engineProgress, token).ConfigureAwait(false);
             stopwatch.Stop();
+
+            result = await ApplyAiPostProcessAsync(taskId, input.SourcePath, result, aiOptions, progress, token)
+                .ConfigureAwait(false);
 
             var itemResult = new BatchItemResult(taskId, input.SourcePath, BatchItemState.Succeeded, result, null, null);
             progress?.Report(new BatchProgress(taskId, BatchItemState.Succeeded, 1, itemResult, null, null));
@@ -126,9 +151,99 @@ public sealed class BatchRunner : IBatchRunner
         }
     }
 
+    /// <summary>
+    /// AI 后处理（<c>docs/ai-postprocess-design.md</c> §11）：只在开启时调用；失败一律 fail-open——
+    /// 保留识别原文并追加一条警告，任务仍算成功（AI 不得让识别结果失效）。
+    /// 进度复用 <see cref="OcrStage.Postprocess"/>，并映射到任务进度的末段（识别占前
+    /// <see cref="RecognitionShare"/>），与识别阶段合并成一条连续进度。
+    /// </summary>
+    private async Task<OcrResult> ApplyAiPostProcessAsync(
+        string taskId,
+        string sourcePath,
+        OcrResult result,
+        AiPostProcessOptions? aiOptions,
+        IProgress<BatchProgress>? progress,
+        CancellationToken token)
+    {
+        if (aiOptions is not { Enabled: true })
+        {
+            return result;
+        }
+
+        try
+        {
+            // AI 校验的 0.05→1.0 映射到任务进度的 85%→100%，与识别段合并成一条连续进度。
+            var aiProgress = new Progress<OcrProgress>(value => progress?.Report(new BatchProgress(
+                taskId,
+                BatchItemState.Running,
+                RecognitionShare + (Math.Clamp(value.Progress, 0, 1) * (1 - RecognitionShare)),
+                null,
+                null,
+                null,
+                value.Stage)));
+
+            var outcome = await _aiPostProcessor
+                .ProcessAsync(new AiPostProcessRequest(result, aiOptions), aiProgress, token)
+                .ConfigureAwait(false);
+
+            ReportAiSummary(outcome);
+            return MergeWarnings(outcome.Result, outcome.Warnings);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // 只记文案键/状态码，不记响应正文（规范 §9：日志不得包含原文）。
+            _logger.LogWarning(
+                "AI 后处理失败（{Reason}），保留识别原文：{Path}",
+                ex is AiPostProcessException failure ? failure.MessageKey : ex.GetType().Name,
+                sourcePath);
+
+            // 超时单独一条文案（设计 §5：超时回退原文）；其余统一按「未生效」处理。
+            var messageKey = ex is AiPostProcessException { Reason: AiPostProcessError.Timeout }
+                ? "AiPostProcess.Warning.Timeout"
+                : "AiPostProcess.Warning.Failed";
+
+            return MergeWarnings(result,
+            [
+                new OcrWarning(OcrWarningLevel.Warning, messageKey, messageKey, null)
+            ]);
+        }
+    }
+
+    /// <summary>
+    /// 任务日志页每任务一条汇总（设计 §13）：只记接受/拒绝计数，不记原文；
+    /// 片级失败已由 <see cref="AiPostProcessOutcome.Warnings"/> 记入结果警告。
+    /// </summary>
+    private void ReportAiSummary(AiPostProcessOutcome outcome)
+    {
+        var rejected = outcome.Decisions.Count(decision => decision.Outcome == AiBlockOutcome.Rejected);
+        var accepted = outcome.Decisions.Count - rejected;
+
+        // 只经 ITaskLogService 落一次：它自己会写文件日志，这里再写 _logger 会重复一条。
+        if (outcome.Decisions.Count > 0)
+        {
+            _taskLog.Write(TaskLogLevel.Info, "Log.AiPostProcess.Summary", accepted, rejected);
+        }
+    }
+
+    private static OcrResult MergeWarnings(OcrResult result, IReadOnlyList<OcrWarning> warnings) =>
+        warnings.Count == 0
+            ? result
+            : result with { Warnings = [.. result.Warnings, .. warnings] };
+
     private static string CreateTaskId(OcrTaskInput input) =>
         string.IsNullOrWhiteSpace(input.SourcePath) ? Guid.NewGuid().ToString("N") : input.SourcePath;
 
     private static string FirstNonEmpty(params string?[] values) =>
         values.FirstOrDefault(value => !string.IsNullOrWhiteSpace(value)) ?? ParameterMergeService.FallbackEngineId;
+
+    /// <summary>
+    /// 与 <c>AiPostProcessor</c> 的短路条件一致：任务未开启 AI、或未配置模型时不会上报校验进度，
+    /// 这时识别独占整条任务进度，避免进度条停在中途等一个不会出现的阶段。
+    /// </summary>
+    private static bool WillRunAiPostProcess(AiPostProcessOptions? ai) =>
+        ai is { Enabled: true } && !string.IsNullOrWhiteSpace(ai.Model);
 }

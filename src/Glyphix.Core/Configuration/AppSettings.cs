@@ -1,3 +1,5 @@
+using Glyphix.Core.Domain;
+
 namespace Glyphix.Core.Configuration;
 
 /// <summary>代理模式（设计文档 §13.2）。</summary>
@@ -27,6 +29,161 @@ public sealed record ProxySettings
 
     /// <summary>是否使用代理认证；默认 false，凭证不落配置文件。</summary>
     public bool UseAuthentication { get; init; }
+}
+
+/// <summary>
+/// 一套可独立配置的模型接入（多平台：OpenAI 兼容端点 + 模型 + 独立密钥）。
+/// <see cref="Id"/> 是稳定标识：改名不影响密钥键名与「当前接入」的指向。
+/// </summary>
+public sealed record AiProviderSettings
+{
+    /// <summary>稳定标识；创建后不再变化，密钥键名由它推导。</summary>
+    public string Id { get; init; } = string.Empty;
+
+    /// <summary>显示名，用户可改。</summary>
+    public string Name { get; init; } = string.Empty;
+
+    /// <summary>平台预设键（openai / deepseek / dashscope / zhipu / moonshot / ollama / custom）。</summary>
+    public string Platform { get; init; } = "openai";
+
+    /// <summary>OpenAI 兼容端点（不含 <c>/chat/completions</c>）。</summary>
+    public string BaseUrl { get; init; } = "https://api.openai.com/v1";
+
+    /// <summary>模型名；为空视为未配置，运行时自动降级为关闭。</summary>
+    public string Model { get; init; } = string.Empty;
+
+    /// <summary>收敛空值/空白（配置可能被手改或来自旧版本）。</summary>
+    public AiProviderSettings Normalize(string fallbackId) => this with
+    {
+        Id = string.IsNullOrWhiteSpace(Id) ? fallbackId : Id.Trim(),
+        Name = string.IsNullOrWhiteSpace(Name) ? "OpenAI" : Name.Trim(),
+        Platform = string.IsNullOrWhiteSpace(Platform) ? "openai" : Platform.Trim(),
+        BaseUrl = string.IsNullOrWhiteSpace(BaseUrl) ? "https://api.openai.com/v1" : BaseUrl.Trim(),
+        Model = Model?.Trim() ?? string.Empty
+    };
+}
+
+/// <summary>
+/// AI 后处理（在线大模型）配置（设计见 <c>docs/ai-postprocess-design.md</c> §10.1）。
+/// 支持多平台接入：<see cref="Providers"/> 每项对应一套端点/模型/密钥，<see cref="ActiveProviderId"/> 决定实际使用哪一套。
+/// API Key 不在此处：走 <c>ISecretStore</c>，键名见 <see cref="AiProviderSecretKey"/>。
+/// </summary>
+public sealed record AiPostProcessSettings
+{
+    /// <summary>旧版单接入的密钥键名；值本身不落配置文件与日志。</summary>
+    public const string ApiKeySecretKey = AiProviderSecretKey.Legacy;
+
+    /// <summary>多平台接入列表；为空时回退到旧版单接入字段（<see cref="BaseUrl"/> / <see cref="Model"/>）。</summary>
+    public IReadOnlyList<AiProviderSettings> Providers { get; init; } = [];
+
+    /// <summary>当前生效的接入 Id；为空或找不到时取第一项。</summary>
+    public string? ActiveProviderId { get; init; }
+
+    /// <summary>旧版单接入端点：保留做迁移与回退，规范化后与接入列表里的对应项一致。</summary>
+    public string BaseUrl { get; init; } = "https://api.openai.com/v1";
+
+    /// <summary>旧版单接入模型：保留做迁移与回退。</summary>
+    public string Model { get; init; } = string.Empty;
+
+    /// <summary>单片请求超时（秒）。</summary>
+    public int TimeoutSeconds { get; init; } = 60;
+
+    /// <summary>在线调用全局并发上限。</summary>
+    public int MaxConcurrency { get; init; } = 1;
+
+    /// <summary>只处理 confidence ≤ 该值的块；1.0 = 全部处理。</summary>
+    public double ConfidenceThreshold { get; init; } = 1.0;
+
+    /// <summary>单片块数上限。</summary>
+    public int MaxBlocksPerChunk { get; init; } = 20;
+
+    /// <summary>单片字符数上限。</summary>
+    public int MaxCharsPerChunk { get; init; } = 2000;
+
+    /// <summary>允许的字符丢失率（0.01 = 1%）。</summary>
+    public double MaxCharacterLossRatio { get; init; } = 0.01;
+
+    /// <summary>内存中保留原文摘要供对照（不导出）。</summary>
+    public bool PreserveOriginal { get; init; } = true;
+
+    /// <summary>当前生效的接入；没有任何接入时返回 null（回退到旧版单接入字段）。</summary>
+    public AiProviderSettings? ResolveActiveProvider()
+    {
+        if (Providers is not { Count: > 0 } providers)
+        {
+            return null;
+        }
+
+        return providers.FirstOrDefault(provider =>
+                   string.Equals(provider.Id, ActiveProviderId, StringComparison.Ordinal))
+               ?? providers[0];
+    }
+
+    /// <summary>
+    /// 把配置映射为任务快照用的选项对象：端点/模型/密钥键名都取当前接入。
+    /// <see cref="AiPostProcessOptions.Enabled"/> 恒为 true——是否真的调用由各任务的
+    /// <see cref="Domain.OcrTaskInput.AiPostProcess"/> 决定，这里只负责「能不能用」。
+    /// </summary>
+    public AiPostProcessOptions ToOptions()
+    {
+        var provider = ResolveActiveProvider();
+        return new()
+        {
+            Enabled = true,
+            BaseUrl = provider?.BaseUrl ?? BaseUrl,
+            Model = provider?.Model ?? Model,
+            ApiKeySecretKey = provider is null ? AiProviderSecretKey.Legacy : AiProviderSecretKey.For(provider.Id),
+            TimeoutSeconds = TimeoutSeconds,
+            MaxConcurrency = MaxConcurrency,
+            ConfidenceThreshold = ConfidenceThreshold,
+            MaxBlocksPerChunk = MaxBlocksPerChunk,
+            MaxCharsPerChunk = MaxCharsPerChunk,
+            MaxCharacterLossRatio = MaxCharacterLossRatio,
+            PreserveOriginal = PreserveOriginal
+        };
+    }
+
+    /// <summary>收敛非法值（配置可能被手改或来自旧版本），越界一律夹到安全区间；顺带补齐接入列表。</summary>
+    public AiPostProcessSettings Normalize()
+    {
+        var baseUrl = string.IsNullOrWhiteSpace(BaseUrl) ? "https://api.openai.com/v1" : BaseUrl.Trim();
+        var model = Model?.Trim() ?? string.Empty;
+
+        var providers = (Providers is { Count: > 0 } list ? list : [])
+            .Where(provider => provider is not null)
+            .Select((provider, index) => provider.Normalize($"provider-{index + 1}"))
+            .ToList();
+
+        if (providers.Count == 0)
+        {
+            // 旧版只有一个接入：合成一条并沿用旧密钥键名，升级后不必重新填写 API Key。
+            providers.Add(new AiProviderSettings
+            {
+                Id = AiProviderSecretKey.LegacyProviderId,
+                Name = "OpenAI",
+                Platform = "openai",
+                BaseUrl = baseUrl,
+                Model = model
+            });
+        }
+
+        return this with
+        {
+            BaseUrl = baseUrl,
+            Model = model,
+            Providers = providers,
+            ActiveProviderId = providers.Any(provider =>
+                                   string.Equals(provider.Id, ActiveProviderId, StringComparison.Ordinal))
+                ? ActiveProviderId
+                : providers[0].Id,
+            TimeoutSeconds = Math.Clamp(TimeoutSeconds, 5, 600),
+            MaxConcurrency = Math.Clamp(MaxConcurrency, 1, 4),
+            ConfidenceThreshold = Math.Clamp(ConfidenceThreshold, 0, 1),
+            MaxBlocksPerChunk = Math.Clamp(MaxBlocksPerChunk, 1, 100),
+            MaxCharsPerChunk = Math.Clamp(MaxCharsPerChunk, 200, 20_000),
+            MaxCharacterLossRatio = Math.Clamp(MaxCharacterLossRatio, 0, 0.5)
+        };
+    }
 }
 
 /// <summary>主窗口位置尺寸；null 表示居中（设计文档 §17）。</summary>
@@ -91,18 +248,25 @@ public sealed class AppSettings
     /// <summary>主窗口位置尺寸；null = 居中。</summary>
     public WindowPlacement? MainWindowPlacement { get; set; }
 
+    /// <summary>AI 后处理配置；默认关闭。</summary>
+    public AiPostProcessSettings AiPostProcess { get; set; } = new();
+
     /// <summary>默认并发上限，避免端侧资源争抢（设计文档 §14.3）。</summary>
     public const int MaxConcurrencyLimit = 3;
 
     /// <summary>当前配置版本。旧版配置（缺字段）会在加载时做一次性迁移。</summary>
-    public const int CurrentSettingsVersion = 1;
+    /// <remarks>
+    /// v2 新增 AI 后处理分节（默认关闭），不改变任何既有字段语义；
+    /// v3 把 AI 单接入字段迁移为多平台接入列表（沿用原端点/模型/密钥键名）。
+    /// </remarks>
+    public const int CurrentSettingsVersion = 3;
 
     /// <summary>配置版本；null 表示升级前写入的旧配置。</summary>
     public int? SettingsVersion { get; set; }
 
     /// <summary>
-    /// 一次性配置迁移：旧版默认跟随系统代理，现改为默认直连（避免系统全局代理干扰下载）。
-    /// 只迁移一次，用户之后仍可在设置里改回系统代理或手动。
+    /// 逐级配置迁移。每段只在「从更旧版本升级」时执行一次，
+    /// 避免已升级用户主动改回的选项在下次启动时又被覆盖。
     /// </summary>
     public void Migrate()
     {
@@ -111,9 +275,24 @@ public sealed class AppSettings
             return;
         }
 
-        if (Proxy.Mode == ProxyMode.System)
+        var version = SettingsVersion ?? 0;
+
+        // v1：旧版默认跟随系统代理，现改为默认直连（避免系统全局代理干扰下载）。
+        if (version < 1 && Proxy.Mode == ProxyMode.System)
         {
             Proxy = Proxy with { Mode = ProxyMode.None };
+        }
+
+        // v2：补齐 AI 后处理分节（老配置没有该节点时为默认值，保持关闭）。
+        if (version < 2)
+        {
+            AiPostProcess = (AiPostProcess ?? new AiPostProcessSettings()).Normalize();
+        }
+
+        // v3：AI 支持多平台接入：旧版单接入（端点 + 模型）迁移成接入列表的第一项，沿用旧密钥键名。
+        if (version < 3)
+        {
+            AiPostProcess = (AiPostProcess ?? new AiPostProcessSettings()).Normalize();
         }
 
         SettingsVersion = CurrentSettingsVersion;

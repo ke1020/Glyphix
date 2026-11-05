@@ -1,8 +1,12 @@
 using Glyphix.Core.Domain;
+using Glyphix.Core.Services;
 
 namespace Glyphix.Media.PpLayout;
 
-/// <summary>版面检测结果：标签、IR 类型、页面像素框、置信度与阅读顺序。</summary>
+/// <summary>
+/// 版面检测结果：标签、IR 类型、页面像素框、置信度与阅读顺序。
+/// <para><see cref="Order"/> 由解码阶段按几何位置（XY-cut）算出并归一化为 1..n，模型自身的行序不参与。</para>
+/// </summary>
 internal sealed record PpDocLayoutBox(
     string Label,
     OcrBlockKind Kind,
@@ -17,7 +21,8 @@ internal sealed record PpDocLayoutBox(
 /// <summary>
 /// PP-DocLayoutV3 的后处理：导出的 <c>inference.onnx</c> 已内置 NMS，
 /// 输出为 <c>[N, C]</c> 检测表，每行 <c>[class_id, score, x1, y1, x2, y2, ...]</c>，
-/// 坐标为相对 800×800 输入的归一化值（xyxy）。这里按阈值过滤、映射到页面像素并排阅读顺序。
+/// 坐标为相对 800×800 输入的归一化值（xyxy）。这里按阈值过滤、映射到页面像素，
+/// 再按几何位置重排成阅读顺序（模型行序不代表阅读顺序）。
 /// </summary>
 internal static class PpDocLayoutDecoder
 {
@@ -83,18 +88,25 @@ internal static class PpDocLayoutDecoder
             return [];
         }
 
-        // 模型已按分数降序输出；阅读顺序按页面自上而下、自左而右重排。
-        accepted.Sort((left, right) =>
-        {
-            var byTop = left.Y.CompareTo(right.Y);
-            return byTop != 0 ? byTop : left.X.CompareTo(right.X);
-        });
+        // PP-DocLayoutV3 的检测行顺序**不是**阅读顺序：检测头按置信度/NMS 出框，直接沿用会让页眉夹在
+        // 正文中间、双栏交错。这里用 XY-cut 按几何位置重排（先切栏、再切段，通栏元素天然成为段边界）。
+        var sequence = LayoutReadingOrder.Order(
+            [.. accepted.Select(box => new LayoutReadingOrder.Box(box.X, box.Y, box.Width, box.Height))]);
 
-        for (var index = 0; index < accepted.Count; index++)
+        // 页眉/页脚/脚注再显式固定到首尾，与预览侧「辅助块不参与排序」的约束保持一致：
+        // 页脚紧贴末段、中间没有空白带时，XY-cut 会把它留在正文里。
+        var ordered = sequence.Select(index => accepted[index]).ToArray();
+        var boxes = new List<PpDocLayoutBox>(ordered.Length);
+        boxes.AddRange(ordered.Where(box => box.Kind == OcrBlockKind.Header));
+        boxes.AddRange(ordered.Where(box => box.Kind
+            is not (OcrBlockKind.Header or OcrBlockKind.Footer or OcrBlockKind.Footnote)));
+        boxes.AddRange(ordered.Where(box => box.Kind is OcrBlockKind.Footer or OcrBlockKind.Footnote));
+
+        for (var index = 0; index < boxes.Count; index++)
         {
-            accepted[index] = accepted[index] with { Order = index + 1 };
+            boxes[index] = boxes[index] with { Order = index + 1 };
         }
 
-        return accepted;
+        return boxes;
     }
 }

@@ -1,11 +1,16 @@
 namespace Glyphix.Core.Domain;
 
 /// <summary>单条识别任务输入（设计文档 §9.2）。</summary>
+/// <param name="AiPostProcess">
+/// 任务级 AI 后处理开关：是否对这一条任务调用在线模型校对。
+/// 默认关闭（隐私优先）；端点/模型/密钥等参数仍来自批次快照 <see cref="BatchOptions.AiPostProcess"/>。
+/// </param>
 public sealed record OcrTaskInput(
     string SourcePath,
     string? Language,
     string? EngineId,
-    OcrParameterOverride? Override);
+    OcrParameterOverride? Override,
+    bool AiPostProcess = false);
 
 /// <summary>参数覆盖；可空字段语义为“未覆盖”，禁止用空字符串冒充。</summary>
 public sealed record OcrParameterOverride(
@@ -16,12 +21,18 @@ public sealed record OcrParameterOverride(
     string? OutputFormatHint = null);
 
 /// <summary>批次参数（设计文档 §9.2）。</summary>
+/// <param name="AiPostProcess">
+/// AI 后处理连接参数快照（端点/模型/超时等）；是否真的调用由每条任务的
+/// <see cref="OcrTaskInput.AiPostProcess"/> 决定。作为批次参数的一部分在任务开始时确定，
+/// 运行中改设置不影响已开始的批次。
+/// </param>
 public sealed record BatchOptions(
     string DefaultEngineId,
     string DefaultLanguage,
     bool PreserveLayout,
     int MaxConcurrency,
-    IReadOnlyDictionary<string, string> EngineOptions);
+    IReadOnlyDictionary<string, string> EngineOptions,
+    AiPostProcessOptions? AiPostProcess = null);
 
 /// <summary>合并后的最终生效参数。</summary>
 public sealed record EffectiveOcrParameters(
@@ -79,6 +90,12 @@ public sealed record OcrBlock(
 
     /// <summary>AI 无法确定、保留原文的块（规范 §4.4）。</summary>
     public bool Uncertain { get; init; }
+
+    /// <summary>
+    /// AI 改写前的原文（设计 §10.1 <c>PreserveOriginal</c>）：仅内存供对照，不导出。
+    /// 为空表示未被 AI 改写本块文本，或该批次关闭了保留原文。
+    /// </summary>
+    public string? OriginalText { get; init; }
 
     /// <summary>列表项；非空时优先按其渲染（规范 §5.1）。</summary>
     public IReadOnlyList<string>? Items { get; init; }

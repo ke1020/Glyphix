@@ -100,6 +100,7 @@ public sealed class BatchTaskItemStatusTests
         _ => { },
         _ => { },
         _ => { },
+        _ => { },
         new StubLocalizer());
 
     private sealed class StubLocalizer : ILocalizer

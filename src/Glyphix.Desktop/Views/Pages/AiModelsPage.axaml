@@ -1,0 +1,190 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:behaviors="using:Glyphix.Desktop.Behaviors"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.AiModelsPage"
+             x:DataType="vm:AiModelsViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+
+    <!-- 页头：新增接入 -->
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+      <StackPanel>
+        <TextBlock Text="{Binding Title}" Classes="page-title" />
+        <TextBlock Text="{Binding Description}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="primary" VerticalAlignment="Center"
+              Command="{Binding AddProviderCommand}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+          <icons:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding AddProviderLabel}" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </Grid>
+
+    <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16">
+
+      <!-- 接入列表：一行一套端点 + 模型，标签标出「当前」；高度随内容，最多撑到行底 -->
+      <Border Grid.Column="0" Classes="card" Padding="12" VerticalAlignment="Top">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="2,0,2,10">
+            <TextBlock Text="{Binding ProvidersTitle}" Classes="card-title" FontSize="13"
+                       VerticalAlignment="Center" />
+            <Button Grid.Column="1" Classes="icon sm close"
+                    Command="{Binding RemoveProviderCommand}"
+                    IsEnabled="{Binding HasSelectedProvider}"
+                    ToolTip.Tip="{Binding RemoveProviderLabel}">
+              <icons:SymbolIcon Symbol="Delete" FontSize="13" />
+            </Button>
+          </Grid>
+
+          <ListBox ItemsSource="{Binding Providers}"
+                   SelectedItem="{Binding SelectedProvider, Mode=TwoWay}"
+                   Background="Transparent" BorderThickness="0" Padding="0"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="Padding" Value="9,7" />
+                <Setter Property="Margin" Value="0,0,0,4" />
+                <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:AiProviderItemViewModel">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="{Binding Name}" FontSize="12.5" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" behaviors:OverflowToolTip.IsEnabled="True" />
+                    <TextBlock Text="{Binding Meta}" Classes="stat-caption" TextTrimming="CharacterEllipsis"
+                               behaviors:OverflowToolTip.IsEnabled="True" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Classes="chip accent" VerticalAlignment="Center"
+                          IsVisible="{Binding IsActive}">
+                    <TextBlock Text="{Binding ActiveText}" Foreground="{DynamicResource Accent}" />
+                  </Border>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- 右侧：接入配置 + 运行参数 + 全局开关提示 -->
+      <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="14">
+
+          <Border Classes="card" Padding="16">
+            <StackPanel Spacing="12" IsEnabled="{Binding HasSelectedProvider}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding EditorTitle}" Classes="card-title" FontSize="13"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="primary sm" Content="{Binding SetActiveLabel}"
+                        Command="{Binding SetActiveProviderCommand}"
+                        IsEnabled="{Binding CanSetActive}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding PlatformLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                          ItemsSource="{Binding PlatformOptions}"
+                          SelectedItem="{Binding SelectedPlatform, Mode=TwoWay}">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:AiPlatformPreset">
+                      <TextBlock Text="{Binding Name}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding NameLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding EditorName}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding BaseUrlLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding EditorBaseUrl}"
+                         PlaceholderText="https://api.openai.com/v1" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding ModelLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Text="{Binding EditorModel}" PlaceholderText="gpt-4o-mini" />
+              </Grid>
+
+              <Border Classes="divider" />
+
+              <!-- API Key：每个接入一条独立密钥，只写不回显，值存系统凭证库 -->
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding ApiKeyLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <TextBox PasswordChar="•" Text="{Binding ApiKeyInput}"
+                           PlaceholderText="{Binding ApiKeyPlaceholder}" />
+                  <Button Grid.Column="1" Classes="sm" Content="{Binding SaveKeyLabel}"
+                          Command="{Binding SaveApiKeyCommand}" />
+                  <Button Grid.Column="2" Classes="sm ghost" Content="{Binding ClearKeyLabel}"
+                          Command="{Binding ClearApiKeyCommand}" />
+                </Grid>
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Grid.Column="1" Text="{Binding KeyStatus}" Classes="stat-caption"
+                           VerticalAlignment="Center" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding TestLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <TextBlock Text="{Binding TestStatus}" Classes="stat-caption"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <Button Grid.Column="1" Classes="sm" Content="{Binding TestLabel}"
+                          Command="{Binding TestConnectionCommand}"
+                          IsEnabled="{Binding !IsTesting}" />
+                </Grid>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 运行参数：所有接入共用，与平台无关 -->
+          <Border Classes="card" Padding="16">
+            <StackPanel Spacing="12">
+              <TextBlock Text="{Binding RuntimeTitle}" Classes="card-title" FontSize="13" />
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding TimeoutLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Width="96" HorizontalAlignment="Left" Text="{Binding Timeout}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding MaxConcurrencyLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <ComboBox Grid.Column="1" Width="96" HorizontalAlignment="Left"
+                          ItemsSource="{Binding ConcurrencyOptions}"
+                          SelectedItem="{Binding MaxConcurrency, Mode=TwoWay}" />
+              </Grid>
+
+              <Grid ColumnDefinitions="120,*" ColumnSpacing="12" MinHeight="32">
+                <TextBlock Text="{Binding ConfidenceThresholdLabel}" Classes="setting-label" VerticalAlignment="Center" />
+                <TextBox Grid.Column="1" Width="96" HorizontalAlignment="Left"
+                         Text="{Binding ConfidenceThreshold}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- 隐私说明：AI 是否启用由每个任务的开关决定 -->
+          <Border Classes="notice">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <icons:SymbolIcon Symbol="Warning" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <TextBlock Grid.Column="1" Text="{Binding PrivacyNotice}" TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+</UserControl>

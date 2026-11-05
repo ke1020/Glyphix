@@ -482,6 +482,23 @@
     <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
   </Style>
 
+  <!-- 长文本提示：限宽 + 换行，否则「原文」整段会被拉成一条超宽气泡（看不全或越出屏幕） -->
+  <Style Selector="ToolTip">
+    <Setter Property="MaxWidth" Value="420" />
+  </Style>
+
+  <Style Selector="ToolTip TextBlock">
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- 来源徽标：AI 改写用强调色高亮，其余来源（OCR/人工）保持弱化灰。
+       AI 徽标带「原文」悬浮提示，用帮助光标提示这里有可看的内容。 -->
+  <Style Selector="TextBlock.stat-caption.ai">
+    <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
   <Style Selector="TextBlock.accent">
     <Setter Property="Foreground" Value="{DynamicResource Accent}" />
   </Style>
@@ -518,6 +535,21 @@
   <Style Selector="Border.divider">
     <Setter Property="Background" Value="{DynamicResource Stroke}" />
     <Setter Property="Height" Value="1" />
+  </Style>
+
+  <!--
+    浮层（Flyout）统一表面：Fluent 默认用 Popup 自己的灰底，与卡片不在同一层级，
+    暗色下还会露出偏亮的系统色。这里统一成「比卡片再上浮一层」：
+    BgOverlay 底 + 强描边 + 卡片圆角，四周留 14 内边距，弹层内容不必自己补边距。
+    （FlyoutPresenter 没有 BoxShadow 属性，投影由控件模板内的 Border 决定，这里不去改模板。）
+    放在应用级样式里才能盖过 ControlTheme 的 Setter（见 .ai/控件主题覆盖约定 §1 推论 3）。
+  -->
+  <Style Selector="FlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource BgOverlay}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource StrokeStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
+    <Setter Property="Padding" Value="14" />
   </Style>
 
   <!-- 原型 .chip：高 20、水平内边距 9、字号 10.5、muted 文字、sunken 底 + 1px 描边 -->
@@ -778,14 +810,29 @@
     </Style.Animations>
   </Style>
 
-  <!-- 结果预览行：低置信度用 WarnSoft 高亮（设计文档 §15.1） -->
+  <!-- 结果预览行/分块卡片：卡片底色 + 左侧状态条；低置信度用中性底 + Warn 竖条，选中用 AccentSoft（设计文档 §15.1） -->
   <Style Selector="Border.preview-line">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource BgCard}" />
+    <!-- 左侧 3px 状态条常驻但默认透明：不同状态切换时不改变布局，避免列表抖动 -->
+    <Setter Property="BorderThickness" Value="3,0,0,0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
   </Style>
 
+  <Style Selector="Border.preview-line:pointerover">
+    <Setter Property="Background" Value="{DynamicResource BgHover}" />
+  </Style>
+
+  <!-- 低置信度：中性凹陷底 + 左侧 Warn 竖条，不再整块铺土黄底色（与 HTML 视图 .block.low 保持一致） -->
   <Style Selector="Border.preview-line.low">
-    <Setter Property="Background" Value="{DynamicResource WarnSoft}" />
+    <Setter Property="Background" Value="{DynamicResource BgSunken}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Warn}" />
+  </Style>
+
+  <!-- 选中态放在 low / pointerover 之后：同时命中时以选中色为准 -->
+  <Style Selector="Border.preview-line.active">
+    <Setter Property="Background" Value="{DynamicResource AccentSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
   </Style>
 
   <!-- ===== 按钮 ===== -->
