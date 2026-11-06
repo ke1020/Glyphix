@@ -155,11 +155,6 @@ public sealed class MainViewModel : ViewModelBase
         {
             item.IsActive = ReferenceEquals(item, SelectedNav);
         }
-
-        if (string.Equals(page, NavigationPages.Engine, StringComparison.Ordinal))
-        {
-            EngineCenter.UpdateProxyNotice();
-        }
     }
 
     public void UpdateBadge()

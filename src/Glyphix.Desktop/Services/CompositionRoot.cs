@@ -34,6 +34,11 @@ public static class CompositionRoot
         services.AddGlyphixCore();
         services.AddGlyphixPlatform();
 
+        // 全局配置随应用分发（appconfig.json）：部署方指定外部链接等只读设置，与用户级 settings.json 分离。
+        var appConfigStore = new JsonAppConfigStore(
+            JsonAppConfigStore.DefaultPath, loggerFactory.CreateLogger<JsonAppConfigStore>());
+        services.AddSingleton<IAppConfigStore>(appConfigStore);
+
         var settingsStore = new JsonSettingsStore(paths, loggerFactory.CreateLogger<JsonSettingsStore>());
         services.AddSingleton<ISettingsStore>(settingsStore);
 

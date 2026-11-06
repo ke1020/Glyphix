@@ -16,7 +16,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Glyphix.Desktop.ViewModels;
 
-/// <summary>设置页：语言/主题/默认引擎/代理/清单源/存储/更新，全部即时生效并落盘。</summary>
+/// <summary>设置页：语言/主题/默认引擎/代理/存储/更新，全部即时生效并落盘。</summary>
 public sealed class SettingsViewModel : ViewModelBase
 {
     private readonly ISettingsStore _settings;
@@ -29,7 +29,6 @@ public sealed class SettingsViewModel : ViewModelBase
     private readonly IUpdateService _update;
     private readonly IThemeService _themeService;
     private readonly ThemeManager _themeManager;
-    private readonly AiOptions _aiOptions;
     private readonly ILogger<SettingsViewModel> _logger;
 
     private AppSettings Settings => _settings.Current;
@@ -46,8 +45,6 @@ public sealed class SettingsViewModel : ViewModelBase
     private bool _useProxyAuthentication;
     private string _proxyError = string.Empty;
     private string _proxyStatus = string.Empty;
-    private string _catalogSource = string.Empty;
-    private string _catalogSourceStatus = string.Empty;
     private FormatOption? _selectedExportFormat;
     private bool _checkUpdatesOnStartup = true;
     private bool _debugMode;
@@ -65,7 +62,6 @@ public sealed class SettingsViewModel : ViewModelBase
         IUpdateService update,
         IThemeService themeService,
         ThemeManager themeManager,
-        AiOptions aiOptions,
         ILocalizer localizer,
         ILogger<SettingsViewModel> logger)
         : base(localizer)
@@ -80,12 +76,10 @@ public sealed class SettingsViewModel : ViewModelBase
         _update = update;
         _themeService = themeService;
         _themeManager = themeManager;
-        _aiOptions = aiOptions;
         _logger = logger;
 
         OpenModelDirectoryCommand = new AsyncRelayCommand(() => OpenFolderAsync(_paths.ModelDirectory));
         OpenLogDirectoryCommand = new AsyncRelayCommand(() => OpenFolderAsync(_paths.LogDirectory));
-        RestoreCatalogSourceCommand = new AsyncRelayCommand(RestoreCatalogSourceAsync);
         CheckUpdateCommand = new AsyncRelayCommand(CheckUpdateAsync);
         ResetProxyCommand = new RelayCommand(ResetProxy);
 
@@ -124,8 +118,6 @@ public sealed class SettingsViewModel : ViewModelBase
     public IAsyncRelayCommand OpenModelDirectoryCommand { get; }
 
     public IAsyncRelayCommand OpenLogDirectoryCommand { get; }
-
-    public IAsyncRelayCommand RestoreCatalogSourceCommand { get; }
 
     public IAsyncRelayCommand CheckUpdateCommand { get; }
 
@@ -167,15 +159,11 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public string ExportFormatLabel => L("Settings.Storage.DefaultExportFormat");
 
-    public string CatalogSourceLabel => L("Settings.Storage.CatalogSource");
-
     public string CheckUpdatesLabel => L("Settings.Update.CheckOnStartup");
 
     public string CurrentVersionLabel => L("Settings.Update.CurrentVersion");
 
     public string OpenLabel => L("Settings.Storage.Open");
-
-    public string RestoreDefaultLabel => L("Settings.Storage.RestoreDefault");
 
     public string ResetProxyLabel => L("Settings.Proxy.Reset");
 
@@ -186,8 +174,6 @@ public sealed class SettingsViewModel : ViewModelBase
     public string ProxyPortPlaceholder => L("Settings.Proxy.PortPlaceholder");
 
     public string ProxyNoProxyPlaceholder => L("Settings.Proxy.NoProxyPlaceholder");
-
-    public string CatalogSourcePlaceholder => L("Settings.Storage.CatalogSourcePlaceholder");
 
     public string ProxyAuthHint => L("Settings.Proxy.AuthHint");
 
@@ -368,30 +354,6 @@ public sealed class SettingsViewModel : ViewModelBase
         private set => SetProperty(ref _proxyStatus, value);
     }
 
-    public string CatalogSource
-    {
-        get => _catalogSource;
-        set
-        {
-            if (!SetProperty(ref _catalogSource, value))
-            {
-                return;
-            }
-
-            var normalized = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            Settings.CatalogSource = normalized;
-            _aiOptions.CatalogSourceOverride = normalized;
-            SaveSettings();
-            _ = RefreshCatalogSourceStatusAsync();
-        }
-    }
-
-    public string CatalogSourceStatus
-    {
-        get => _catalogSourceStatus;
-        private set => SetProperty(ref _catalogSourceStatus, value);
-    }
-
     public FormatOption? SelectedExportFormat
     {
         get => _selectedExportFormat;
@@ -464,7 +426,6 @@ public sealed class SettingsViewModel : ViewModelBase
         _log.Write(TaskLogLevel.Info, "Log.Settings.ThemeProbed", systemTheme.ToString());
 
         await RefreshProxyStatusAsync().ConfigureAwait(true);
-        await RefreshCatalogSourceStatusAsync().ConfigureAwait(true);
 
         if (Settings.CheckUpdatesOnStartup)
         {
@@ -537,7 +498,6 @@ public sealed class SettingsViewModel : ViewModelBase
         _proxyPort = Settings.Proxy.Port?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         _proxyNoProxy = Settings.Proxy.NoProxy ?? string.Empty;
         _useProxyAuthentication = Settings.Proxy.UseAuthentication;
-        _catalogSource = Settings.CatalogSource ?? string.Empty;
         _selectedExportFormat = ExportFormats.FirstOrDefault(option =>
             string.Equals(option.Code, Settings.LastExportFormat, StringComparison.OrdinalIgnoreCase)) ?? ExportFormats[0];
         _checkUpdatesOnStartup = Settings.CheckUpdatesOnStartup;
@@ -552,7 +512,6 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ProxyPort));
         OnPropertyChanged(nameof(ProxyNoProxy));
         OnPropertyChanged(nameof(UseProxyAuthentication));
-        OnPropertyChanged(nameof(CatalogSource));
         OnPropertyChanged(nameof(SelectedExportFormat));
         OnPropertyChanged(nameof(CheckUpdatesOnStartup));
         OnPropertyChanged(nameof(DebugMode));
@@ -594,25 +553,6 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
-    private async Task RefreshCatalogSourceStatusAsync()
-    {
-        await Task.CompletedTask.ConfigureAwait(true);
-        CatalogSourceStatus = string.IsNullOrWhiteSpace(Settings.CatalogSource)
-            ? L("Settings.Storage.CatalogSourceDefault")
-            : F("Settings.Storage.CatalogSourceCurrent", Settings.CatalogSource);
-    }
-
-    private async Task RestoreCatalogSourceAsync()
-    {
-        _aiOptions.CatalogSourceOverride = null;
-        Settings.CatalogSource = null;
-        SaveSettings();
-        _catalogSource = string.Empty;
-        OnPropertyChanged(nameof(CatalogSource));
-        await RefreshCatalogSourceStatusAsync().ConfigureAwait(true);
-        _toast.Show("Toast.CatalogSourceReset", ToastLevel.Success);
-    }
-
     private async Task CheckUpdateAsync()
     {
         try
@@ -648,7 +588,6 @@ public sealed class SettingsViewModel : ViewModelBase
         BuildOptions();
         LoadFromSettings();
         _ = RefreshProxyStatusAsync();
-        _ = RefreshCatalogSourceStatusAsync();
 
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(Description));
@@ -670,11 +609,9 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModelDirectoryLabel));
         OnPropertyChanged(nameof(LogDirectoryLabel));
         OnPropertyChanged(nameof(ExportFormatLabel));
-        OnPropertyChanged(nameof(CatalogSourceLabel));
         OnPropertyChanged(nameof(CheckUpdatesLabel));
         OnPropertyChanged(nameof(CurrentVersionLabel));
         OnPropertyChanged(nameof(OpenLabel));
-        OnPropertyChanged(nameof(RestoreDefaultLabel));
         OnPropertyChanged(nameof(ResetProxyLabel));
         OnPropertyChanged(nameof(CheckNowLabel));
         OnPropertyChanged(nameof(DebugModeLabel));
@@ -683,7 +620,6 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ProxyHostPlaceholder));
         OnPropertyChanged(nameof(ProxyPortPlaceholder));
         OnPropertyChanged(nameof(ProxyNoProxyPlaceholder));
-        OnPropertyChanged(nameof(CatalogSourcePlaceholder));
         OnPropertyChanged(nameof(ProxyAuthHint));
         OnPropertyChanged(nameof(CurrentVersionText));
     }

@@ -202,24 +202,6 @@
                 </ComboBox.ItemTemplate>
               </ComboBox>
             </Grid>
-
-            <Border Classes="divider" />
-
-            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
-              <TextBlock Text="{Binding CatalogSourceLabel}" Classes="setting-label" VerticalAlignment="Center" />
-              <TextBox Grid.Column="1" Width="220" HorizontalAlignment="Right"
-                       Text="{Binding CatalogSource}" PlaceholderText="{Binding CatalogSourcePlaceholder}" />
-            </Grid>
-
-            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-                <TextBlock Text="{Binding CatalogSourceStatus}" Classes="stat-caption" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" MaxWidth="180"
-                           behaviors:OverflowToolTip.IsEnabled="True" />
-                <Button Classes="sm ghost" Content="{Binding RestoreDefaultLabel}"
-                        Command="{Binding RestoreCatalogSourceCommand}" />
-              </StackPanel>
-            </Grid>
           </StackPanel>
         </Border>
 

@@ -101,7 +101,6 @@
               <TextBlock Grid.Column="1" Text="{Binding BannerText}" TextWrapping="Wrap" />
               <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
                 <Button Classes="link" Content="{Binding RefreshLabel}" Command="{Binding RefreshCommand}" />
-                <Button Classes="link" Content="{Binding ChangeCatalogSourceLabel}" Command="{Binding ChangeCatalogSourceCommand}" />
                 <Button Classes="link" Content="{Binding OpenLogsLabel}" Command="{Binding OpenLogsCommand}" />
               </StackPanel>
             </Grid>
@@ -253,24 +252,30 @@
             </Grid>
           </Border>
 
-          <!-- 代理提示 -->
+          <!--
+            下载源提示：正文自动换行；第二行由「模型包可通过 + [模型包下载地址列表] + 获取……」拼成。
+            地址来自全局配置 appconfig.json：配置了就渲染成链接，没配置则同一短语按普通文案展示。
+          -->
           <Border Classes="notice">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-              <icons:SymbolIcon Symbol="Globe" FontSize="14" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding ProxyNotice}" Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Classes="link" Content="{Binding GoSettingsLabel}" Command="{Binding GoSettingsCommand}" />
+              <icons:SymbolIcon Symbol="Globe" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+              <StackPanel Grid.Column="1" Spacing="2">
+                <TextBlock Text="{Binding ProxyNoticeHead}" Classes="hint" TextWrapping="Wrap" />
+                <WrapPanel>
+                  <TextBlock Text="{Binding ProxyNoticeLead}" Classes="hint" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ModelPackagesLinkText}" Classes="hint" VerticalAlignment="Center"
+                             Margin="4,0" IsVisible="{Binding HasNoModelPackagesLink}" />
+                  <Button Classes="link" Content="{Binding ModelPackagesLinkText}"
+                          VerticalAlignment="Center" Margin="4,0"
+                          IsVisible="{Binding HasModelPackagesLink}"
+                          Command="{Binding OpenModelPackagesCommand}" />
+                  <TextBlock Text="{Binding ProxyNoticeTail}" Classes="hint" VerticalAlignment="Center" />
+                </WrapPanel>
+              </StackPanel>
+              <Button Grid.Column="2" Classes="link" Content="{Binding GoSettingsLabel}"
+                      VerticalAlignment="Top" Command="{Binding GoSettingsCommand}" />
             </Grid>
           </Border>
-
-          <!-- 清单源 -->
-          <Border Classes="notice">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-              <icons:SymbolIcon Symbol="Document" FontSize="14" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding CatalogSourceText}" Classes="hint" TextWrapping="Wrap" VerticalAlignment="Center" />
-              <Button Grid.Column="2" Classes="link" Content="{Binding ChangeCatalogSourceLabel}" Command="{Binding ChangeCatalogSourceCommand}" />
-            </Grid>
-          </Border>
-
         </StackPanel>
       </ScrollViewer>
     </Grid>

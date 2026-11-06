@@ -1,0 +1,7 @@
+{
+  "links": {
+    // 「模型包下载地址列表」页面地址：填写后引擎中心提示条里的该短语变为可点击链接。
+    // 只接受 http/https 绝对地址，留空则按普通文案展示。
+    "modelPackages": "https://www.koudingke.cn/"
+  }
+}

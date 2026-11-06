@@ -51,6 +51,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- 全局配置随应用分发：部署方可直接编辑 appconfig.json 指定外部链接。 -->
+    <None Update="appconfig.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
     <EmbeddedResource Include="..\..\.res\logo.svg" Link="Assets\logo.svg" LogicalName="Glyphix.Desktop.Assets.logo.svg" />
     <!--

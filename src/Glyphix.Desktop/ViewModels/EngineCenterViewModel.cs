@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Glyphix.Core.Configuration;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
 using Glyphix.Desktop.Services;
@@ -32,6 +33,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
     private readonly INativeDependencyProbe _probe;
     private readonly INavigationService _navigation;
     private readonly ISettingsStore _settings;
+    private readonly IAppConfigStore _appConfig;
     private readonly ILogger<EngineCenterViewModel> _logger;
 
     private EngineItemViewModel? _selectedEngine;
@@ -43,8 +45,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
     private string _statLanguages = "—";
     private string _statDisk = "—";
     private string _statDiskCaption = string.Empty;
-    private string _proxyNotice = string.Empty;
-    private string _catalogSourceText = string.Empty;
+    
     private bool _isRefreshingStates;
 
     public EngineCenterViewModel(
@@ -65,6 +66,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         INativeDependencyProbe probe,
         INavigationService navigation,
         ISettingsStore settings,
+        IAppConfigStore appConfig,
         ILocalizer localizer,
         ILogger<EngineCenterViewModel> logger)
         : base(localizer)
@@ -86,18 +88,16 @@ public sealed class EngineCenterViewModel : ViewModelBase
         _probe = probe;
         _navigation = navigation;
         _settings = settings;
+        _appConfig = appConfig;
         _logger = logger;
 
         RefreshCommand = new AsyncRelayCommand(() => LoadAsync(forceRefresh: true, CancellationToken.None));
         OpenModelDirectoryCommand = new AsyncRelayCommand(OpenModelDirectoryAsync);
         ImportPackageCommand = new AsyncRelayCommand(ImportPackageAsync);
-        ChangeCatalogSourceCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Settings));
+        OpenModelPackagesCommand = new AsyncRelayCommand(OpenModelPackagesAsync);
         GoSettingsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Settings));
         OpenLogsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Log));
         SelectEngineCommand = new RelayCommand<EngineItemViewModel>(SelectEngine);
-
-        ProxyNotice = F("Engine.Notice.ProxyMode", L("Settings.Proxy.Mode.None"));
-        CatalogSourceText = F("Engine.Notice.CatalogSourceValue", L("Engine.Catalog.Loading"));
     }
 
     public string Title => L("Engine.PageTitle");
@@ -130,9 +130,10 @@ public sealed class EngineCenterViewModel : ViewModelBase
     /// <summary>导入他人分发的模型包（zip），还原到本机模型目录。</summary>
     public IAsyncRelayCommand ImportPackageCommand { get; }
 
-    public string ImportPackageLabel => L("Engine.Action.ImportPackage");
+    /// <summary>在系统浏览器打开全局配置里指定的模型包下载地址列表。</summary>
+    public IAsyncRelayCommand OpenModelPackagesCommand { get; }
 
-    public IRelayCommand ChangeCatalogSourceCommand { get; }
+    public string ImportPackageLabel => L("Engine.Action.ImportPackage");
 
     public IRelayCommand GoSettingsCommand { get; }
 
@@ -227,17 +228,26 @@ public sealed class EngineCenterViewModel : ViewModelBase
         private set => SetProperty(ref _statDiskCaption, value);
     }
 
-    public string ProxyNotice
-    {
-        get => _proxyNotice;
-        private set => SetProperty(ref _proxyNotice, value);
-    }
+    /// <summary>下载源提示首段：资源主要在 Hugging Face / GitHub，建议配置代理。</summary>
+    public string ProxyNoticeHead => L("Engine.Notice.ProxyHead");
 
-    public string CatalogSourceText
-    {
-        get => _catalogSourceText;
-        private set => SetProperty(ref _catalogSourceText, value);
-    }
+    /// <summary>提示条第二行开头（与链接、尾句同行排布）。</summary>
+    public string ProxyNoticeLead => L("Engine.Notice.ProxyLead");
+
+    public string ModelPackagesLinkText => L("Engine.Notice.ModelPackagesLink");
+
+    public string ProxyNoticeTail => L("Engine.Notice.ProxyTail");
+
+    /// <summary>
+    /// 「模型包下载地址列表」页面：来自全局配置 <c>appconfig.json</c>（部署方指定）；
+    /// 未配置或地址非法时为 null，界面按普通文案展示。
+    /// </summary>
+    public Uri? ModelPackagesUri => AppLinks.ParseUrl(_appConfig.Current.Links.ModelPackages);
+
+    public bool HasModelPackagesLink => ModelPackagesUri is not null;
+
+    /// <summary>未配置地址时同一短语退化成普通文案（XAML 里用显式属性，避免依赖绑定取反）。</summary>
+    public bool HasNoModelPackagesLink => !HasModelPackagesLink;
 
     public string StatBackendLabel => L("Engine.Stat.Backend");
 
@@ -270,8 +280,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
     public string ModelHeader_Progress => L("Model.Header.Progress");
 
     public string ModelHeader_Actions => L("Model.Header.Actions");
-
-    public string ChangeCatalogSourceLabel => L("Engine.Action.ChangeCatalogSource");
 
     public string OpenLogsLabel => L("Engine.Action.OpenLogs");
 
@@ -307,8 +315,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
             _updater.Update(descriptors);
             BuildEngines(descriptors);
             IsBannerVisible = false;
-            UpdateCatalogInfo();
-            UpdateProxyNotice();
             _log.Write(TaskLogLevel.Success, "Log.Catalog.Refreshed", descriptors.Count, DescribeSource());
             await RefreshModelStatesAsync(token).ConfigureAwait(true);
         }
@@ -407,18 +413,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 Engines.Move(current, position);
             }
         }
-    }
-
-    public void UpdateProxyNotice()
-    {
-        var mode = _settings.Current.Proxy.Mode switch
-        {
-            Glyphix.Core.Configuration.ProxyMode.None => L("Settings.Proxy.Mode.None"),
-            Glyphix.Core.Configuration.ProxyMode.Manual => L("Settings.Proxy.Mode.Manual"),
-            _ => L("Settings.Proxy.Mode.System")
-        };
-
-        ProxyNotice = F("Engine.Notice.ProxyMode", mode);
     }
 
     private void BuildEngines(IReadOnlyList<EngineDescriptor> descriptors)
@@ -557,17 +551,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
         StatDiskCaption = F("Engine.Disk.Installed", installed.Length, engine.Models.Count);
     }
 
-    private void UpdateCatalogInfo()
-    {
-        var source = _catalogStatus.UsingEmbedded
-            ? L("Catalog.Source.Embedded")
-            : _catalogStatus.UsingCache
-                ? L("Catalog.Source.Cache")
-                : _catalogStatus.SourceDescription ?? L("Catalog.Source.Embedded");
-
-        CatalogSourceText = F("Engine.Notice.CatalogSourceValue", source);
-    }
-
     private string DescribeSource() => _catalogStatus.UsingEmbedded
         ? L("Catalog.Source.Embedded")
         : _catalogStatus.UsingCache
@@ -626,11 +609,30 @@ public sealed class EngineCenterViewModel : ViewModelBase
         }
     }
 
+    /// <summary>打开全局配置指定的模型包下载地址列表；未配置时按钮不显示，这里只做兜底。</summary>
+    private async Task OpenModelPackagesAsync()
+    {
+        if (ModelPackagesUri is not { } uri)
+        {
+            return;
+        }
+
+        if (await _shell.OpenUrlAsync(uri.AbsoluteUri).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        _logger.LogWarning("打开模型包下载地址列表失败：{Url}", uri);
+        _toast.Show("Toast.OpenLinkFailed", ToastLevel.Warning);
+    }
+
     protected override void OnLanguageChanged()
     {
-        UpdateProxyNotice();
         UpdateStats();
-        UpdateCatalogInfo();
+        OnPropertyChanged(nameof(ProxyNoticeHead));
+        OnPropertyChanged(nameof(ProxyNoticeLead));
+        OnPropertyChanged(nameof(ModelPackagesLinkText));
+        OnPropertyChanged(nameof(ProxyNoticeTail));
         OnPropertyChanged(nameof(StatBackendLabel));
         OnPropertyChanged(nameof(StatLatencyLabel));
         OnPropertyChanged(nameof(StatLanguagesLabel));
@@ -644,7 +646,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModelHeader_Status));
         OnPropertyChanged(nameof(ModelHeader_Progress));
         OnPropertyChanged(nameof(ModelHeader_Actions));
-        OnPropertyChanged(nameof(ChangeCatalogSourceLabel));
         OnPropertyChanged(nameof(OpenLogsLabel));
         OnPropertyChanged(nameof(GoSettingsLabel));
     }
