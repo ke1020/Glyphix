@@ -202,9 +202,16 @@
                     <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Margin="14,0">
                       <Grid ColumnDefinitions="*,88,76,92,108,100" Height="48">
                         <StackPanel VerticalAlignment="Center" Spacing="1">
-                          <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="Medium"
-                                     Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
-                                     behaviors:OverflowToolTip.IsEnabled="True" />
+                          <!-- 清单 recommended 标记的档位：名称后紧跟「推荐」标签，其余档位不占位 -->
+                          <Grid ColumnDefinitions="Auto,Auto" ClipToBounds="True">
+                            <TextBlock Text="{Binding DisplayName}" FontSize="12" FontWeight="Medium"
+                                       Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"
+                                       behaviors:OverflowToolTip.IsEnabled="True" />
+                            <Border Grid.Column="1" Classes="chip accent" VerticalAlignment="Center" Margin="6,0,0,0"
+                                    IsVisible="{Binding IsRecommended}">
+                              <TextBlock Text="{Binding RecommendedLabel}" />
+                            </Border>
+                          </Grid>
                           <TextBlock Text="{Binding Description}" FontSize="10" Foreground="{DynamicResource TextMuted}"
                                      TextTrimming="CharacterEllipsis" behaviors:OverflowToolTip.IsEnabled="True" />
                         </StackPanel>

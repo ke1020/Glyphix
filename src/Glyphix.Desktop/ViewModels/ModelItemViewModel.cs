@@ -66,6 +66,11 @@ public sealed class ModelItemViewModel : ViewModelBase
         ? string.Empty
         : L(Descriptor.DescriptionKey);
 
+    /// <summary>清单里 <c>recommended</c> 标记的档位：名称后显示「推荐」标签。</summary>
+    public bool IsRecommended => Descriptor.Recommended;
+
+    public string RecommendedLabel => L("Model.Badge.Recommended");
+
     public string SizeText => UiFormat.Bytes(Descriptor.PackageSize);
 
     public string LanguagesText => LanguageNames.DisplayMany(Descriptor.Languages, Localizer);
@@ -365,6 +370,7 @@ public sealed class ModelItemViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(RecommendedLabel));
         NotifyStateDependents();
     }
 }

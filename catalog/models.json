@@ -51,6 +51,7 @@
       "version": "1.0.0",
       "displayNameKey": "Model.MiniCpmOcr.Name",
       "descriptionKey": "Model.MiniCpmBase.Description",
+      "recommended": true,
       "languages": [
         "zh-CN",
         "en-US"
@@ -278,6 +279,7 @@
       "version": "1.6.0",
       "displayNameKey": "Model.PaddleOcrVlQ4Km.Name",
       "descriptionKey": "Model.PaddleOcrVl.Description",
+      "recommended": true,
       "languages": [
         "zh-CN",
         "en-US",
@@ -478,6 +480,7 @@
       "version": "6.0.0",
       "displayNameKey": "Model.PpOcrV6Medium.Name",
       "descriptionKey": "Model.PpOcrV6Medium.Description",
+      "recommended": true,
       "languages": [
         "zh-CN",
         "en-US",
@@ -746,6 +749,7 @@
       "version": "1.0.0",
       "displayNameKey": "Model.XiaomiGgufQ4Km.Name",
       "descriptionKey": "Model.XiaomiGguf.Description",
+      "recommended": true,
       "languages": [
         "zh-CN",
         "en-US"

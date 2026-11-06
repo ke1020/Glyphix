@@ -142,6 +142,9 @@ public sealed record ModelDescriptor(
 
     /// <summary>附属文件（清单声明 <c>files</c> 时非空，按文件逐个下载）。</summary>
     public IReadOnlyList<ModelFile> Files { get; init; } = [];
+
+    /// <summary>清单标记的推荐档位：界面上显示「推荐」标签，引导用户优先安装。</summary>
+    public bool Recommended { get; init; }
 }
 
 /// <summary>模型运行要求。</summary>

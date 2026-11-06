@@ -472,7 +472,8 @@ public static partial class ManifestParser
         {
             DescriptionKey = dto.DescriptionKey,
             DisplayNameKey = dto.DisplayNameKey,
-            Files = files
+            Files = files,
+            Recommended = dto.Recommended ?? false
         });
     }
 
@@ -508,7 +509,8 @@ public static partial class ManifestParser
             {
                 DescriptionKey = manifest.DescriptionKey,
                 DisplayNameKey = manifest.DisplayNameKey,
-                Files = manifest.Files
+                Files = manifest.Files,
+                Recommended = manifest.Recommended
             });
         }
 
@@ -736,6 +738,10 @@ public static partial class ManifestParser
         public string? Version { get; set; }
         public string? DescriptionKey { get; set; }
         public string? DisplayNameKey { get; set; }
+
+        /// <summary>清单可选字段 <c>recommended</c>：标记系列内的推荐档位。</summary>
+        public bool? Recommended { get; set; }
+
         public List<string>? Languages { get; set; }
         public RequirementsDto? Requirements { get; set; }
         public List<PackageDto>? Packages { get; set; }
