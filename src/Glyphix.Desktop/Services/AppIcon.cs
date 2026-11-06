@@ -7,8 +7,8 @@ using Svg.Skia;
 namespace Glyphix.Desktop.Services;
 
 /// <summary>
-/// 品牌资源单一来源（规范 §8.5）：构建期把 .res/logo.svg 打包为 EmbeddedResource，
-/// 运行期用 Svg.Skia 渲染为位图；应用图标由同一份矢量生成，不维护第二份图像。
+/// 品牌资源单一来源（规范 §8.5）：构建期把 .res/logo.靛蓝 · 粉紫.no-bg.svg（无底色版）打包为 EmbeddedResource，
+/// 运行期用 Svg.Skia 渲染为位图；exe 的 .ico 由 build/IconGen.cs 从带底色的 .res/logo.靛蓝 · 粉紫.svg 生成。
 /// </summary>
 public static class AppIcon
 {

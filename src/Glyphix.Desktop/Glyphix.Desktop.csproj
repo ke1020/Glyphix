@@ -57,7 +57,7 @@
 
   <ItemGroup>
     <AvaloniaResource Include="Assets\**" />
-    <EmbeddedResource Include="..\..\.res\logo.svg" Link="Assets\logo.svg" LogicalName="Glyphix.Desktop.Assets.logo.svg" />
+    <EmbeddedResource Include="..\..\.res\logo.靛蓝 · 粉紫.no-bg.svg" Link="Assets\logo.svg" LogicalName="Glyphix.Desktop.Assets.logo.svg" />
     <!--
       语言包文件名含文化名（zh-CN 等），MSBuild 默认会把它们拆到卫星程序集，
       导致主程序集里取不到资源（界面回退成键名）。必须显式 WithCulture=false。
