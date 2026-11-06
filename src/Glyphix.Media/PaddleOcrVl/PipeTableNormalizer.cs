@@ -34,7 +34,8 @@ public static class PipeTableNormalizer
 
     /// <summary>
     /// 该行是否可以开启一个表格块：下一行是分隔行（标准 Markdown 表格），
-    /// 或者本行以 <c>|</c> 开头且至少两个管道符（模型输出的无分隔行表格）。
+    /// 本行以 <c>|</c> 开头且至少两个管道符，或者「连续多行同列数」的裸管道表
+    /// （<c>a | b | c</c>，模型既省略分隔行也省略首尾竖线）。
     /// </summary>
     public static bool CanStartTable(IReadOnlyList<string> lines, int index)
     {
@@ -49,7 +50,39 @@ public static class PipeTableNormalizer
         }
 
         var trimmed = lines[index].TrimStart();
-        return trimmed.StartsWith('|') && trimmed.Count(character => character == '|') >= 2;
+        if (trimmed.StartsWith('|') && trimmed.Count(character => character == '|') >= 2)
+        {
+            return true;
+        }
+
+        return StartsBareTable(lines, index);
+    }
+
+    /// <summary>
+    /// 裸管道表判定：本行与下一行都是列数相同、单元格非空的管道行。
+    /// 要求「至少两行」是为了不把正文里偶尔出现的 <c>名称 | 备注</c> 当成表格。
+    /// </summary>
+    private static bool StartsBareTable(IReadOnlyList<string> lines, int index)
+    {
+        if (index + 1 >= lines.Count || IsSeparator(lines[index]))
+        {
+            return false;
+        }
+
+        var header = SplitCells(lines[index]);
+        if (header.Count < 2 || header.Any(cell => cell.Length == 0))
+        {
+            return false;
+        }
+
+        var next = lines[index + 1];
+        if (!IsTableRow(next) || IsSeparator(next))
+        {
+            return false;
+        }
+
+        var cells = SplitCells(next);
+        return cells.Count == header.Count && cells.All(cell => cell.Length > 0);
     }
 
     /// <summary>把文本中的管道表补齐首尾 <c>|</c>；已是标准格式时原样返回。</summary>
@@ -82,13 +115,23 @@ public static class PipeTableNormalizer
                 continue;
             }
 
+            var rows = new List<string>(4);
             while (index < lines.Length && IsTableRow(lines[index]))
             {
-                output.Add(FormatRow(lines[index]));
+                rows.Add(FormatRow(lines[index]));
                 index++;
             }
 
             index--;
+
+            // 裸表没有分隔行：补一行，让首行成为表头（HTML 的 <th>、docx/xlsx 的首行都依赖它）
+            if (rows.Count >= 2 && !IsSeparator(rows[1]))
+            {
+                var columns = SplitCells(rows[0]).Count;
+                rows.Insert(1, "| " + string.Join(" | ", Enumerable.Repeat("---", columns)) + " |");
+            }
+
+            output.AddRange(rows);
         }
 
         return string.Join('\n', output);
