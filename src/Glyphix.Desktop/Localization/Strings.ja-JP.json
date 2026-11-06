@@ -85,7 +85,6 @@
 
   "Engine.MiniCpmOcr.Name": "MiniCPM-OCR 1.0",
   "Engine.XiaomiOcr.Name": "Xiaomi-OCR 0.8B",
-  "Engine.GlmOcr.Name": "GLM-OCR 0.9B",
   "Engine.PaddleOcrVl.Name": "PaddleOCR-VL 1.6",
   "Engine.Runtime.Section": "共有ランタイム",
   "Engine.Runtime.SectionHint": "llama.cpp などのバックエンドランタイムはモデルとは別に管理され、複数のエンジンで共用されます。",
@@ -128,7 +127,6 @@
   "Model.XiaomiGgufQ6K.Name": "GGUF · Q6_K",
   "Model.XiaomiGgufQ5Km.Name": "GGUF · Q5_K_M",
   "Model.XiaomiGgufQ4Km.Name": "GGUF · Q4_K_M",
-  "Model.GlmBase.Description": "数式・印鑑・コード文書",
   "Model.PaddleOcrVl.Name": "GGUF · F16",
   "Model.PaddleOcrVlQ4Km.Name": "GGUF · Q4_K_M",
   "Model.PaddleOcrVlQ5Km.Name": "GGUF · Q5_K_M",

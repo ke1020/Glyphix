@@ -3,36 +3,6 @@
   "engines": [
     {
       "schemaVersion": 1,
-      "id": "glm-ocr",
-      "displayNameKey": "Engine.GlmOcr.Name",
-      "version": "0.9.0",
-      "runtimeKind": "QuantizedLlm",
-      "capabilities": [
-        "PrintedText",
-        "Formula",
-        "Table",
-        "MultiLanguage"
-      ],
-      "supportedRids": [
-        "win-x64",
-        "win-arm64",
-        "osx-arm64",
-        "osx-x64",
-        "linux-x64",
-        "linux-arm64"
-      ],
-      "models": [
-        "glm-ocr-0.9b"
-      ],
-      "defaults": {
-        "language": "auto",
-        "preserveLayout": true
-      },
-      "parameterSize": "0.9B",
-      "distribution": "OnDemand"
-    },
-    {
-      "schemaVersion": 1,
       "id": "minicpm-ocr",
       "displayNameKey": "Engine.MiniCpmOcr.Name",
       "version": "1.0.0",

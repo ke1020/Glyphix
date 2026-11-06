@@ -439,7 +439,6 @@ public sealed record NativeCapabilities(
 | **PP-OCRv6** | 6.0.0 | det+rec | 轻量印刷体、实时取词；det/rec/字典按文件分发 | `PrintedText, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **MiniCPM-OCR 1.0** | 1.0.0 | 0.75B | 复杂版面、弯曲/翻拍、表格/公式；GGUF + llama.cpp | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **Xiaomi-OCR-0** | 0.8.0 | 0.8B | 轻量全能：版面、KIE、VQA | `PrintedText, Table, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
-| **GLM-OCR** | 0.9.0 | 0.9B | 公式、印章、代码文档 | `PrintedText, Formula, Table, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 | **PaddleOCR-VL 1.6** | 1.6.0 | 0.9B | 端到端文档解析：表格/公式/图表/印章 | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 
 > 说明：所有引擎默认按需下载模型包，安装后即可用。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
@@ -547,9 +546,10 @@ catalog/
   "models": [
     {
       "schemaVersion": 1,
-      "modelId": "glm-ocr-0.9b",
-      "engineId": "glm-ocr",
-      "version": "0.9.0",
+      "modelId": "xiaomi-ocr-0-gguf-q4km",
+      "engineId": "xiaomi-ocr-0",
+      "version": "0.8.0",
+      "recommended": true,
       "languages": ["zh-CN", "en-US"],
       "requirements": {
         "minimumRamBytes": 6442450944,
@@ -561,18 +561,18 @@ catalog/
         {
           "rid": "win-x64",
           "urls": [
-            "https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/win-x64.zip",
-            "https://mirror.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/win-x64.zip"
+            "https://models.example.com/glyphix/packages/xiaomi-ocr-0-gguf-q4km/0.8.0/win-x64.zip",
+            "https://mirror.example.com/glyphix/packages/xiaomi-ocr-0-gguf-q4km/0.8.0/win-x64.zip"
           ],
-          "size": 1610612736,
+          "size": 736100352,
           "sha256": "3a6b...",
           "format": "zip",
           "runtime": "gguf"
         },
         {
           "rid": "osx-arm64",
-          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/osx-arm64.zip"],
-          "size": 1610612736,
+          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-gguf-q4km/0.8.0/osx-arm64.zip"],
+          "size": 736100352,
           "sha256": "3a6b...",
           "format": "zip",
           "runtime": "gguf"
@@ -602,7 +602,6 @@ catalog/
 | `ppocr-v6-tiny` | 中 / 英 / 日 | 6.4 MB | 可下载 | 轻量印刷体，det/rec/字典三文件 |
 | `ppocr-v6-small` | 中 / 英 / 日 | 31 MB | 可下载 | 精度与体积平衡 |
 | `ppocr-v6-medium` | 中 / 英 / 日 | 139 MB | 可下载 | 高精度，适合低质量扫描件 |
-| `glm-ocr-0.9b` | 中 / 英 | 1.5 GB | 可下载 | 公式、印章与代码文档 |
 | `xiaomi-ocr-0-base` | 中 / 英 | 1.3 GB | 可下载 | 轻量全能：版面与键值 |
 | `xiaomi-ocr-0-gguf-q4km` | 中 / 英 | 702 MB | 可下载 | GGUF Q4_K_M，默认量化 |
 | `xiaomi-ocr-0-gguf-q5km` | 中 / 英 | 749 MB | 可下载 | GGUF Q5_K_M |
@@ -629,7 +628,6 @@ catalog/
 | 手机/低配端侧实时取词 | PP-OCRv6 Tiny |
 | 复杂文档、表格、公式、翻拍 | MiniCPM-OCR 1.0 |
 | 字段抽取与文档问答 | Xiaomi-OCR-0 |
-| 公式、印章、代码文档 | GLM-OCR |
 | 端到端文档解析（表格/公式/印章） | PaddleOCR-VL 1.6 |
 
 ### 7.5 平台可用性与降级

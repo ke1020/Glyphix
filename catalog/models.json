@@ -3,49 +3,6 @@
   "models": [
     {
       "schemaVersion": 1,
-      "modelId": "glm-ocr-0.9b",
-      "engineId": "glm-ocr",
-      "version": "0.9.0",
-      "descriptionKey": "Model.GlmBase.Description",
-      "languages": [
-        "zh-CN",
-        "en-US"
-      ],
-      "requirements": {
-        "minimumRamBytes": 6442450944,
-        "requiresAvx2": true,
-        "minimumGpuVram": "4 GB",
-        "minimumMacOSVersion": "13.0"
-      },
-      "packages": [
-        {
-          "rid": "win-x64",
-          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/win-x64.zip"],
-          "size": 1610612736,
-          "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "osx-arm64",
-          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/osx-arm64.zip"],
-          "size": 1610612736,
-          "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "linux-x64",
-          "urls": ["https://models.example.com/glyphix/packages/glm-ocr-0.9b/0.9.0/linux-x64.zip"],
-          "size": 1610612736,
-          "sha256": "3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b3a6b",
-          "format": "zip",
-          "runtime": "gguf"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
       "modelId": "minicpm-ocr-1-0-q4km",
       "engineId": "minicpm-ocr",
       "version": "1.0.0",
