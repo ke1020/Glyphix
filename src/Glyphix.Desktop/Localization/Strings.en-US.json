@@ -16,7 +16,7 @@
   "Nav.Engine": "Engine Center",
   "Nav.Batch": "Batch Tasks",
   "Nav.Result": "Result Preview",
-  "Nav.AiModels": "Model Settings",
+  "Nav.AiModels": "Online Models",
   "Nav.Log": "Task Log",
   "Nav.Settings": "Settings",
 
@@ -381,9 +381,9 @@
   "Settings.Ai.Test": "Test connection",
   "Settings.Ai.Test.Running": "Testing connection…",
   "Settings.Ai.Test.Success": "Connection succeeded",
-  "Settings.Ai.Privacy": "With a task switch on, recognised text is sent to the endpoint of the active provider on the Model settings page. Make sure the document may be shared externally.",
+  "Settings.Ai.Privacy": "With a task switch on, recognised text is sent to the endpoint of the active provider on the Online Models page. Make sure the document may be shared externally.",
 
-  "AiModels.Title": "Model settings",
+  "AiModels.Title": "Online models",
   "AiModels.Description": "Multi-platform access for online models: each provider has its own endpoint, model and API key, and you can switch the active one at any time.",
   "AiModels.Providers": "Providers",
   "AiModels.Add": "Add provider",

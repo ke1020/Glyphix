@@ -16,7 +16,7 @@
   "Nav.Engine": "引擎中心",
   "Nav.Batch": "批量任务",
   "Nav.Result": "结果预览",
-  "Nav.AiModels": "模型管理",
+  "Nav.AiModels": "在线模型",
   "Nav.Log": "任务日志",
   "Nav.Settings": "设置",
 
@@ -381,9 +381,9 @@
   "Settings.Ai.Test": "测试连接",
   "Settings.Ai.Test.Running": "正在测试连接…",
   "Settings.Ai.Test.Success": "连接成功",
-  "Settings.Ai.Privacy": "任务开关打开后，识别文本会发送到「模型管理」中当前接入的端点，请确认文档内容允许外发。",
+  "Settings.Ai.Privacy": "任务开关打开后，识别文本会发送到「在线模型」中当前接入的端点，请确认文档内容允许外发。",
 
-  "AiModels.Title": "模型管理",
+  "AiModels.Title": "在线模型",
   "AiModels.Description": "在线大模型的多平台接入：每个平台一套端点 + 模型 + 独立密钥，可随时切换当前接入。",
   "AiModels.Providers": "接入列表",
   "AiModels.Add": "添加接入",

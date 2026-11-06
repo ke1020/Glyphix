@@ -65,7 +65,7 @@ public sealed class AiProviderItemViewModel : ObservableObject
 }
 
 /// <summary>
-/// 模型管理页（AI 后处理）：多平台 API 接入的增删改选、独立密钥与连通性测试。
+/// 在线模型页（AI 后处理）：多平台 API 接入的增删改选、独立密钥与连通性测试。
 /// 全局开关仍留在设置页；这里只管「用哪个平台/模型」。
 /// </summary>
 public sealed class AiModelsViewModel : ViewModelBase

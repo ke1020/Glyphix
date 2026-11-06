@@ -59,10 +59,10 @@ public sealed class MainViewModel : ViewModelBase
 
         NavItems =
         [
-            new NavItemViewModel(NavigationPages.Batch, "Nav.Batch", FluentIcons.Common.Symbol.List, localizer, () => NavigateTo(NavigationPages.Batch)),
-            new NavItemViewModel(NavigationPages.Engine, "Nav.Engine", FluentIcons.Common.Symbol.Database, localizer, () => NavigateTo(NavigationPages.Engine)),
-            new NavItemViewModel(NavigationPages.AiModels, "Nav.AiModels", FluentIcons.Common.Symbol.Sparkle, localizer, () => NavigateTo(NavigationPages.AiModels)),
-            new NavItemViewModel(NavigationPages.Log, "Nav.Log", FluentIcons.Common.Symbol.Document, localizer, () => NavigateTo(NavigationPages.Log)),
+            new NavItemViewModel(NavigationPages.Batch, "Nav.Batch", FluentIcons.Common.Symbol.TaskListSquare, localizer, () => NavigateTo(NavigationPages.Batch)),
+            new NavItemViewModel(NavigationPages.Engine, "Nav.Engine", FluentIcons.Common.Symbol.Engine, localizer, () => NavigateTo(NavigationPages.Engine)),
+            new NavItemViewModel(NavigationPages.AiModels, "Nav.AiModels", FluentIcons.Common.Symbol.BoxMultiple, localizer, () => NavigateTo(NavigationPages.AiModels)),
+            new NavItemViewModel(NavigationPages.Log, "Nav.Log", FluentIcons.Common.Symbol.TextBulletListSquare, localizer, () => NavigateTo(NavigationPages.Log)),
             new NavItemViewModel(NavigationPages.Settings, "Nav.Settings", FluentIcons.Common.Symbol.Settings, localizer, () => NavigateTo(NavigationPages.Settings))
         ];
 

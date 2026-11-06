@@ -16,7 +16,7 @@
   "Nav.Engine": "エンジンセンター",
   "Nav.Batch": "バッチ処理",
   "Nav.Result": "結果プレビュー",
-  "Nav.AiModels": "モデル管理",
+  "Nav.AiModels": "オンラインモデル",
   "Nav.Log": "タスクログ",
   "Nav.Settings": "設定",
 
@@ -381,9 +381,9 @@
   "Settings.Ai.Test": "接続テスト",
   "Settings.Ai.Test.Running": "接続をテスト中…",
   "Settings.Ai.Test.Success": "接続に成功しました",
-  "Settings.Ai.Privacy": "タスクのスイッチをオンにすると、認識テキストは「モデル管理」で現在有効な接続先へ送信されます。外部送信が許される文書か確認してください。",
+  "Settings.Ai.Privacy": "タスクのスイッチをオンにすると、認識テキストは「オンラインモデル」で現在有効な接続先へ送信されます。外部送信が許される文書か確認してください。",
 
-  "AiModels.Title": "モデル管理",
+  "AiModels.Title": "オンラインモデル",
   "AiModels.Description": "オンラインモデルのマルチプラットフォーム接続：接続先ごとにエンドポイント・モデル・API キーを個別に持ち、現在有効な接続をいつでも切り替えられます。",
   "AiModels.Providers": "接続一覧",
   "AiModels.Add": "接続を追加",
