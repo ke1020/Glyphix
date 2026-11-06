@@ -122,8 +122,15 @@ public sealed class BatchRunner : IBatchRunner
             var result = await engine.RecognizeAsync(input, parameters, engineProgress, token).ConfigureAwait(false);
             stopwatch.Stop();
 
+            // 确定性文本整理：与 AI 开关无关，总是执行。把扫描宽度造成的硬换行合回一段、
+            // 处理英文行尾连字符；表格/代码/公式等块原样保留。
+            result = OcrTextNormalizer.Normalize(result);
+
             result = await ApplyAiPostProcessAsync(taskId, input.SourcePath, result, aiOptions, progress, token)
                 .ConfigureAwait(false);
+
+            // AI 也可能原样带回带换行的文本：再整理一次（幂等），保证最终结果形态一致。
+            result = OcrTextNormalizer.Normalize(result);
 
             var itemResult = new BatchItemResult(taskId, input.SourcePath, BatchItemState.Succeeded, result, null, null);
             progress?.Report(new BatchProgress(taskId, BatchItemState.Succeeded, 1, itemResult, null, null));
