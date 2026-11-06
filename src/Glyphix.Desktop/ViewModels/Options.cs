@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Glyphix.Core.Domain;
 using Glyphix.Desktop.Services;
@@ -110,8 +111,57 @@ public sealed class InferenceParameterOption : ObservableObject
     }
 }
 
-/// <summary>语言下拉项。</summary>
-public sealed record LanguageOption(string Code, string DisplayName);
+/// <summary>
+/// 语言下拉项。文案随界面语言变化，所以是可变且可通知的对象：
+/// 切语言时只原地改文案，集合与实例保持不变，ComboBox 才不会丢掉选中项。
+/// </summary>
+public sealed class LanguageOption : ObservableObject
+{
+    private string _displayName;
+
+    public LanguageOption(string code, string displayName)
+    {
+        Code = code;
+        _displayName = displayName;
+    }
+
+    public string Code { get; }
+
+    public string DisplayName
+    {
+        get => _displayName;
+        set => SetProperty(ref _displayName, value);
+    }
+}
+
+/// <summary>
+/// 语言下拉项集合的同步：语言代码序列不变时只更新文案、复用原有实例。
+/// 切换界面语言时若清空重填集合，ComboBox 会在选中提交过程中把选中项置空，显示成空白。
+/// </summary>
+internal static class LanguageOptionList
+{
+    public static void Sync(
+        ObservableCollection<LanguageOption> target,
+        IReadOnlyList<(string Code, string DisplayName)> source)
+    {
+        if (target.Count == source.Count &&
+            target.Select(item => item.Code).SequenceEqual(source.Select(item => item.Code)))
+        {
+            for (var index = 0; index < source.Count; index++)
+            {
+                target[index].DisplayName = source[index].DisplayName;
+            }
+
+            return;
+        }
+
+        target.Clear();
+        foreach (var item in source)
+        {
+            target.Add(new LanguageOption(item.Code, item.DisplayName));
+        }
+    }
+}
 
 /// <summary>主题选项（避免 XAML 使用开放泛型）。</summary>
 public sealed record ThemeOption(string Value, string DisplayName);

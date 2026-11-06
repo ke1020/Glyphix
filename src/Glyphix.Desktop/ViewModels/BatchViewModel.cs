@@ -132,7 +132,7 @@ public sealed class BatchViewModel : ViewModelBase
     /// <summary>填入 MiniCPM-OCR 官方部署文档推荐的推理参数。</summary>
     public IRelayCommand ApplyRecommendedInferenceCommand { get; }
 
-    /// <summary>跳转「模型管理」：AI 开关打开但没配置时给用户一条出路。</summary>
+    /// <summary>跳转「在线模型」：AI 开关打开但没配置时给用户一条出路。</summary>
     public IRelayCommand OpenAiModelsCommand { get; }
 
     /// <summary>任务级 AI 开关的列标题。</summary>
@@ -400,14 +400,14 @@ public sealed class BatchViewModel : ViewModelBase
         _selectedEngineOption = EngineOptions.FirstOrDefault(option => option.EngineId == previous) ?? EngineOptions[0];
         OnPropertyChanged(nameof(SelectedEngineOption));
 
-        LanguageOptions.Clear();
-        LanguageOptions.Add(new LanguageOption("auto", L("Batch.Language.Auto")));
-        foreach (var code in BatchLanguages.Where(code => code != "auto"))
-        {
-            LanguageOptions.Add(new LanguageOption(code, LanguageNames.Display(code, Localizer)));
-        }
-
         var previousLanguage = SelectedLanguage?.Code;
+        // 语言项原地更新文案：清空重填会让 ComboBox 在切语言时掉选中项（显示空白）。
+        LanguageOptionList.Sync(
+            LanguageOptions,
+            BatchLanguages
+                .Select(code => (code, code == "auto" ? L("Batch.Language.Auto") : LanguageNames.Display(code, Localizer)))
+                .ToList());
+
         _selectedLanguage = LanguageOptions.FirstOrDefault(option => option.Code == previousLanguage) ?? LanguageOptions[0];
         OnPropertyChanged(nameof(SelectedLanguage));
         OnPropertyChanged(nameof(ParameterSummary));
@@ -959,7 +959,7 @@ public sealed class BatchViewModel : ViewModelBase
         SelectedConcurrency = _settings.Current.MaxConcurrency;
         OnPropertyChanged(nameof(ParameterSummary));
 
-        // 模型管理页保存后可能补齐/清空配置：重新判断能否开启 AI。
+        // 在线模型页保存后可能补齐/清空配置：重新判断能否开启 AI。
         _ = RefreshAiConfiguredAsync();
     }
 

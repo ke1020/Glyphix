@@ -188,7 +188,18 @@ public sealed class SettingsViewModel : ViewModelBase
         get => _selectedLanguageOption;
         set
         {
-            if (!SetProperty(ref _selectedLanguageOption, value) || value is null)
+            if (value is null)
+            {
+                // 下拉项集合被重置时 ComboBox 会写回 null：把原选中项推回去，避免下拉框显示空白。
+                if (_selectedLanguageOption is { } current && LanguageOptions.Contains(current))
+                {
+                    OnPropertyChanged(nameof(SelectedLanguageOption));
+                }
+
+                return;
+            }
+
+            if (!SetProperty(ref _selectedLanguageOption, value))
             {
                 return;
             }
@@ -435,23 +446,24 @@ public sealed class SettingsViewModel : ViewModelBase
 
     private void BuildOptions()
     {
-        LanguageOptions.Clear();
-        foreach (var language in LanguageRegistry.Supported)
-        {
-            LanguageOptions.Add(new LanguageOption(language.Code, L(language.DisplayNameKey)));
-        }
+        // 语言项原地更新文案：清空重填会在切换语言时把 ComboBox 的选中项清成空白。
+        LanguageOptionList.Sync(
+            LanguageOptions,
+            LanguageRegistry.Supported
+                .Select(language => (language.Code, L(language.DisplayNameKey)))
+                .ToList());
 
         ThemeOptions.Clear();
         ThemeOptions.Add(new ThemeOption("System", L("Settings.Theme.System")));
         ThemeOptions.Add(new ThemeOption("Light", L("Settings.Theme.Light")));
         ThemeOptions.Add(new ThemeOption("Dark", L("Settings.Theme.Dark")));
 
-        DefaultLanguageOptions.Clear();
-        DefaultLanguageOptions.Add(new LanguageOption("auto", L("Batch.Language.Auto")));
-        foreach (var code in new[] { "zh-CN", "en-US", "ja-JP" })
-        {
-            DefaultLanguageOptions.Add(new LanguageOption(code, LanguageNames.Display(code, Localizer)));
-        }
+        // 同上：识别语言下拉同样是原地更新，避免选中项在切语言后显示空白。
+        LanguageOptionList.Sync(
+            DefaultLanguageOptions,
+            new[] { "auto", "zh-CN", "en-US", "ja-JP" }
+                .Select(code => (code, code == "auto" ? L("Batch.Language.Auto") : LanguageNames.Display(code, Localizer)))
+                .ToList());
 
         ProxyModes.Clear();
         ProxyModes.Add(new ProxyModeOption(ProxyMode.None, L("Settings.Proxy.Mode.None")));
