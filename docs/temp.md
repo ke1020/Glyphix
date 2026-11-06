@@ -12,3 +12,9 @@
 ```
 
 - 引入 PDF 渲染器
+
+快速创建 `docusaurus` 项目
+
+```bash
+npx create-docusaurus@latest glyphix classic --typescript --package-manager pnpm
+```
