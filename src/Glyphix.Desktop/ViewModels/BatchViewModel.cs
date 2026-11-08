@@ -338,6 +338,8 @@ public sealed class BatchViewModel : ViewModelBase
 
     public string FileHeader => L("Batch.Table.File");
 
+    public string SizeHeader => L("Batch.Table.Size");
+
     public string EngineHeader => L("Batch.Table.Engine");
 
     public string LanguageHeader => L("Batch.Table.Language");
@@ -1033,6 +1035,7 @@ public sealed class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(EmptyHint));
         OnPropertyChanged(nameof(QueueTitle));
         OnPropertyChanged(nameof(FileHeader));
+        OnPropertyChanged(nameof(SizeHeader));
         OnPropertyChanged(nameof(EngineHeader));
         OnPropertyChanged(nameof(LanguageHeader));
         OnPropertyChanged(nameof(StatusHeader));

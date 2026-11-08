@@ -187,19 +187,20 @@
                 <TextBlock Grid.Column="1" Text="{Binding SelectedEngine.Meta}" Classes="hint" VerticalAlignment="Center" />
               </Grid>
 
-              <Grid Grid.Row="1" ColumnDefinitions="*,88,92,108,100" Margin="14,0,14,0" Height="30">
+              <Grid Grid.Row="1" ColumnDefinitions="*,88,76,92,108,100" Margin="14,0,14,0" Height="30">
                 <TextBlock Text="{Binding ModelHeader_Name}" Classes="stat-caption" VerticalAlignment="Center" />
                 <TextBlock Grid.Column="1" Text="{Binding ModelHeader_Language}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="2" Text="{Binding ModelHeader_Status}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="3" Text="{Binding ModelHeader_Progress}" Classes="stat-caption" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="4" Text="{Binding ModelHeader_Actions}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Text="{Binding ModelHeader_Size}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="3" Text="{Binding ModelHeader_Status}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="4" Text="{Binding ModelHeader_Progress}" Classes="stat-caption" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="5" Text="{Binding ModelHeader_Actions}" Classes="stat-caption" VerticalAlignment="Center" />
               </Grid>
 
               <ItemsControl Grid.Row="2" ItemsSource="{Binding Models}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ModelItemViewModel">
                     <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0" Margin="14,0">
-                      <Grid ColumnDefinitions="*,88,92,108,100" Height="48">
+                      <Grid ColumnDefinitions="*,88,76,92,108,100" Height="48">
                         <StackPanel VerticalAlignment="Center" Spacing="1">
                           <!-- 清单 recommended 标记的档位：名称后紧跟「推荐」标签，其余档位不占位 -->
                           <Grid ColumnDefinitions="Auto,Auto" ClipToBounds="True">
@@ -211,18 +212,19 @@
                               <TextBlock Text="{Binding RecommendedLabel}" />
                             </Border>
                           </Grid>
-                          <!-- 描述与模型包大小并入名称列，省掉一整列 -->
-                          <TextBlock Text="{Binding SummaryText}" FontSize="10" Foreground="{DynamicResource TextMuted}"
+                          <TextBlock Text="{Binding Description}" FontSize="10" Foreground="{DynamicResource TextMuted}"
                                      TextTrimming="CharacterEllipsis" behaviors:OverflowToolTip.IsEnabled="True" />
                         </StackPanel>
                         <TextBlock Grid.Column="1" Text="{Binding LanguagesText}" Classes="hint" VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis" behaviors:OverflowToolTip.IsEnabled="True" />
-                        <Border Grid.Column="2" Classes="chip" VerticalAlignment="Center" HorizontalAlignment="Left"
+                        <TextBlock Grid.Column="2" Text="{Binding SizeText}" Classes="mono" FontSize="11"
+                                   Foreground="{DynamicResource TextBody}" VerticalAlignment="Center" />
+                        <Border Grid.Column="3" Classes="chip" VerticalAlignment="Center" HorizontalAlignment="Left"
                                 Classes.success="{Binding IsInstalled}" Classes.danger="{Binding IsFailed}"
                                 Classes.accent="{Binding IsBusy}">
                           <TextBlock Text="{Binding StateText}" />
                         </Border>
-                        <Grid Grid.Column="3" ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                        <Grid Grid.Column="4" ColumnDefinitions="*,Auto" ColumnSpacing="6"
                               VerticalAlignment="Center" Margin="0,0,12,0" ClipToBounds="True">
                           <ProgressBar IsVisible="{Binding ShowProgress}" Height="6" CornerRadius="3"
                                        MinWidth="0" HorizontalAlignment="Stretch" VerticalAlignment="Center"
@@ -231,7 +233,7 @@
                           <TextBlock Grid.Column="1" Text="{Binding ProgressText}" Classes="stat-caption"
                                      VerticalAlignment="Center" IsVisible="{Binding ShowProgress}" />
                         </Grid>
-                        <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                           <Button Classes="sm primary" Content="{Binding InstallLabel}" Command="{Binding InstallCommand}"
                                   IsVisible="{Binding CanInstall}" />
                           <!-- 原型：卸载 / 取消下载是 26×26 的幽灵图标按钮，靠提示说明 -->
