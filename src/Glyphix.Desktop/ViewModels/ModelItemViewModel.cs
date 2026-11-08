@@ -73,6 +73,9 @@ public sealed class ModelItemViewModel : ViewModelBase
 
     public string SizeText => UiFormat.Bytes(Descriptor.PackageSize);
 
+    /// <summary>名称下的次级信息：描述 · 模型包大小（原来的「大小」列已并入名称列）。</summary>
+    public string SummaryText => Description.Length == 0 ? SizeText : $"{Description} · {SizeText}";
+
     public string LanguagesText => LanguageNames.DisplayMany(Descriptor.Languages, Localizer);
 
     public IAsyncRelayCommand InstallCommand { get; }
@@ -370,6 +373,7 @@ public sealed class ModelItemViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(DisplayName));
         OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(SummaryText));
         OnPropertyChanged(nameof(RecommendedLabel));
         NotifyStateDependents();
     }

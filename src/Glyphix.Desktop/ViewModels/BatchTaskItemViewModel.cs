@@ -65,6 +65,9 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
 
     public string AddedAtText => F("Batch.Row.AddedAt", AddedAt.ToString("HH:mm", System.Globalization.CultureInfo.CurrentCulture));
 
+    /// <summary>文件名下的次级信息：添加时间 · 大小（原来的「大小」列已并入名称列）。</summary>
+    public string FileMetaText => $"{AddedAtText} · {SizeText}";
+
     public IRelayCommand RemoveCommand { get; }
 
     public IRelayCommand OverrideCommand { get; }
@@ -335,6 +338,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     {
         NotifyStateDependents();
         OnPropertyChanged(nameof(AddedAtText));
+        OnPropertyChanged(nameof(FileMetaText));
         OnPropertyChanged(nameof(EngineText));
         OnPropertyChanged(nameof(LanguageText));
         OnPropertyChanged(nameof(ErrorMessage));

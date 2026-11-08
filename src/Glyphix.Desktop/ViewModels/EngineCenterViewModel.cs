@@ -273,8 +273,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     public string ModelHeader_Language => L("Model.Header.Language");
 
-    public string ModelHeader_Size => L("Model.Header.Size");
-
     public string ModelHeader_Status => L("Model.Header.Status");
 
     public string ModelHeader_Progress => L("Model.Header.Progress");
@@ -642,7 +640,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
         OnPropertyChanged(nameof(ModelsHeader));
         OnPropertyChanged(nameof(ModelHeader_Name));
         OnPropertyChanged(nameof(ModelHeader_Language));
-        OnPropertyChanged(nameof(ModelHeader_Size));
         OnPropertyChanged(nameof(ModelHeader_Status));
         OnPropertyChanged(nameof(ModelHeader_Progress));
         OnPropertyChanged(nameof(ModelHeader_Actions));
