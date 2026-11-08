@@ -3,6 +3,8 @@ using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
 using Glyphix.Desktop.Services.Feedback;
+using Glyphix.Media.Pdf;
+using Glyphix.Platform;
 using Microsoft.Extensions.Logging;
 
 namespace Glyphix.Desktop.Services;
@@ -17,6 +19,8 @@ public sealed class BatchRunner : IBatchRunner
     private readonly IParameterMergeService _merge;
     private readonly IAiPostProcessor _aiPostProcessor;
     private readonly ITaskLogService _taskLog;
+    private readonly IPdfPageRenderer _pdf;
+    private readonly IAppPaths _paths;
     private readonly ILogger<BatchRunner> _logger;
 
     public BatchRunner(
@@ -24,12 +28,16 @@ public sealed class BatchRunner : IBatchRunner
         IParameterMergeService merge,
         IAiPostProcessor aiPostProcessor,
         ITaskLogService taskLog,
+        IPdfPageRenderer pdf,
+        IAppPaths paths,
         ILogger<BatchRunner> logger)
     {
         _registry = registry;
         _merge = merge;
         _aiPostProcessor = aiPostProcessor;
         _taskLog = taskLog;
+        _pdf = pdf;
+        _paths = paths;
         _logger = logger;
     }
 
@@ -119,7 +127,10 @@ public sealed class BatchRunner : IBatchRunner
                     taskId, BatchItemState.Running, value.Progress * recognitionShare, null, null, null, value.Stage)));
 
             var stopwatch = Stopwatch.StartNew();
-            var result = await engine.RecognizeAsync(input, parameters, engineProgress, token).ConfigureAwait(false);
+            var result = _pdf.IsPdf(input.SourcePath)
+                ? await RecognizePdfAsync(input, parameters, engine, taskId, recognitionShare, progress, token)
+                    .ConfigureAwait(false)
+                : await engine.RecognizeAsync(input, parameters, engineProgress, token).ConfigureAwait(false);
             stopwatch.Stop();
 
             // 确定性文本整理：与 AI 开关无关，总是执行。把扫描宽度造成的硬换行合回一段、
@@ -156,6 +167,135 @@ public sealed class BatchRunner : IBatchRunner
         {
             gate.Release();
         }
+    }
+
+    /// <summary>
+    /// PDF 输入：先按页码范围把每页渲染成 PNG，再逐页调用同一个引擎，最后合并成多页结果。
+    /// 引擎仍然只看到「一张图」，不感知 PDF，因此各适配器无需改动。
+    /// 渲染出的页面图记入 <see cref="OcrPage.ImagePath"/>，供预览与图片块裁图使用。
+    /// </summary>
+    private async Task<OcrResult> RecognizePdfAsync(
+        OcrTaskInput input,
+        EffectiveOcrParameters parameters,
+        IOcrEngine engine,
+        string taskId,
+        double recognitionShare,
+        IProgress<BatchProgress>? progress,
+        CancellationToken token)
+    {
+        var totalPages = _pdf.GetPageCount(input.SourcePath);
+        var pages = PageRangeParser.Parse(parameters.PageRange, totalPages);
+        if (pages.Count == 0)
+        {
+            throw new OcrEngineException("Pdf.Error.PageRangeEmpty", "PDF_PAGE_RANGE_EMPTY");
+        }
+
+        var stem = SafeFileName(Path.GetFileNameWithoutExtension(input.SourcePath));
+        var pdfCacheRoot = Path.Combine(_paths.CacheDirectory, "pdf");
+        CleanupStaleRenders(pdfCacheRoot, stem);
+
+        var outputDirectory = Path.Combine(pdfCacheRoot, $"{stem}-{DateTime.Now:yyyyMMddHHmmssfff}");
+        var rendered = _pdf.Render(input.SourcePath, pages, outputDirectory, token);
+
+        // 页码区间已在渲染阶段落地，引擎侧再拿 PageRange 会被二次限制（多数引擎不读，留着只会误导）。
+        var pageParameters = parameters with { PageRange = null };
+        var mergedPages = new List<OcrPage>(rendered.Count);
+        var warnings = new List<OcrWarning>();
+        var duration = TimeSpan.Zero;
+        OcrResult? first = null;
+
+        for (var index = 0; index < rendered.Count; index++)
+        {
+            token.ThrowIfCancellationRequested();
+            var page = rendered[index];
+            var pageOffset = index;
+
+            // 多页共用一条进度：第 n 页的 0→1 映射到总进度的 (n-1+局部)/总页数。
+            var pageProgress = new Progress<OcrProgress>(value => progress?.Report(new BatchProgress(
+                taskId,
+                BatchItemState.Running,
+                Math.Clamp((pageOffset + Math.Clamp(value.Progress, 0, 1)) / rendered.Count, 0, 1) * recognitionShare,
+                null,
+                null,
+                null,
+                value.Stage,
+                page.PageNumber,
+                rendered.Count)));
+
+            var one = await engine
+                .RecognizeAsync(input with { SourcePath = page.ImagePath }, pageParameters, pageProgress, token)
+                .ConfigureAwait(false);
+
+            first ??= one;
+            duration += one.Duration;
+            warnings.AddRange(one.Warnings);
+            // 引擎对单张图恒返回第 1 页，合并时必须换回 PDF 的真实页码。
+            mergedPages.AddRange(one.Pages.Select(item => new OcrPage(
+                page.PageNumber,
+                item.Width,
+                item.Height,
+                item.Blocks)
+            {
+                ImagePath = page.ImagePath
+            }));
+        }
+
+        _logger.LogInformation(
+            "PDF 识别完成：{Path}，共 {Total} 页，识别 {Done} 页",
+            input.SourcePath,
+            totalPages,
+            rendered.Count);
+
+        return new OcrResult(
+            input.SourcePath,
+            engine.Descriptor.Id,
+            first?.EngineVersion ?? engine.Descriptor.Version,
+            first?.Language ?? parameters.Language,
+            mergedPages,
+            duration,
+            first?.AverageConfidence,
+            warnings)
+        {
+            RawOutput = first?.RawOutput
+        };
+    }
+
+    /// <summary>
+    /// 清理同一份文档的旧渲染目录：PDF 页图动辄几百 MB，重试几次就会把缓存撑爆。
+    /// 只删 10 分钟前的目录，避免误删另一条并发任务刚渲染好的页。
+    /// </summary>
+    private void CleanupStaleRenders(string root, string stem)
+    {
+        try
+        {
+            if (!Directory.Exists(root))
+            {
+                return;
+            }
+
+            var threshold = DateTime.Now.AddMinutes(-10);
+            foreach (var directory in Directory.EnumerateDirectories(root))
+            {
+                var name = Path.GetFileName(directory);
+                if (name.StartsWith(stem + "-", StringComparison.Ordinal)
+                    && Directory.GetLastWriteTime(directory) < threshold)
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(ex, "清理旧 PDF 渲染目录失败：{Root}/{Stem}", root, stem);
+        }
+    }
+
+    /// <summary>缓存目录里用源文件名做子目录：去掉路径分隔符等非法字符，避免建目录失败。</summary>
+    private static string SafeFileName(string name)
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        var safe = new string(name.Select(ch => invalid.Contains(ch) ? '_' : ch).ToArray()).Trim();
+        return safe.Length == 0 ? "pdf" : safe;
     }
 
     /// <summary>

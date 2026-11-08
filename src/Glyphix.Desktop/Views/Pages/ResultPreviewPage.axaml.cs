@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Shapes;
@@ -42,6 +43,9 @@ public partial class ResultPreviewPage : UserControl
     private ScrollViewer? _markdownEditorScroll;
     private ScrollViewer? _markdownPreviewScroll;
     private bool _syncingMarkdownScroll;
+
+    /// <summary>叠加层点选序号徽标，按块下标复用：点选只改编号，不重建整层控件。</summary>
+    private readonly Dictionary<int, (Border Pill, TextBlock Text)> _pickBadges = [];
 
     private PreviewBlockViewModel? _dragSource;
     private PointerPressedEventArgs? _dragStartArgs;
@@ -95,6 +99,7 @@ public partial class ResultPreviewPage : UserControl
         }
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.OverlayPicksChanged += OnOverlayPicksChanged;
 
         UpdatePageImage();
         UpdateMarkdownAssetRoot();
@@ -111,6 +116,7 @@ public partial class ResultPreviewPage : UserControl
         }
 
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        _viewModel.OverlayPicksChanged -= OnOverlayPicksChanged;
         _viewModel = null;
     }
 
@@ -736,6 +742,7 @@ public partial class ResultPreviewPage : UserControl
     private void RebuildOverlay()
     {
         OverlayCanvas.Children.Clear();
+        _pickBadges.Clear();
 
         // 叠加层不可见时不建控件：几百个块每次页面切换都重建一遍纯属浪费（切回时 OverlayBlocks 会再通知）。
         if (_viewModel is not { IsOverlayMode: true })
@@ -755,7 +762,7 @@ public partial class ResultPreviewPage : UserControl
                 Stroke = block.IsActive ? ActiveBrush : block.IsLowConfidence ? LowBrush : BrushFor(block.Kind),
                 Fill = new SolidColorBrush(((SolidColorBrush)BrushFor(block.Kind)).Color, block.IsActive ? 0.16 : 0.06),
                 Cursor = new Cursor(StandardCursorType.Hand),
-                Tag = block.Id
+                Tag = block
             };
 
             if (block.IsLowConfidence)
@@ -773,15 +780,91 @@ public partial class ResultPreviewPage : UserControl
             Canvas.SetTop(shape, block.Y);
             OverlayCanvas.Children.Add(shape);
         }
+
+        UpdatePickBadges();
+    }
+
+    /// <summary>
+    /// 刷新点选序号徽标：点选只改编号不改版面，重建整层会让几百个框白闪一次，
+    /// 因此按块下标复用已建好的徽标，只改文本与可见性。
+    /// </summary>
+    private void UpdatePickBadges()
+    {
+        if (_viewModel is null)
+        {
+            return;
+        }
+
+        foreach (var block in _viewModel.OverlayBlocks)
+        {
+            var number = _viewModel.PickNumber(block.Index);
+            if (_pickBadges.TryGetValue(block.Index, out var badge))
+            {
+                badge.Text.Text = number?.ToString(CultureInfo.CurrentCulture) ?? string.Empty;
+                badge.Pill.IsVisible = number is not null;
+                continue;
+            }
+
+            if (number is null)
+            {
+                continue;
+            }
+
+            badge = CreatePickBadge();
+            badge.Text.Text = number.Value.ToString(CultureInfo.CurrentCulture);
+            Canvas.SetLeft(badge.Pill, block.X);
+            Canvas.SetTop(badge.Pill, block.Y);
+            OverlayCanvas.Children.Add(badge.Pill);
+            _pickBadges[block.Index] = badge;
+        }
+    }
+
+    /// <summary>序号徽标：实心强调色小胶囊，压在框左上角，缩放后仍可辨认。</summary>
+    private static (Border Pill, TextBlock Text) CreatePickBadge()
+    {
+        var text = new TextBlock
+        {
+            // 徽标和框一样落在页面像素坐标系里，会随 Viewbox 缩放；字号偏大些缩小后仍可读。
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+            VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center,
+            Foreground = Brushes.White
+        };
+
+        var pill = new Border
+        {
+            // 叠加层配色本来就是固定调色板（不随主题），徽标沿用同一套强调色。
+            Background = ActiveBrush,
+            CornerRadius = new CornerRadius(9),
+            MinWidth = 18,
+            Height = 18,
+            Padding = new Thickness(4, 0),
+            Child = text
+        };
+
+        return (pill, text);
     }
 
     private void OnOverlayBlockPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (sender is Rectangle { Tag: string id })
+        if (sender is not Rectangle { Tag: OverlayBlockViewModel block })
         {
-            _viewModel?.SelectBlock(id);
+            return;
         }
+
+        // 点选模式下点击只排队编号，不改变选中态，避免高亮跟着每次点击跳。
+        if (_viewModel is { IsOverlayPickMode: true })
+        {
+            _viewModel.TogglePick(block.Index);
+            return;
+        }
+
+        _viewModel?.SelectBlock(block.Id);
     }
+
+    /// <summary>点选序列变化：只刷新徽标，不重建叠加层。</summary>
+    private void OnOverlayPicksChanged(object? sender, EventArgs e) => UpdatePickBadges();
 
     /// <summary>Markdown 编辑失焦即提交（规范 §5.1.1）：解析回写 IR 并重渲染 HTML。</summary>
     private void OnMarkdownLostFocus(object? sender, RoutedEventArgs e) => _viewModel?.CommitMarkdown();
@@ -798,7 +881,7 @@ public partial class ResultPreviewPage : UserControl
         _ => DefaultBrush
     };
 
-    /// <summary>页面图只对位图来源可用；PDF 等没有渲染图时只显示框选。</summary>
+    /// <summary>加载当前页的位图：图片用源文件、PDF 用逐页渲染的 PNG；两者都没有时只画框选。</summary>
     private void UpdatePageImage()
     {
         var path = _viewModel?.PageImagePath;

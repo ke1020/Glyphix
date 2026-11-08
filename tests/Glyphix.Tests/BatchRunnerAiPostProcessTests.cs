@@ -4,6 +4,7 @@ using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
 using Glyphix.Desktop.Services;
 using Glyphix.Desktop.Services.Feedback;
+using Glyphix.Tests.Support;
 using Microsoft.Extensions.Logging;
 using Xunit;
 
@@ -232,6 +233,8 @@ public sealed class BatchRunnerAiPostProcessTests
             new ParameterMergeService(),
             processor,
             taskLog,
+            new FakePdfPageRenderer(),
+            new FakeAppPaths(),
             logger);
 
         var progress = new RecordingProgress<BatchProgress>();

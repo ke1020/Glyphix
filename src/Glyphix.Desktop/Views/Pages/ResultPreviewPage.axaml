@@ -173,29 +173,54 @@
         </ListBox>
 
         <!-- 原图 + 框选叠加（规范 §5.2）：Canvas 用页面像素坐标，Viewbox 等比缩放保证对齐 -->
-        <Panel IsVisible="{Binding IsOverlayMode}">
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-            <Border Margin="12" Padding="10" CornerRadius="8" Background="{DynamicResource BgSunken}"
-                    HorizontalAlignment="Center" VerticalAlignment="Top">
-              <!-- A4 在 96 dpi 下的宽度约 794px：预览列足够宽时按原尺寸显示 -->
-              <Viewbox Stretch="Uniform" MaxWidth="794">
-                <!-- 原图与框选分两层：Canvas 每次重建只清空框，不会把原图一起移除 -->
-                <Grid Width="{Binding PagePixelWidth}" Height="{Binding PagePixelHeight}"
-                      Background="{DynamicResource BgCard}">
-                  <Image x:Name="PageImageView" Stretch="Fill" IsVisible="False" />
-                  <Canvas x:Name="OverlayCanvas" />
-                </Grid>
-              </Viewbox>
-            </Border>
-          </ScrollViewer>
+        <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsOverlayMode}">
+          <!-- 点选排序：按点击先后编号，点完一次性确认（暂存期不写回 IR） -->
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="12,10,12,0">
+            <TextBlock Text="{Binding OverlayPickHint}" Classes="hint" TextWrapping="Wrap"
+                       VerticalAlignment="Center" IsVisible="{Binding IsOverlayPickMode}" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Text="{Binding OverlayPickCountText}" Classes="stat-caption"
+                         VerticalAlignment="Center" IsVisible="{Binding IsOverlayPickMode}" />
+              <Button Classes="sm" Content="{Binding OverlayPickClearText}"
+                      Command="{Binding ClearOverlayPicksCommand}"
+                      IsVisible="{Binding IsOverlayPickMode}"
+                      IsEnabled="{Binding HasOverlayPicks}" />
+              <Button Classes="primary sm" Content="{Binding OverlayPickApplyText}"
+                      Command="{Binding ApplyOverlayPicksCommand}"
+                      IsVisible="{Binding IsOverlayPickMode}"
+                      IsEnabled="{Binding HasOverlayPicks}" />
+              <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{Binding OverlayPickModeText}" Classes="setting-label"
+                           VerticalAlignment="Center" />
+                <ToggleSwitch Grid.Column="1" IsChecked="{Binding IsOverlayPickMode, Mode=TwoWay}" />
+              </Grid>
+            </StackPanel>
+          </Grid>
 
-          <Border IsVisible="{Binding HasOverlayHint}"
-                  VerticalAlignment="Top" HorizontalAlignment="Center" Margin="12,10"
-                  Background="{DynamicResource WarnSoft}" CornerRadius="6" Padding="10,6">
-            <TextBlock Text="{Binding OverlayHint}" FontSize="11" TextWrapping="Wrap" MaxWidth="460"
-                       Foreground="{DynamicResource TextBody}" />
-          </Border>
-        </Panel>
+          <Panel Grid.Row="1">
+            <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+              <Border Margin="12" Padding="10" CornerRadius="8" Background="{DynamicResource BgSunken}"
+                      HorizontalAlignment="Center" VerticalAlignment="Top">
+                <!-- A4 在 96 dpi 下的宽度约 794px：预览列足够宽时按原尺寸显示 -->
+                <Viewbox Stretch="Uniform" MaxWidth="794">
+                  <!-- 原图与框选分两层：Canvas 每次重建只清空框，不会把原图一起移除 -->
+                  <Grid Width="{Binding PagePixelWidth}" Height="{Binding PagePixelHeight}"
+                        Background="{DynamicResource BgCard}">
+                    <Image x:Name="PageImageView" Stretch="Fill" IsVisible="False" />
+                    <Canvas x:Name="OverlayCanvas" />
+                  </Grid>
+                </Viewbox>
+              </Border>
+            </ScrollViewer>
+
+            <Border IsVisible="{Binding HasOverlayHint}"
+                    VerticalAlignment="Top" HorizontalAlignment="Center" Margin="12,10"
+                    Background="{DynamicResource WarnSoft}" CornerRadius="6" Padding="10,6">
+              <TextBlock Text="{Binding OverlayHint}" FontSize="11" TextWrapping="Wrap" MaxWidth="460"
+                         Foreground="{DynamicResource TextBody}" />
+            </Border>
+          </Panel>
+        </Grid>
 
         <!-- 分块文本（规范 §5.3）：类型/置信度/坐标/来源，文本编辑后回写 IR。
              每项含 TextBox，必须虚拟化，否则几百个块会长时间占用界面线程。 -->

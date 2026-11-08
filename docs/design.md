@@ -1303,7 +1303,8 @@ Pending → Running → Succeeded
 - 图片块裁图是**预览时懒生成**的：只在打开结果页时按当前页补齐，缓存目录按「任务 + 完成时间」分类，不随结果持久化；导出 Markdown 默认写绝对路径，需要可移植的相对路径时再单独处理。
 - HTML 只读视图没有可用的基址（WebView 加载的是 HTML 字符串），因此渲染时把裁图内联成 `data:` URI，单张上限 512 KB、总量 1.2 MB；超过 160 万字符的 HTML 直接跳过预览并提示（WebView2 的 `NavigateToString` 约 2 MB 上限，超限抛 E_INVALIDARG 会终止进程）。
 - Markdown.Avalonia 12.0.2 的 `DefaultPathResolver` 未实现本地文件解析（抛 `NotImplementedException`），因此 `MarkdownScrollViewer.Plugins` 替换为 `LocalImagePathResolver`（按 `AssetPathRoot` 读取裁图，缺失时回退 1×1 PNG）。
-- PDF 页面图尚未渲染，原图视图对 PDF 只显示框选；AI 后处理调用（§4）未接入，但 `source` / `uncertain` 字段与编辑回写通路已就绪。
+- PDF 输入在编排层栅格化：`PdfPageRenderer`（PDFium/PDFtoImage）按页码范围把每页渲染成 PNG（默认 200 DPI），批量执行器逐页调用同一个引擎再合并成多页结果；页面图路径记入 `OcrPage.ImagePath`，原图视图与图片块裁图都按当前页取图，缓存落在 `{cache}/pdf/{文件名}-{时间戳}/` 并按同名文档清理旧目录。引擎适配器不感知 PDF。
+- AI 后处理调用（§4）未接入，但 `source` / `uncertain` 字段与编辑回写通路已就绪。
 
 ### 15.2 导出
 

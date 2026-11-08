@@ -314,6 +314,10 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     private string? _pageImagePath;
     private string _pageImageHint = string.Empty;
     private string _overlayHint = string.Empty;
+    private bool _isOverlayPickMode;
+
+    /// <summary>叠加视图点选排序的暂存序列：存原始数组下标，按点击先后排列，确认后才写回 IR。</summary>
+    private readonly List<int> _pickSequence = [];
     private string? _markdownAssetPath;
     private bool _isEstimatedLayout;
     private double _pagePixelWidth = 1000;
@@ -378,6 +382,8 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         ResetExportOptionsCommand = new RelayCommand(ResetExportOptions);
         ResetBlockOrderCommand = new RelayCommand(ResetBlockOrder);
         UndoBlockEditCommand = new RelayCommand(UndoBlockEdit);
+        ApplyOverlayPicksCommand = new RelayCommand(ApplyOverlayPicks);
+        ClearOverlayPicksCommand = new RelayCommand(ClearPicks);
 
         store.Added += HandleResultAdded;
         foreach (var item in store.Items)
@@ -433,7 +439,16 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     /// <summary>撤销上一次分块编辑（Ctrl+Z）：顺序调整只回退顺序，删除则整页还原。</summary>
     public IRelayCommand UndoBlockEditCommand { get; }
 
+    /// <summary>确认点选顺序：把暂存的点击序列一次性写回阅读顺序。</summary>
+    public IRelayCommand ApplyOverlayPicksCommand { get; }
+
+    /// <summary>清空本次点选（未确认前可反复重来）。</summary>
+    public IRelayCommand ClearOverlayPicksCommand { get; }
+
     public bool CanUndoBlockEdit => _blockUndo.Count > 0;
+
+    /// <summary>点选序号变化时通知视图刷新框上的徽标（不重建整层控件）。</summary>
+    public event EventHandler? OverlayPicksChanged;
 
     public ResultItemViewModel? SelectedResult
     {
@@ -482,6 +497,17 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     }
 
     public string PageLabel => F("Result.PageNav", PageIndex + 1, SelectedResult?.Record.Result.Pages.Count ?? 0);
+
+    public string PreviousPageLabel => L("Result.PagePrev");
+
+    public string NextPageLabel => L("Result.PageNext");
+
+    /// <summary>
+    /// 多页结果（PDF 逐页识别、多帧 TIFF）才显示页码切换：单页结果不占标题栏位置。
+    /// HTML 视图整篇合排，也不需要翻页。
+    /// </summary>
+    public bool ShowPageNavigation =>
+        ShowPageNav && (SelectedResult?.Record.Result.Pages.Count ?? 0) > 1;
 
     public bool CanPrevious => PageIndex > 0 && HasSelection;
 
@@ -673,6 +699,119 @@ public sealed class ResultPreviewViewModel : ViewModelBase
     }
 
     public bool HasOverlayHint => _overlayHint.Length > 0;
+
+    /// <summary>
+    /// 叠加视图「点选排序」：依次点击原图上的正文块，按点击先后暂存编号，点完一次性确认。
+    /// 暂存期不写回 IR——逐次写回会让分块列表在每点一下时整体重建。
+    /// </summary>
+    public bool IsOverlayPickMode
+    {
+        get => _isOverlayPickMode;
+        set
+        {
+            if (!SetProperty(ref _isOverlayPickMode, value))
+            {
+                return;
+            }
+
+            if (value)
+            {
+                OnPropertyChanged(nameof(OverlayPickCountText));
+            }
+            else
+            {
+                // 关闭开关即放弃未确认的点选：不留下“看不见但还生效”的编号。
+                ClearPicks();
+            }
+        }
+    }
+
+    public string OverlayPickModeText => L("Result.Overlay.PickMode");
+
+    public string OverlayPickHint => L("Result.Overlay.PickHint");
+
+    public string OverlayPickCountText =>
+        F("Result.Overlay.PickCount", _pickSequence.Count, PickableBlockCount);
+
+    public string OverlayPickApplyText => L("Result.Overlay.PickApply");
+
+    public string OverlayPickClearText => L("Result.Overlay.PickClear");
+
+    public bool HasOverlayPicks => _pickSequence.Count > 0;
+
+    /// <summary>本页可点选的正文块数（页眉页脚脚注固定首尾，不参与点选）。</summary>
+    private int PickableBlockCount =>
+        CurrentPage?.Blocks.Count(block => !OcrBlockOrdering.IsAuxiliary(block)) ?? 0;
+
+    /// <summary>块在本次点选序列中的序号（1 起）；未点选时为 null。</summary>
+    public int? PickNumber(int blockIndex)
+    {
+        var position = _pickSequence.IndexOf(blockIndex);
+        return position < 0 ? null : position + 1;
+    }
+
+    /// <summary>点击叠加框：加入/取消点选。辅助块固定首尾，点了不产生编号。</summary>
+    public void TogglePick(int blockIndex)
+    {
+        var page = CurrentPage;
+        if (page is null
+            || blockIndex < 0
+            || blockIndex >= page.Blocks.Count
+            || OcrBlockOrdering.IsAuxiliary(page.Blocks[blockIndex]))
+        {
+            return;
+        }
+
+        var position = _pickSequence.IndexOf(blockIndex);
+        if (position >= 0)
+        {
+            _pickSequence.RemoveAt(position);
+        }
+        else
+        {
+            _pickSequence.Add(blockIndex);
+        }
+
+        RaisePicksChanged();
+    }
+
+    /// <summary>确认点选：按点击顺序一次性重排（可 Ctrl+Z 撤销）。</summary>
+    private void ApplyOverlayPicks()
+    {
+        var record = SelectedResult?.Record;
+        var page = CurrentPage;
+        if (record is null || page is null || _pickSequence.Count == 0)
+        {
+            return;
+        }
+
+        var blocks = OcrBlockOrdering.SetSequence(page.Blocks, _pickSequence);
+        ClearPicks();
+        if (ReferenceEquals(blocks, page.Blocks))
+        {
+            return;
+        }
+
+        ApplyBlockOrder(record, page, blocks, "点选调整", 0);
+    }
+
+    private void ClearPicks()
+    {
+        if (_pickSequence.Count == 0)
+        {
+            return;
+        }
+
+        _pickSequence.Clear();
+        RaisePicksChanged();
+    }
+
+    private void RaisePicksChanged()
+    {
+        OnPropertyChanged(nameof(HasOverlayPicks));
+        OnPropertyChanged(nameof(OverlayPickCountText));
+        OverlayPicksChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>视图层解码页面图失败时回报原因。</summary>
     public void ReportPageImageFailed(string detail)
@@ -1075,6 +1214,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsRawMode));
         OnPropertyChanged(nameof(IsLineMode));
         OnPropertyChanged(nameof(ShowPageNav));
+        OnPropertyChanged(nameof(ShowPageNavigation));
         RefreshPageViews();
     }
 
@@ -1141,6 +1281,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanPrevious));
         OnPropertyChanged(nameof(CanNext));
         OnPropertyChanged(nameof(PageLabel));
+        OnPropertyChanged(nameof(ShowPageNavigation));
 
         if (record is null)
         {
@@ -1152,6 +1293,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             CompletedText = "—";
             MarkdownContent = string.Empty;
             HtmlContent = string.Empty;
+            ClearPicks();
             SetOverlayBlocks([]);
             BlockItems.Clear();
             PageImagePath = null;
@@ -1255,6 +1397,9 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             EnsureBlockCrops(record.Record);
         }
 
+        // 换页/换结果时放弃未确认的点选：暂存的是本页的数组下标，跨页即失效。
+        ClearPicks();
+
         MarkdownContent = BuildMarkdownPage();
         RefreshLines();
         RefreshBlocks();
@@ -1273,13 +1418,13 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanCopy));
     }
 
-    /// <summary>页面像素尺寸与来源图；PDF 等没有位图时只显示框选。</summary>
+    /// <summary>页面像素尺寸与来源图；没有位图时只显示框选。</summary>
     private void UpdatePageMetrics(ResultRecord record)
     {
         var page = record.Result.Pages.ElementAtOrDefault(PageIndex);
         PagePixelWidth = page is { Width: > 0 } ? page.Width : 1000;
         PagePixelHeight = page is { Height: > 0 } ? page.Height : 1414;
-        PageImagePath = ResolvePageImage(record);
+        PageImagePath = ResolvePageImage(record, page);
 
         PageImageHint = PageImagePath is not null
             ? string.Empty
@@ -1297,10 +1442,21 @@ public sealed class ResultPreviewViewModel : ViewModelBase
             record.SourcePath);
     }
 
-    private static string? ResolvePageImage(ResultRecord record) =>
-        File.Exists(record.SourcePath) && RasterExtensions.Contains(Path.GetExtension(record.SourcePath))
+    /// <summary>
+    /// 当前页的位图：PDF 用逐页渲染出的 PNG（<see cref="OcrPage.ImagePath"/>），
+    /// 位图来源直接用源文件；两者都没有时返回 null，叠加视图只画框。
+    /// </summary>
+    private static string? ResolvePageImage(ResultRecord record, OcrPage? page)
+    {
+        if (page?.ImagePath is { Length: > 0 } rendered && File.Exists(rendered))
+        {
+            return rendered;
+        }
+
+        return File.Exists(record.SourcePath) && RasterExtensions.Contains(Path.GetExtension(record.SourcePath))
             ? record.SourcePath
             : null;
+    }
 
     /// <summary>
     /// 为图片块生成裁图（规范 §3.3 <c>imagePath</c>）：按 bbox 从页面原图裁剪到缓存目录并回填 IR，
@@ -1318,7 +1474,7 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         var directory = CropDirectory(record);
         MarkdownAssetPath = directory;
 
-        var source = ResolvePageImage(record);
+        var source = ResolvePageImage(record, page);
         var pending = page.Blocks
             .Select((block, index) => (Block: block, Index: index))
             .Where(pair => pair.Block.Kind == OcrBlockKind.Image)
@@ -2325,6 +2481,11 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(RawModeLabel));
         OnPropertyChanged(nameof(OverlayHint));
         OnPropertyChanged(nameof(HasOverlayHint));
+        OnPropertyChanged(nameof(OverlayPickModeText));
+        OnPropertyChanged(nameof(OverlayPickHint));
+        OnPropertyChanged(nameof(OverlayPickCountText));
+        OnPropertyChanged(nameof(OverlayPickApplyText));
+        OnPropertyChanged(nameof(OverlayPickClearText));
         OnPropertyChanged(nameof(BlockEditHint));
         OnPropertyChanged(nameof(ResetBlockOrderText));
         OnPropertyChanged(nameof(UndoBlockEditText));
@@ -2348,6 +2509,8 @@ public sealed class ResultPreviewViewModel : ViewModelBase
         OnPropertyChanged(nameof(ExportOptionsResetLabel));
         OnPropertyChanged(nameof(ExportOptionsTooltip));
         OnPropertyChanged(nameof(PageLabel));
+        OnPropertyChanged(nameof(PreviousPageLabel));
+        OnPropertyChanged(nameof(NextPageLabel));
     }
 
     protected override void DisposeCore()

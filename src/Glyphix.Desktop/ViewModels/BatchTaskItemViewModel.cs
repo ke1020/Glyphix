@@ -17,6 +17,8 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     private BatchItemState _state = BatchItemState.Pending;
     private OcrStage? _stage;
     private double _progress;
+    private int? _page;
+    private int? _totalPages;
     private bool _isOverrideEnabled = true;
     private bool _aiEnabled;
     private bool _aiToggleEnabled = true;
@@ -137,21 +139,34 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     public string StatusText => State switch
     {
         BatchItemState.Succeeded => L("Batch.Status.Succeeded"),
-        BatchItemState.Running => Stage switch
-        {
-            OcrStage.Preparing => L("Batch.Status.Optimizing"),
-            OcrStage.Orientation => L("Batch.Status.Orientation"),
-            OcrStage.Layout => L("Batch.Status.Layout"),
-            OcrStage.Recognition => L("Batch.Status.Recognizing"),
-            OcrStage.Postprocess => L("Batch.Status.Postprocess"),
-            OcrStage.Finalizing => L("Batch.Status.Finalizing"),
-            _ => L("Batch.Status.Running")
-        },
+        BatchItemState.Running => RunningStatusText,
         BatchItemState.Failed => L("Batch.Status.Failed"),
         BatchItemState.Canceled => L("Batch.Status.Canceled"),
         BatchItemState.Skipped => L("Batch.Status.Skipped"),
         _ => L("Batch.Status.Pending")
     };
+
+    /// <summary>多页输入（PDF）在阶段文案后补「第 x/y 页」；单页保持原样，不多占宽度。</summary>
+    private string RunningStatusText
+    {
+        get
+        {
+            var stage = Stage switch
+            {
+                OcrStage.Preparing => L("Batch.Status.Optimizing"),
+                OcrStage.Orientation => L("Batch.Status.Orientation"),
+                OcrStage.Layout => L("Batch.Status.Layout"),
+                OcrStage.Recognition => L("Batch.Status.Recognizing"),
+                OcrStage.Postprocess => L("Batch.Status.Postprocess"),
+                OcrStage.Finalizing => L("Batch.Status.Finalizing"),
+                _ => L("Batch.Status.Running")
+            };
+
+            return _page is { } page && _totalPages is > 1
+                ? F("Batch.Status.Page", stage, page, _totalPages.Value)
+                : stage;
+        }
+    }
 
     public string StatusKind => State switch
     {
@@ -228,6 +243,8 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         _errorKey = null;
         _result = null;
         _record = null;
+        _page = null;
+        _totalPages = null;
         Stage = null;
         Progress = 0;
         State = BatchItemState.Pending;
@@ -250,6 +267,8 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
 
         State = progress.State;
         Stage = progress.State == BatchItemState.Running ? progress.Stage : null;
+        _page = progress.State == BatchItemState.Running ? progress.Page : null;
+        _totalPages = progress.State == BatchItemState.Running ? progress.TotalPages : null;
 
         if (progress.State == BatchItemState.Running && double.IsFinite(progress.Progress))
         {
@@ -292,6 +311,8 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
         {
             State = BatchItemState.Canceled;
             Stage = null;
+            _page = null;
+            _totalPages = null;
             Progress = 0;
         }
     }

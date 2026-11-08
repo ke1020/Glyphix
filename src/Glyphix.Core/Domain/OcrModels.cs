@@ -64,7 +64,14 @@ public sealed record OcrPage(
     int PageNumber,
     int Width,
     int Height,
-    IReadOnlyList<OcrBlock> Blocks);
+    IReadOnlyList<OcrBlock> Blocks)
+{
+    /// <summary>
+    /// 该页的位图路径：位图来源指向原图，PDF 来源指向本页渲染出的 PNG。
+    /// 为空表示没有可显示的页面图（叠加视图只画框），供预览与图片块裁图使用。
+    /// </summary>
+    public string? ImagePath { get; init; }
+}
 
 /// <summary>
 /// 统一 IR 的块（OCR 识别结果 AI 处理规范 §3.3）。

@@ -1,4 +1,5 @@
 using Glyphix.Core.Contracts;
+using Glyphix.Media.Pdf;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Glyphix.Media;
@@ -15,6 +16,9 @@ public static class MediaServiceCollectionExtensions
         services.AddSingleton<EngineRegistry>();
         services.AddSingleton<IEngineRegistry>(sp => sp.GetRequiredService<EngineRegistry>());
         services.AddSingleton<IEngineRegistryUpdater>(sp => sp.GetRequiredService<EngineRegistry>());
+
+        // PDF 输入先栅格化再识别：渲染器与引擎同层，管线只负责按页调度。
+        services.AddSingleton<IPdfPageRenderer, PdfPageRenderer>();
 
         return services;
     }

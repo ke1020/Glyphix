@@ -224,6 +224,56 @@ public static class OcrBlockOrdering
     }
 
     /// <summary>
+    /// 按点选顺序重排（叠加视图「点选排序」）：<paramref name="sequence"/> 是按点击先后排列的原始数组下标。
+    /// 未点到的正文块按当前显示顺序接在后面，页眉/页脚/脚注仍钉首尾；重复、越界与辅助块下标忽略。
+    /// 允许只点选部分正文块，因此可以只调整开头几块。
+    /// </summary>
+    public static IReadOnlyList<OcrBlock> SetSequence(
+        IReadOnlyList<OcrBlock> blocks,
+        IReadOnlyList<int> sequence)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        ArgumentNullException.ThrowIfNull(sequence);
+
+        if (blocks.Count < 2 || sequence.Count == 0)
+        {
+            return blocks;
+        }
+
+        var ordered = OrderWithIndex(blocks);
+        var movable = ordered.Where(item => !IsAuxiliary(item.Block)).ToList();
+        var picked = new List<(OcrBlock Block, int Index)>(movable.Count);
+        var pickedIndices = new HashSet<int>();
+        foreach (var index in sequence)
+        {
+            if (!pickedIndices.Add(index))
+            {
+                continue;
+            }
+
+            var position = movable.FindIndex(item => item.Index == index);
+            if (position >= 0)
+            {
+                picked.Add(movable[position]);
+            }
+        }
+
+        if (picked.Count == 0)
+        {
+            return blocks;
+        }
+
+        // 没点到的正文块按现有顺序补齐：点选的是「优先顺序」，不是必须全覆盖。
+        picked.AddRange(movable.Where(item => !pickedIndices.Contains(item.Index)));
+        if (picked.Select(item => item.Index).SequenceEqual(movable.Select(item => item.Index)))
+        {
+            return blocks;
+        }
+
+        return FillMovable(blocks, ordered, picked);
+    }
+
+    /// <summary>
     /// 删除块：从显示顺序中移除 <paramref name="indices"/>（原始数组下标）对应的块，
     /// 并对剩余块连续重编号阅读顺序。
     ///

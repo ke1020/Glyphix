@@ -21,4 +21,10 @@ public sealed class MediaOptions
     /// 为空表示只探测程序目录与 PATH。
     /// </summary>
     public string? RuntimeDirectory { get; init; }
+
+    /// <summary>
+    /// PDF 页渲染 DPI（默认 200，取值夹在 72–400）：太低小字识别不出来，太高渲染慢且占内存。
+    /// 渲染出的 PNG 决定下游识别用的图像分辨率。
+    /// </summary>
+    public int? PdfRenderDpi { get; init; }
 }

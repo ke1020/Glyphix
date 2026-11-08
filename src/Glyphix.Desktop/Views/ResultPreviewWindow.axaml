@@ -26,7 +26,7 @@
       <Grid RowDefinitions="44,*">
 
         <Grid Grid.Row="0"
-              ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto"
+              ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
               ColumnSpacing="8"
               Background="{DynamicResource BgRaised}">
 
@@ -54,8 +54,23 @@
           <Border Grid.Column="1" Background="Transparent"
                   PointerPressed="OnTitleBarPointerPressed" />
 
+          <!-- 分页：多页结果（PDF / 多帧 TIFF）才出现，单页结果不占位 -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center"
+                      IsVisible="{Binding ShowPageNavigation}">
+            <Button Classes="icon sm" Command="{Binding PreviousPageCommand}"
+                    IsEnabled="{Binding CanPrevious}" ToolTip.Tip="{Binding PreviousPageLabel}">
+              <icons:SymbolIcon Symbol="ChevronLeft" FontSize="12" />
+            </Button>
+            <TextBlock Text="{Binding PageLabel}" Classes="stat-caption"
+                       VerticalAlignment="Center" Margin="4,0" />
+            <Button Classes="icon sm" Command="{Binding NextPageCommand}"
+                    IsEnabled="{Binding CanNext}" ToolTip.Tip="{Binding NextPageLabel}">
+              <icons:SymbolIcon Symbol="ChevronRight" FontSize="12" />
+            </Button>
+          </StackPanel>
+
           <!-- 复制：只留图标，文案放 Tooltip -->
-          <Button Grid.Column="2" Classes="icon sm" VerticalAlignment="Center"
+          <Button Grid.Column="3" Classes="icon sm" VerticalAlignment="Center"
                   Command="{Binding CopyCommand}" IsEnabled="{Binding CanCopy}"
                   ToolTip.Tip="{Binding CopyLabel}">
             <icons:SymbolIcon Symbol="Copy" FontSize="14" />
@@ -63,7 +78,7 @@
 
           <!-- 导出选项：收进浮层，格式下拉只选择不导出；
                选项偏离默认值时按钮右上角显示小圆点 -->
-          <Button Grid.Column="3" Classes="icon sm" VerticalAlignment="Center"
+          <Button Grid.Column="4" Classes="icon sm" VerticalAlignment="Center"
                   ToolTip.Tip="{Binding ExportOptionsTooltip}">
             <Panel>
               <icons:SymbolIcon Symbol="Options" FontSize="14" />
@@ -100,7 +115,7 @@
           </Button>
 
           <!-- 格式下拉只记录选择；真正导出由右侧导出按钮触发 -->
-          <ComboBox Grid.Column="4" Width="132" VerticalAlignment="Center"
+          <ComboBox Grid.Column="5" Width="132" VerticalAlignment="Center"
                     ItemsSource="{Binding Formats}" SelectedItem="{Binding SelectedFormat}"
                     ToolTip.Tip="{Binding FormatLabel}">
             <ComboBox.ItemTemplate>
@@ -110,20 +125,20 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
 
-          <Button Grid.Column="5" Classes="icon sm" VerticalAlignment="Center"
+          <Button Grid.Column="6" Classes="icon sm" VerticalAlignment="Center"
                   Command="{Binding ExportCommand}" IsEnabled="{Binding CanExport}"
                   ToolTip.Tip="{Binding ExportLabel}">
             <Path Data="M8,2.5 V9.5 M4.8,6.3 L8,9.5 L11.2,6.3 M3,12.5 H13"
                   Width="16" Height="16" Stretch="None" />
           </Button>
 
-          <Button Grid.Column="6" Classes="icon win" VerticalAlignment="Center"
+          <Button Grid.Column="7" Classes="icon win" VerticalAlignment="Center"
                   Click="OnMinimizeClick"
                   ToolTip.Tip="{DynamicResource L.Window.Minimize}">
             <Path Data="M3,8 H13" Width="16" Height="16" Stretch="None" />
           </Button>
 
-          <Button Grid.Column="7" Classes="icon win close" VerticalAlignment="Center"
+          <Button Grid.Column="8" Classes="icon win close" VerticalAlignment="Center"
                   Margin="0,0,6,0" Click="OnCloseClick"
                   ToolTip.Tip="{DynamicResource L.Window.Close}">
             <Path Data="M4.5,4.5 L11.5,11.5 M11.5,4.5 L4.5,11.5" Width="16" Height="16" Stretch="None" />

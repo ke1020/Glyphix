@@ -16,6 +16,8 @@
     <!-- PP-OCR 推理：ONNX Runtime（CPU）与图像预处理 -->
     <PackageReference Include="Microsoft.ML.OnnxRuntime" />
     <PackageReference Include="SkiaSharp" />
+    <!-- PDF → 每页 PNG（PDFium），PDF 输入先渲染再逐页识别 -->
+    <PackageReference Include="PDFtoImage" />
   </ItemGroup>
 
   <ItemGroup>

@@ -36,4 +36,6 @@ public sealed record BatchProgress(
     BatchItemResult? ItemResult,
     string? ErrorCode,
     string? ErrorMessageKey,
-    OcrStage? Stage = null);
+    OcrStage? Stage = null,
+    int? Page = null,
+    int? TotalPages = null);

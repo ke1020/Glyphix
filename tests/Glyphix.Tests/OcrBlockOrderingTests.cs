@@ -273,6 +273,62 @@ public sealed class OcrBlockOrderingTests
     }
 
     [Fact]
+    public void SetSequence_AppliesPickedOrderAndAppendsUnpicked()
+    {
+        var blocks = new[]
+        {
+            new OcrBlock("A", 0, 0, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 0 },
+            new OcrBlock("B", 0, 100, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 1 },
+            new OcrBlock("C", 0, 200, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 2 },
+            new OcrBlock("D", 0, 300, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 3 }
+        };
+
+        // 依次点选 C、A：C,A 排在前，未点选的 B,D 按原顺序接在后面
+        var reordered = OcrBlockOrdering.SetSequence(blocks, [2, 0]);
+
+        Assert.Equal(["C", "A", "B", "D"], OcrBlockOrdering.Order(reordered).Select(block => block.Text));
+        Assert.Equal([0, 1, 2, 3], OcrBlockOrdering.Order(reordered).Select(block => block.ReadingOrder));
+        // 数组顺序不变：块 id 与编辑回写下标稳定
+        Assert.Equal(["A", "B", "C", "D"], reordered.Select(block => block.Text));
+    }
+
+    [Fact]
+    public void SetSequence_PartialPickKeepsAuxiliaryPinned()
+    {
+        var blocks = new[]
+        {
+            new OcrBlock("页眉", 0, 0, 10, 10, null, OcrBlockKind.Header) { ReadingOrder = 0 },
+            new OcrBlock("A", 0, 100, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 1 },
+            new OcrBlock("B", 0, 200, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 2 },
+            new OcrBlock("页脚", 0, 900, 10, 10, null, OcrBlockKind.Footer) { ReadingOrder = 3 }
+        };
+
+        // 只点选 B：B 提到正文首位，A 顺延，页眉页脚位置不变
+        var reordered = OcrBlockOrdering.SetSequence(blocks, [2]);
+
+        Assert.Equal(["页眉", "B", "A", "页脚"], OcrBlockOrdering.Order(reordered).Select(block => block.Text));
+        // 点选辅助块与越界下标被忽略
+        Assert.Same(
+            blocks,
+            OcrBlockOrdering.SetSequence(blocks, [0, 3, 9, 0]));
+    }
+
+    [Fact]
+    public void SetSequence_UnchangedOrEmptySequenceReturnsSameInstance()
+    {
+        var blocks = new[]
+        {
+            new OcrBlock("A", 0, 0, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 0 },
+            new OcrBlock("B", 0, 100, 10, 10, null, OcrBlockKind.Text) { ReadingOrder = 1 }
+        };
+
+        // 点选顺序与现有顺序一致 → 不重排
+        Assert.Same(blocks, OcrBlockOrdering.SetSequence(blocks, [0, 1]));
+        Assert.Same(blocks, OcrBlockOrdering.SetSequence(blocks, [0, 0]));
+        Assert.Same(blocks, OcrBlockOrdering.SetSequence(blocks, []));
+    }
+
+    [Fact]
     public void Remove_DropsSelectedBlocksAndRenumbersReadingOrder()
     {
         var blocks = new[]

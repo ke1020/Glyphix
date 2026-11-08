@@ -45,6 +45,9 @@
     <!-- ===== 图像 / 视频 ===== -->
     <!-- SkiaSharp 版本必须与 Avalonia.Skia 12.1.4 的依赖一致，否则降级告警。 -->
     <PackageVersion Include="SkiaSharp" Version="4.154.0" />
+    <!-- PDF 页渲染：PDFium 的托管封装（MIT），随包带 win/linux/macOS 原生库，
+         PDF 输入的每页位图由它产出，之后走与图片完全相同的识别链路。 -->
+    <PackageVersion Include="PDFtoImage" Version="5.4.0" />
     <!-- ===== 测试 ===== -->
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
     <PackageVersion Include="xunit" Version="2.9.3" />
