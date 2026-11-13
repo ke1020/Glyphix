@@ -2,10 +2,10 @@
 #:package Svg.Skia@3.0.0
 #:package SkiaSharp.NativeAssets.Win32@3.116.1
 
-// 由 .res/logo.靛蓝 · 粉紫.no-bg.svg 生成 src/Glyphix.Desktop/Assets/logo.ico —— 发布 exe 的图标。
+// 由 .res/logo.靛蓝 · 粉紫.svg（带底色）生成 src/Glyphix.Desktop/Assets/logo.ico —— 发布 exe 的图标。
 // Windows 的 PE 资源只认 .ico，所以这一步必须在构建前完成。exe 的 ico 同时决定桌面/资源管理器
-// 与任务栏按钮的图标（Windows 11 的任务栏按钮取 exe 的 PE 图标，窗口图标 WM_SETICON 不生效），
-// 因此这里同样用无底色版本；运行时图标（窗口 / 标题栏 / 托盘）走 AppIcon，指向同一份矢量。
+// 与任务栏按钮的图标（Windows 11 的任务栏按钮取 exe 的 PE 图标，窗口图标 WM_SETICON 不生效）。
+// 应用内图标（侧边栏 / 窗口 / 托盘）走 AppIcon，构建期嵌入的是另一份无底色的矢量。
 // 用法（仓库根目录）：dotnet run build/IconGen.cs
 
 using SkiaSharp;
@@ -13,8 +13,8 @@ using Svg.Skia;
 
 int[] sizes = [16, 24, 32, 48, 64, 128, 256];
 
-// 统一用无底色版本，保证任务栏按钮透明底；带底色的 .res/logo.靛蓝 · 粉紫.svg 仅留作矢量母版。
-var sourceSvg = Path.Combine(".res", "logo.靛蓝 · 粉紫.no-bg.svg");
+// exe / 桌面 / 任务栏用带底色版：图标区域多为浅色，透明底会让图形显得发虚。
+var sourceSvg = Path.Combine(".res", "logo.靛蓝 · 粉紫.svg");
 var root = FindRepoRoot(sourceSvg);
 var svgPath = Path.Combine(root, sourceSvg);
 var icoPath = Path.Combine(root, "src", "Glyphix.Desktop", "Assets", "logo.ico");
