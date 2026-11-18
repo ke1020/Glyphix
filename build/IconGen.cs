@@ -30,7 +30,24 @@ var bounds = picture.CullRect;
 var frames = sizes.Select(size => Render(picture, bounds, size)).ToArray();
 WriteIco(icoPath, sizes, frames);
 
+// MSIX 清单引用的磁贴/商店图标：与 exe 图标同源（带底色），打包脚本会把它们拷进包内 Assets。
+// 只生成 100% 档：清单用的是无 scale 限定的文件名，DPI 缩放由系统拉伸。
+var msixAssets = new (string Name, int Edge)[]
+{
+    ("StoreLogo.png", 50),
+    ("Square44x44Logo.png", 44),
+    ("Square150x150Logo.png", 150)
+};
+
+var assetsDirectory = Path.Combine(root, "build", "msix", "Assets");
+Directory.CreateDirectory(assetsDirectory);
+foreach (var (name, edge) in msixAssets)
+{
+    File.WriteAllBytes(Path.Combine(assetsDirectory, name), Render(picture, bounds, edge));
+}
+
 Console.WriteLine($"已生成 {icoPath}（{string.Join("/", sizes)}，{new FileInfo(icoPath).Length} 字节）");
+Console.WriteLine($"已生成 MSIX 图标：{assetsDirectory}（{string.Join("、", msixAssets.Select(asset => asset.Name))}）");
 
 static byte[] Render(SKPicture picture, SKRect bounds, int edge)
 {
