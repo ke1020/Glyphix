@@ -21,7 +21,7 @@ public sealed class DialogService : IDialogService
 {
     private static readonly FilePickerFileType Documents = new("Documents")
     {
-        Patterns = ["*.pdf", "*.png", "*.jpg", "*.jpeg", "*.webp", "*.tif", "*.tiff", "*.txt", "*.md"],
+        Patterns = ["*.pdf", "*.png", "*.jpg", "*.jpeg", "*.webp", "*.tif", "*.tiff"],
         MimeTypes = ["application/pdf", "image/*", "text/plain"]
     };
 
