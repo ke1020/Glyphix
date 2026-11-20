@@ -463,7 +463,7 @@
   "Toast.ImportSucceeded": "モデルパッケージをインポートしました：{0}",
   "Toast.ExportFailed": "書き出しに失敗しました",
   "Toast.FilesAdded": "{0} 件のタスクを追加しました",
-  "Toast.FilesAddEmpty": "追加できるファイルがありません（PDF・画像・TXT・MD・.zip モデルパッケージに対応）",
+  "Toast.FilesAddEmpty": "追加できるファイルがありません（PDF・画像・.zip モデルパッケージに対応）",
   "Toast.FilesAddSkipped": "未対応の {0} 件をスキップしました",
 
   "Drop.Hint.Title": "ドロップして読み込み",

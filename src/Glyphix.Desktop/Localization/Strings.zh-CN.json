@@ -463,7 +463,7 @@
   "Toast.ImportSucceeded": "模型包已导入：{0}",
   "Toast.ExportFailed": "导出失败",
   "Toast.FilesAdded": "已加入 {0} 项任务",
-  "Toast.FilesAddEmpty": "没有可加入的文件：支持 PDF、图片、TXT、MD，以及 .zip 模型包",
+  "Toast.FilesAddEmpty": "没有可加入的文件：支持 PDF、图片，以及 .zip 模型包",
   "Toast.FilesAddSkipped": "已跳过 {0} 个不支持的文件",
 
   "Drop.Hint.Title": "松开即可导入",

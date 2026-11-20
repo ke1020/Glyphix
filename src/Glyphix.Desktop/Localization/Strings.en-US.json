@@ -463,7 +463,7 @@
   "Toast.ImportSucceeded": "Model package imported: {0}",
   "Toast.ExportFailed": "Export failed",
   "Toast.FilesAdded": "{0} tasks added",
-  "Toast.FilesAddEmpty": "Nothing to add. Supported: PDF, images, TXT, MD and .zip model packages",
+  "Toast.FilesAddEmpty": "Nothing to add. Supported: PDF, images and .zip model packages",
   "Toast.FilesAddSkipped": "Skipped {0} unsupported item(s)",
 
   "Drop.Hint.Title": "Drop to import",

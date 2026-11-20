@@ -27,7 +27,8 @@ public sealed class FileDropClassifierTests : IDisposable
     [InlineData("a.PNG", DroppedFileKind.Document)]
     [InlineData("a.jpeg", DroppedFileKind.Document)]
     [InlineData("a.tiff", DroppedFileKind.Document)]
-    [InlineData("a.md", DroppedFileKind.Document)]
+    [InlineData("a.txt", DroppedFileKind.Unsupported)]
+    [InlineData("a.md", DroppedFileKind.Unsupported)]
     [InlineData("model.zip", DroppedFileKind.Package)]
     [InlineData("model.ZIP", DroppedFileKind.Package)]
     [InlineData("a.exe", DroppedFileKind.Unsupported)]
@@ -41,7 +42,7 @@ public sealed class FileDropClassifierTests : IDisposable
     public void Expand_文件夹只取第一层并统计不支持项()
     {
         var doc = Touch("a.png");
-        Touch("b.txt");
+        Touch("b.pdf");
         Touch("c.exe");
         Touch(Path.Combine("sub", "deep.png"));
 
