@@ -135,6 +135,9 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     public string ImportPackageLabel => L("Engine.Action.ImportPackage");
 
+    /// <summary>按钮提示：除了点选文件，也可以直接把 .zip 拖进窗口。</summary>
+    public string ImportPackageDropHint => L("Engine.Action.ImportPackage.DropHint");
+
     public IRelayCommand GoSettingsCommand { get; }
 
     public IRelayCommand OpenLogsCommand { get; }
@@ -569,12 +572,35 @@ public sealed class EngineCenterViewModel : ViewModelBase
             return;
         }
 
+        await ImportPackageCoreAsync(path, CancellationToken.None).ConfigureAwait(true);
+    }
+
+    /// <summary>拖放入口：一次导入多个模型包，单个失败不中断其余，返回成功的数量。</summary>
+    public async Task<int> ImportPackagesAsync(
+        IReadOnlyList<string> paths,
+        CancellationToken cancellationToken = default)
+    {
+        var imported = 0;
+        foreach (var path in paths)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (await ImportPackageCoreAsync(path, cancellationToken).ConfigureAwait(true))
+            {
+                imported++;
+            }
+        }
+
+        return imported;
+    }
+
+    private async Task<bool> ImportPackageCoreAsync(string path, CancellationToken cancellationToken)
+    {
         var fileName = Path.GetFileName(path);
         try
         {
             _log.Write(TaskLogLevel.Info, "Log.Package.ImportStarted", fileName);
             var result = await _packages
-                .ImportAsync(path, null, CancellationToken.None)
+                .ImportAsync(path, null, cancellationToken)
                 .ConfigureAwait(true);
 
             if (!result.Success)
@@ -582,7 +608,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 var key = result.ErrorMessageKey ?? "Package.Error.ImportFailed";
                 _toast.Show(key, ToastLevel.Error);
                 _log.Write(TaskLogLevel.Error, "Log.Package.ImportFailed", fileName, L(key));
-                return;
+                return false;
             }
 
             _toast.Show("Toast.PackageImported", ToastLevel.Success, result.ModelId ?? fileName);
@@ -592,11 +618,20 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 result.ModelId ?? fileName,
                 result.Version ?? string.Empty);
 
-            await RefreshModelStatesAsync(CancellationToken.None).ConfigureAwait(true);
+            await RefreshModelStatesAsync(cancellationToken).ConfigureAwait(true);
+            return true;
         }
         catch (OperationCanceledException)
         {
             _log.Write(TaskLogLevel.Warning, "Log.Package.ImportFailed", fileName, "canceled");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // 拖放路径没有命令包装兜底：这里吞掉异常并提示，避免一次坏包打断整个拖放流程。
+            _log.Write(TaskLogLevel.Error, "Log.Package.ImportFailed", fileName, ex.Message);
+            _toast.Show("Package.Error.ImportFailed", ToastLevel.Error);
+            return false;
         }
     }
 
@@ -632,6 +667,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         OnPropertyChanged(nameof(ProxyNoticeHead));
         OnPropertyChanged(nameof(ProxyNoticeLead));
         OnPropertyChanged(nameof(ModelPackagesLinkText));
+        OnPropertyChanged(nameof(ImportPackageDropHint));
         OnPropertyChanged(nameof(ProxyNoticeTail));
         OnPropertyChanged(nameof(StatBackendLabel));
         OnPropertyChanged(nameof(StatLatencyLabel));

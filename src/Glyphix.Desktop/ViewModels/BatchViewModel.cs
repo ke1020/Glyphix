@@ -510,17 +510,17 @@ public sealed class BatchViewModel : ViewModelBase
         AddPaths(files);
     }
 
-    /// <summary>外部入口（文件关联 / 第二实例转发 / 拖放）：返回实际加入的数量。</summary>
+    /// <summary>
+    /// 外部入口（文件关联 / 第二实例转发 / 拖放）：文件夹取第一层，只收支持的类型。
+    /// 模型包（.zip）不在这里处理，由调用方交给引擎中心导入。
+    /// </summary>
     public int AddPaths(IEnumerable<string> paths)
     {
+        var dropped = FileDropClassifier.Expand(paths);
         var added = 0;
-        foreach (var path in paths)
-        {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                continue;
-            }
 
+        foreach (var path in dropped.Documents)
+        {
             if (Tasks.Any(task => string.Equals(task.SourcePath, path, StringComparison.OrdinalIgnoreCase)))
             {
                 _log.Write(TaskLogLevel.Warning, "Log.File.Duplicate", Path.GetFileName(path));
@@ -554,6 +554,16 @@ public sealed class BatchViewModel : ViewModelBase
         {
             _toast.Show("Toast.FilesAdded", ToastLevel.Success, added);
             _log.Write(TaskLogLevel.Info, "Log.File.Added", added);
+        }
+        else if (dropped.Documents.Count == 0 && dropped.Packages.Count == 0)
+        {
+            // 一件都用不上时说清楚支持什么，避免「拖了没反应」。
+            _toast.Show("Toast.FilesAddEmpty", ToastLevel.Warning);
+        }
+
+        if (dropped.UnsupportedCount > 0)
+        {
+            _toast.Show("Toast.FilesAddSkipped", ToastLevel.Warning, dropped.UnsupportedCount);
         }
 
         UpdateCounts();

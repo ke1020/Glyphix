@@ -126,6 +126,25 @@
           <ContentControl Content="{Binding Override}" HorizontalAlignment="Center" VerticalAlignment="Center" />
         </Grid>
 
+        <!-- 文件拖入提示：任意位置松开都会交给 MainViewModel.HandleDroppedPathsAsync 分流 -->
+        <Border Grid.RowSpan="2"
+                IsVisible="{Binding IsDragOver}"
+                Background="{DynamicResource OverlayScrim}"
+                IsHitTestVisible="False">
+          <Border Classes="card" Padding="28,24"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  BorderBrush="{DynamicResource Accent}" BorderThickness="1">
+            <StackPanel Spacing="10" MaxWidth="380">
+              <icons:SymbolIcon Symbol="ArrowDownload" FontSize="30"
+                                HorizontalAlignment="Center" Foreground="{DynamicResource Accent}" />
+              <TextBlock Text="{Binding DropHintTitle}" FontSize="15" FontWeight="SemiBold"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding DropHintDetail}" Classes="hint"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+        </Border>
+
         <!-- 瞬时反馈（规则 §18：操作不静默）：全局统一从顶部居中弹出 -->
         <ItemsControl ItemsSource="{Binding Toasts}" Grid.RowSpan="2"
                       ItemTemplate="{DynamicResource ToastItem}"

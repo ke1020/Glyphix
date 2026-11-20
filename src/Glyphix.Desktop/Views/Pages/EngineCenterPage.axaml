@@ -25,7 +25,7 @@
             <TextBlock Text="{Binding OpenModelDirectoryLabel}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Command="{Binding ImportPackageCommand}">
+        <Button Command="{Binding ImportPackageCommand}" ToolTip.Tip="{Binding ImportPackageDropHint}">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <icons:SymbolIcon Symbol="ArrowDownload" FontSize="14" VerticalAlignment="Center" />
             <TextBlock Text="{Binding ImportPackageLabel}" VerticalAlignment="Center" />

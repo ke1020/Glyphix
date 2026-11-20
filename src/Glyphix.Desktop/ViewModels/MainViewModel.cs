@@ -15,11 +15,13 @@ namespace Glyphix.Desktop.ViewModels;
 public sealed class MainViewModel : ViewModelBase
 {
     private readonly IAppPaths _paths;
+    private readonly IToastService _toast;
     private readonly Dictionary<string, ViewModelBase> _pages;
     private NavItemViewModel? _selectedNav;
     private ViewModelBase? _currentPage;
     private string _badgeText = string.Empty;
     private bool _isReady;
+    private bool _isDragOver;
 
     public MainViewModel(
         EngineCenterViewModel engineCenter,
@@ -35,6 +37,7 @@ public sealed class MainViewModel : ViewModelBase
         : base(localizer)
     {
         _paths = paths;
+        _toast = toast;
         Toasts = toast.Messages;
         DismissToastCommand = new RelayCommand<ToastMessage>(message =>
         {
@@ -135,6 +138,17 @@ public sealed class MainViewModel : ViewModelBase
 
     public string VersionText => F("Sidebar.Version", AppInfo.Version);
 
+    /// <summary>拖拽悬停在窗口上：显示全窗提示层（View 只负责事件转发）。</summary>
+    public bool IsDragOver
+    {
+        get => _isDragOver;
+        private set => SetProperty(ref _isDragOver, value);
+    }
+
+    public string DropHintTitle => L("Drop.Hint.Title");
+
+    public string DropHintDetail => L("Drop.Hint.Detail");
+
     public string MinimizeTooltip => L("Window.Minimize");
 
     public string MaximizeTooltip => L("Window.Maximize");
@@ -161,6 +175,57 @@ public sealed class MainViewModel : ViewModelBase
     {
         BadgeText = F("Window.ReadyBadge", EngineCenter.ReadyCount, EngineCenter.TotalCount);
         IsReady = EngineCenter.ReadyCount > 0;
+    }
+
+    /// <summary>拖拽进入窗口：显示提示层（重复调用不重复通知）。</summary>
+    public void BeginDragOver()
+    {
+        if (!_isDragOver)
+        {
+            IsDragOver = true;
+        }
+    }
+
+    /// <summary>拖拽离开、放下或窗口失焦：收起提示层。</summary>
+    public void EndDragOver()
+    {
+        if (_isDragOver)
+        {
+            IsDragOver = false;
+        }
+    }
+
+    /// <summary>
+    /// 窗口拖放入口：文档加入识别队列，模型包（.zip）交给引擎中心导入。
+    /// 两类同时拖入时先加队列再导包；只有文档时跳过数由批量页统一提示。
+    /// </summary>
+    public async Task HandleDroppedPathsAsync(
+        IReadOnlyList<string> paths,
+        CancellationToken cancellationToken = default)
+    {
+        var dropped = FileDropClassifier.Expand(paths);
+
+        if (dropped.Documents.Count > 0)
+        {
+            NavigateTo(NavigationPages.Batch);
+            Batch.AddPaths(dropped.Documents);
+        }
+
+        if (dropped.Packages.Count > 0)
+        {
+            NavigateTo(NavigationPages.Engine);
+            await EngineCenter.ImportPackagesAsync(dropped.Packages, cancellationToken).ConfigureAwait(true);
+
+            if (dropped.UnsupportedCount > 0)
+            {
+                _toast.Show("Toast.FilesAddSkipped", ToastLevel.Warning, dropped.UnsupportedCount);
+            }
+        }
+
+        if (dropped.Documents.Count == 0 && dropped.Packages.Count == 0)
+        {
+            _toast.Show("Toast.FilesAddEmpty", ToastLevel.Warning);
+        }
     }
 
     private void UpdateBatchCount()
@@ -202,6 +267,8 @@ public sealed class MainViewModel : ViewModelBase
         OnPropertyChanged(nameof(AppSubtitle));
         OnPropertyChanged(nameof(ModelDirectoryText));
         OnPropertyChanged(nameof(VersionText));
+        OnPropertyChanged(nameof(DropHintTitle));
+        OnPropertyChanged(nameof(DropHintDetail));
         OnPropertyChanged(nameof(MinimizeTooltip));
         OnPropertyChanged(nameof(MaximizeTooltip));
         OnPropertyChanged(nameof(CloseTooltip));
