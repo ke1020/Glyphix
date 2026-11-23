@@ -124,6 +124,10 @@ else
     \( -name '*.pdb' -o -name 'libmscordaccore.so*' -o -name 'libmscordbi.so*' \
        -o -name 'libcoreclrtraceptprovider.so' \) \
     -print -delete | wc -l | xargs -I{} echo "  删除 {} 个文件"
+  # 少删这一个文件，rpm 就会带上 "需要 liblttng-ust.so.0()(64bit)" 的假依赖，当场拦住。
+  if [[ -e "$STAGING/libcoreclrtraceptprovider.so" ]]; then
+    fail "精简失败：$STAGING/libcoreclrtraceptprovider.so 仍存在"
+  fi
   after="$(du -sb "$STAGING" | cut -f1)"
   echo "  省 $(( (before - after) / 1024 / 1024 )) MB（未压缩）"
 fi
@@ -382,8 +386,9 @@ SPEC
   local unexpected
   unexpected="$(rpm -qpR "$out" 2>/dev/null | grep -E 'lttng|libmscordac' || true)"
   if [[ -n "$unexpected" ]]; then
-    echo "  警告：rpm 仍带有非必需依赖，检查精简步骤："
-    echo "$unexpected" | sed 's/^/    /'
+    fail "rpm 带有非必需依赖，无法安装：
+$unexpected
+  排查：ls $STAGING | grep tracept 应为空；--keep-symbols 会保留该插件。"
   fi
   report "$out"
   echo "安装：sudo dnf install ./$(basename "$out")   卸载：sudo dnf remove glyphix"
