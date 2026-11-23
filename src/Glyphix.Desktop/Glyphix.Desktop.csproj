@@ -15,6 +15,23 @@
     <NoWarn>$(NoWarn);AVLN3001</NoWarn>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!--
+      构建版本：cn（默认，清单里的国内镜像优先）/ intl（国际版，去掉 hf-mirror.com 镜像）。
+      出国际版：dotnet publish -p:GlyphixEdition=intl（打包脚本用 -e intl / -Edition intl）。
+    -->
+    <GlyphixEdition Condition="'$(GlyphixEdition)' == ''">cn</GlyphixEdition>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GlyphixEdition)' == 'intl'">
+    <DefineConstants>$(DefineConstants);GLYPHIX_INTL</DefineConstants>
+  </PropertyGroup>
+
+  <Target Name="ValidateGlyphixEdition" BeforeTargets="Build">
+    <Error Condition="'$(GlyphixEdition)' != 'cn' and '$(GlyphixEdition)' != 'intl'"
+           Text="GlyphixEdition 只能是 cn 或 intl，当前为「$(GlyphixEdition)」。" />
+  </Target>
+
   <ItemGroup>
     <ProjectReference Include="..\Glyphix.Core\Glyphix.Core.csproj" />
     <ProjectReference Include="..\Glyphix.Platform\Glyphix.Platform.csproj" />

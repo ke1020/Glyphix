@@ -10,6 +10,8 @@ OUTPUT_DIR="$REPO_ROOT/.tmp/out/linux"
 
 RID="linux-x64"
 CONFIGURATION="Release"
+EDITION="cn"
+BUNDLED_MODELS="$REPO_ROOT/bundled-models"
 VERSION=""
 SKIP_PUBLISH=0
 KEEP_SYMBOLS=0
@@ -26,16 +28,18 @@ usage() {
   ./build/PackLinux.sh -f rpm -f appimage     # 一次打多种（可重复 -f）
   ./build/PackLinux.sh -r linux-arm64         # 指定架构
   ./build/PackLinux.sh -c Debug               # 调试构建
+  ./build/PackLinux.sh -e intl                # 国际版：去掉清单里的 hf-mirror.com 镜像
+  ./build/PackLinux.sh -b ./bundled-models    # 指定随包模型目录（默认 <仓库>/bundled-models）
   ./build/PackLinux.sh --skip-publish         # 复用 .tmp/linux/Glyphix，只重新出包
   ./build/PackLinux.sh --keep-symbols         # 保留 pdb 与调试器组件
   ./build/PackLinux.sh -m "Name <mail>"       # deb/rpm 的维护者信息
 
 格式：tar | appimage | deb | rpm
 产物：.tmp/out/linux/
-  Glyphix_<版本>_<rid>.tar.gz
-  Glyphix-<版本>-<arch>.AppImage
-  glyphix_<版本>_<arch>.deb
-  glyphix-<版本>-1.<arch>.rpm
+  Glyphix_<版本>_<rid>.tar.gz              （国际版：Glyphix_<版本>_<rid>_intl.tar.gz）
+  Glyphix-<版本>-<arch>.AppImage           （国际版：Glyphix-<版本>-intl-<arch>.AppImage）
+  glyphix_<版本>_<arch>.deb                （国际版：glyphix_<版本>-intl_<arch>.deb）
+  glyphix-<版本>-1.<arch>.rpm              （国际版：glyphix-<版本>-1-intl.<arch>.rpm）
 
 依赖：dotnet；建议 patchelf（设 rpath=$ORIGIN）。按格式另需：
   deb       dpkg-deb（Debian/Ubuntu 自带 dpkg-dev）
@@ -68,6 +72,12 @@ while [[ $# -gt 0 ]]; do
     -r|--rid) RID="${2:-}"; shift 2 ;;
     -c|--configuration) CONFIGURATION="${2:-}"; shift 2 ;;
     -v|--version) VERSION="${2:-}"; shift 2 ;;
+    -e|--edition) EDITION="${2:-}"; shift 2
+      case "$EDITION" in
+        cn|intl) ;;
+        *) fail "不支持的版本：$EDITION（cn | intl）" ;;
+      esac ;;
+    -b|--bundled-models) BUNDLED_MODELS="${2:-}"; shift 2 ;;
     -f|--format) ADD_FORMAT="${2:-}"; shift 2
       valid_format "$ADD_FORMAT" || fail "不支持的格式：$ADD_FORMAT（tar | appimage | deb | rpm）"
       if [[ "$FORMATS_SET" -eq 0 ]]; then FORMATS=(); FORMATS_SET=1; fi
@@ -94,9 +104,18 @@ if [[ -z "$VERSION" ]]; then
 fi
 [[ -n "$VERSION" ]] || fail "没有版本号：请在 Directory.Build.props 声明 <Version> 或用 -v 指定。"
 
-echo "== 目标格式：${FORMATS[*]} =="
+# 国际版产物加后缀，避免与国内版同名互相覆盖。
+if [[ "$EDITION" == "intl" ]]; then
+  UNDERSCORE_SUFFIX="_intl"
+  DASH_SUFFIX="-intl"
+else
+  UNDERSCORE_SUFFIX=""
+  DASH_SUFFIX=""
+fi
 
-echo "== 发布 $RID（$CONFIGURATION，自包含）=="
+echo "== 目标格式：${FORMATS[*]}（版本 $EDITION）=="
+
+echo "== 发布 $RID（$CONFIGURATION，自包含，版本 $EDITION）=="
 if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
   rm -rf "$STAGING"
   dotnet publish "$REPO_ROOT/src/Glyphix.Desktop/Glyphix.Desktop.csproj" \
@@ -106,6 +125,7 @@ if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
     -p:PublishReadyToRun=false \
     -p:DebugType=None \
     -p:DebugSymbols=false \
+    -p:GlyphixEdition="$EDITION" \
     -o "$STAGING"
 else
   [[ -f "$STAGING/Glyphix" ]] || fail "暂存目录没有发布产物：$STAGING（去掉 --skip-publish 先发布一次）"
@@ -135,6 +155,16 @@ else
   fi
   after="$(du -sb "$STAGING" | cut -f1)"
   echo "  省 $(( (before - after) / 1024 / 1024 )) MB（未压缩）"
+fi
+
+echo "== 随包模型 =="
+if [[ -d "$BUNDLED_MODELS" ]] && [[ -n "$(ls -A "$BUNDLED_MODELS" 2>/dev/null)" ]]; then
+  rm -rf "$STAGING/bundled-models"
+  cp -a "$BUNDLED_MODELS" "$STAGING/bundled-models"
+  echo "  已附带 $(find "$STAGING/bundled-models" -type f | wc -l) 个文件（$(du -sh "$STAGING/bundled-models" | cut -f1)）"
+else
+  echo "  警告：未找到随包模型目录 $BUNDLED_MODELS"
+  echo "        清单里标记 bundled 的模型将显示为未安装（可联网安装）"
 fi
 
 echo "== 校验原生库 =="
@@ -257,7 +287,7 @@ report() {
 
 pack_tar() {
   echo "== 打包 tar.gz =="
-  local archive="$OUTPUT_DIR/Glyphix_${VERSION}_${RID}.tar.gz"
+  local archive="$OUTPUT_DIR/Glyphix_${VERSION}_${RID}${UNDERSCORE_SUFFIX}.tar.gz"
   rm -f "$archive"
   # --mode 让权限写进归档本身：Windows 的 Git Bash 里 chmod 不生效（NTFS 无权限位），
   # 但到 Linux 解压后必须能直接执行 ./Glyphix。
@@ -272,7 +302,7 @@ pack_deb() {
   echo "== 打包 deb =="
   need_tool dpkg-deb "Debian/Ubuntu：sudo apt install dpkg-dev"
   local root="$WORK_DIR/deb"
-  local out="$OUTPUT_DIR/glyphix_${VERSION}_${DEB_ARCH}.deb"
+  local out="$OUTPUT_DIR/glyphix_${VERSION}${DASH_SUFFIX}_${DEB_ARCH}.deb"
 
   rm -rf "$root"
   install -d "$root/opt/glyphix" "$root/usr/bin" \
@@ -385,7 +415,7 @@ SPEC
   local built
   built="$(find "$top/RPMS" -name 'glyphix-*.rpm' -type f | head -n1)"
   [[ -n "$built" ]] || fail "rpmbuild 没有产出 rpm"
-  local out="$OUTPUT_DIR/glyphix-${VERSION}-1.${RPM_ARCH}.rpm"
+  local out="$OUTPUT_DIR/glyphix-${VERSION}-1${DASH_SUFFIX}.${RPM_ARCH}.rpm"
   cp "$built" "$out"
   # rpmbuild 自动从 /opt 下 ELF 的 DT_NEEDED 生成依赖：lttng 之类的可选库漏删会直接导致装不上。
   local reqs unexpected
@@ -409,7 +439,7 @@ pack_appimage() {
   echo "== 打包 AppImage =="
   need_tool appimagetool "https://github.com/AppImage/appimagetool/releases（需手动获取）"
   local appdir="$WORK_DIR/Glyphix.AppDir"
-  local out="$OUTPUT_DIR/Glyphix-${VERSION}-${APPI_ARCH}.AppImage"
+  local out="$OUTPUT_DIR/Glyphix-${VERSION}${DASH_SUFFIX}-${APPI_ARCH}.AppImage"
 
   rm -rf "$appdir"
   install -d "$appdir/usr/lib/glyphix"

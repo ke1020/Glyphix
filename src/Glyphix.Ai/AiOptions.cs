@@ -26,4 +26,10 @@ public sealed class AiOptions
 
     /// <summary>覆盖值对应的清单基地址（用于显示“当前源”）。</summary>
     public string? SourceDescriptionOverride { get; set; }
+
+    /// <summary>
+    /// 国际版构建：移除清单里的国内镜像地址（<c>hf-mirror.com</c>），只保留官方源。
+    /// 过滤发生在清单解析之后，因此远程清单与本地缓存同样生效。
+    /// </summary>
+    public bool StripMirrorSources { get; init; }
 }

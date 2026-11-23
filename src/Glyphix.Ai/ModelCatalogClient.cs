@@ -177,6 +177,17 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
             throw new CatalogException("Catalog.Error.Empty");
         }
 
+        // 国际版构建：清单里同时写着国内镜像与官方地址，这里只保留官方地址。
+        if (_options.StripMirrorSources)
+        {
+            for (var i = 0; i < engines.Count; i++)
+            {
+                engines[i] = MirrorSources.Strip(engines[i]);
+            }
+
+            _logger.LogDebug("国际版构建：已移除 {Count} 个引擎描述中的镜像下载地址", engines.Count);
+        }
+
         _logger.LogDebug(
             "清单加载完成：{Engines} 个引擎、{Models} 个模型、{Runtimes} 个共享运行时，耗时 {Elapsed} ms（缓存 {Cache}）",
             engines.Count,

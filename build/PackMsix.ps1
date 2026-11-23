@@ -28,6 +28,14 @@
 .PARAMETER KeepDebugSymbols
   保留 pdb 与调试器组件（体积约 +100 MB）。仅在排查崩溃需要符号时使用。
 
+.PARAMETER Edition
+  构建版本：cn（默认，清单里的国内镜像 hf-mirror.com 优先）/ intl（国际版，去掉镜像地址）。
+  国际版产物文件名带 -intl 后缀。
+
+.PARAMETER BundledModels
+  随包模型目录，默认 <仓库>/bundled-models，布局为 {engineId}/{modelId}/{version}/**。
+  打进安装包的 bundled-models 目录，首次启动复制到模型目录；缺失时只告警。
+
 .EXAMPLE
   # 1) 未签名包，先确认能装
   pwsh build/PackMsix.ps1 -SkipPublish
@@ -53,13 +61,19 @@ param(
 
     [switch]$SkipPublish,
 
-    [switch]$KeepDebugSymbols
+    [switch]$KeepDebugSymbols,
+
+    [ValidateSet('cn', 'intl')]
+    [string]$Edition = 'cn',
+
+    [string]$BundledModels
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
+if (-not $BundledModels) { $BundledModels = Join-Path $repoRoot 'bundled-models' }
 $staging = Join-Path $repoRoot '.tmp/msix/staging'
 $outputDir = Join-Path $repoRoot '.tmp/out/msix'
 $manifestTemplate = Join-Path $PSScriptRoot 'msix/AppxManifest.xml'
@@ -124,7 +138,7 @@ try {
 
     # 2) 发布
     if (-not $SkipPublish) {
-        Write-Host "== 发布 $Runtime ($Configuration，自包含) ==" -ForegroundColor Cyan
+        Write-Host "== 发布 $Runtime ($Configuration，自包含，版本 $Edition) ==" -ForegroundColor Cyan
         if (Test-Path $staging) { Remove-Item $staging -Recurse -Force }
 
         dotnet publish src/Glyphix.Desktop/Glyphix.Desktop.csproj `
@@ -134,11 +148,26 @@ try {
             -p:PublishReadyToRun=false `
             -p:DebugType=None `
             -p:DebugSymbols=false `
+            -p:GlyphixEdition=$Edition `
             -o $staging
         if ($LASTEXITCODE -ne 0) { throw 'dotnet publish 失败。' }
     }
     elseif (-not (Test-Path (Join-Path $staging 'Glyphix.exe'))) {
         throw "暂存目录没有发布产物：$staging（去掉 -SkipPublish 先发布一次）"
+    }
+
+    # 2.5) 随包模型：权重体积大、不进版本库，由构建机本地目录提供
+    Write-Host '== 随包模型 ==' -ForegroundColor Cyan
+    if (Test-Path $BundledModels) {
+        $bundledTarget = Join-Path $staging 'bundled-models'
+        if (Test-Path $bundledTarget) { Remove-Item $bundledTarget -Recurse -Force }
+        Copy-Item $BundledModels $bundledTarget -Recurse -Force
+        $bundledFiles = @(Get-ChildItem $bundledTarget -Recurse -File)
+        $bundledMb = [math]::Round((($bundledFiles | Measure-Object Length -Sum).Sum) / 1MB, 1)
+        Write-Host "  已附带 $($bundledFiles.Count) 个文件（$bundledMb MB）" -ForegroundColor DarkGray
+    }
+    else {
+        Write-Warning "未找到随包模型目录：$BundledModels（清单里 bundled 的模型将需要联网安装）"
     }
 
     # 3) 清单与图标入库
@@ -184,7 +213,8 @@ try {
     # 4) 打包
     Write-Host '== 打包 MSIX ==' -ForegroundColor Cyan
     New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
-    $msixPath = Join-Path $outputDir ("Glyphix_{0}_{1}.msix" -f $shortVersion, $Runtime)
+    $editionSuffix = if ($Edition -eq 'intl') { '-intl' } else { '' }
+    $msixPath = Join-Path $outputDir ("Glyphix_{0}{1}_{2}.msix" -f $shortVersion, $editionSuffix, $Runtime)
 
     $makeAppx = Resolve-SdkTool -Name 'makeappx.exe'
     & $makeAppx pack /d $staging /p $msixPath /o

@@ -52,7 +52,9 @@ public static class CompositionRoot
         {
             CacheDirectory = Path.Combine(paths.CacheDirectory, "catalog"),
             RuntimeIdentifier = PlatformRuntime.RuntimeIdentifier,
-            CatalogSourceOverride = settingsStore.Current.CatalogSource
+            CatalogSourceOverride = settingsStore.Current.CatalogSource,
+            // 国际版：清单里的 hf-mirror.com 地址在解析后统一剔除。
+            StripMirrorSources = AppEdition.StripMirrorSources
         });
 
         services.AddGlyphixMedia(new MediaOptions

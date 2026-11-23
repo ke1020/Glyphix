@@ -19,6 +19,10 @@ internal static class Program
     {
         var paths = AppPaths.Create();
         AppLogger.Initialize(paths.LogDirectory);
+        Log.Information(
+            "构建版本：{Edition}（国内镜像：{Mirror}）",
+            AppEdition.Name,
+            AppEdition.StripMirrorSources ? "已移除" : "优先使用");
 
         try
         {
