@@ -126,7 +126,6 @@
   "Model.MiniCpmGgufQ6K.Name": "GGUF · Q6_K",
   "Model.MiniCpmGgufQ8.Name": "GGUF · Q8_0",
   "Model.MiniCpmGgufF16.Name": "GGUF · F16",
-  "Model.XiaomiBase.Description": "轻量全能 · 版面与键值",
   "Model.XiaomiGguf.Description": "0.8B 轻量全能 · 需 llama.cpp 运行时",
   "Model.XiaomiGgufBf16.Name": "GGUF · BF16",
   "Model.XiaomiGgufQ6K.Name": "GGUF · Q6_K",

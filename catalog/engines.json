@@ -131,8 +131,7 @@
         "xiaomi-ocr-0-gguf-q4km",
         "xiaomi-ocr-0-gguf-q5km",
         "xiaomi-ocr-0-gguf-q6k",
-        "xiaomi-ocr-0-gguf-bf16",
-        "xiaomi-ocr-0-base"
+        "xiaomi-ocr-0-gguf-bf16"
       ],
       "defaults": {
         "language": "auto",

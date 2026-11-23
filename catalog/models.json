@@ -452,17 +452,26 @@
       "files": [
         {
           "path": "det.onnx",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_det_onnx/resolve/main/inference.onnx?download=true"
+          ],
           "size": 65011712
         },
         {
           "path": "rec.onnx",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.onnx?download=true"
+          ],
           "size": 80311962
         },
         {
           "path": "keys.txt",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_medium_rec_onnx/resolve/main/inference.yml?download=true"
+          ],
           "size": 154624,
           "transform": "paddle-charset"
         }
@@ -489,17 +498,26 @@
       "files": [
         {
           "path": "det.onnx",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_det_onnx/resolve/main/inference.onnx?download=true"
+          ],
           "size": 10359931
         },
         {
           "path": "rec.onnx",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.onnx?download=true"
+          ],
           "size": 22229811
         },
         {
           "path": "keys.txt",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/resolve/main/inference.yml?download=true"
+          ],
           "size": 154624,
           "transform": "paddle-charset"
         }
@@ -510,6 +528,7 @@
       "modelId": "ppocr-v6-tiny",
       "engineId": "ppocr-v6",
       "version": "6.0.0",
+      "bundled": true,
       "displayNameKey": "Model.PpOcrV6Tiny.Name",
       "descriptionKey": "Model.PpOcrV6Tiny.Description",
       "languages": [
@@ -526,62 +545,28 @@
       "files": [
         {
           "path": "det.onnx",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"
+          ],
           "size": 1866465
         },
         {
           "path": "rec.onnx",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.onnx?download=true"
+          ],
           "size": 4676649
         },
         {
           "path": "keys.txt",
-          "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml?download=true"],
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_rec_onnx/resolve/main/inference.yml?download=true"
+          ],
           "size": 56934,
           "transform": "paddle-charset"
-        }
-      ]
-    },
-    {
-      "schemaVersion": 1,
-      "modelId": "xiaomi-ocr-0-base",
-      "engineId": "xiaomi-ocr-0",
-      "version": "0.8.0",
-      "descriptionKey": "Model.XiaomiBase.Description",
-      "languages": [
-        "zh-CN",
-        "en-US"
-      ],
-      "requirements": {
-        "minimumRamBytes": 6442450944,
-        "requiresAvx2": true,
-        "minimumGpuVram": "4 GB",
-        "minimumMacOSVersion": "13.0"
-      },
-      "packages": [
-        {
-          "rid": "win-x64",
-          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-base/0.8.0/win-x64.zip"],
-          "size": 1363148800,
-          "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "osx-arm64",
-          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-base/0.8.0/osx-arm64.zip"],
-          "size": 1363148800,
-          "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
-          "format": "zip",
-          "runtime": "gguf"
-        },
-        {
-          "rid": "linux-x64",
-          "urls": ["https://models.example.com/glyphix/packages/xiaomi-ocr-0-base/0.8.0/linux-x64.zip"],
-          "size": 1363148800,
-          "sha256": "7e297e297e297e297e297e297e297e297e297e297e297e297e297e297e297e29",
-          "format": "zip",
-          "runtime": "gguf"
         }
       ]
     },
@@ -743,6 +728,7 @@
       "modelId": "ppdoclayout-v3-onnx",
       "engineId": "ppdoclayout-v3",
       "version": "1.0.0",
+      "bundled": true,
       "displayNameKey": "Model.PpDocLayoutV3.Name",
       "descriptionKey": "Model.PpDocLayoutV3.Description",
       "languages": [
