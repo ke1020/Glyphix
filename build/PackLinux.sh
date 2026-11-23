@@ -118,8 +118,11 @@ else
   echo "== 精简包内容 =="
   before="$(du -sb "$STAGING" | cut -f1)"
   # 与 Windows 版一致：pdb 与调试器组件运行不需要；Linux 上对应 libmscordaccore/libmscordbi。
+  # libcoreclrtraceptprovider.so 是 LTTng 追踪插件，硬依赖 liblttng-ust.so.0：
+  # 留着会让 rpmbuild 生成 "需要 liblttng-ust.so.0()(64bit)"，在没装 lttng-ust 的机器上装不上。
   find "$STAGING" -maxdepth 1 -type f \
-    \( -name '*.pdb' -o -name 'libmscordaccore.so*' -o -name 'libmscordbi.so*' \) \
+    \( -name '*.pdb' -o -name 'libmscordaccore.so*' -o -name 'libmscordbi.so*' \
+       -o -name 'libcoreclrtraceptprovider.so' \) \
     -print -delete | wc -l | xargs -I{} echo "  删除 {} 个文件"
   after="$(du -sb "$STAGING" | cut -f1)"
   echo "  省 $(( (before - after) / 1024 / 1024 )) MB（未压缩）"
@@ -371,6 +374,13 @@ SPEC
   [[ -n "$built" ]] || fail "rpmbuild 没有产出 rpm"
   local out="$OUTPUT_DIR/glyphix-${VERSION}-1.${RPM_ARCH}.rpm"
   cp "$built" "$out"
+  # rpmbuild 自动从 /opt 下 ELF 的 DT_NEEDED 生成依赖：lttng 之类的可选库漏删会直接导致装不上。
+  local unexpected
+  unexpected="$(rpm -qpR "$out" 2>/dev/null | grep -E 'lttng|libmscordac' || true)"
+  if [[ -n "$unexpected" ]]; then
+    echo "  警告：rpm 仍带有非必需依赖，检查精简步骤："
+    echo "$unexpected" | sed 's/^/    /'
+  fi
   report "$out"
   echo "安装：sudo dnf install ./$(basename "$out")   卸载：sudo dnf remove glyphix"
 }
