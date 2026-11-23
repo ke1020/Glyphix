@@ -303,12 +303,16 @@ public interface IAppPaths
 | Config | `%AppData%\Glyphix` | `~/Library/Application Support/Glyphix` | `$XDG_CONFIG_HOME/Glyphix`（默认 `~/.config/Glyphix`） |
 | Data | `%LocalAppData%\Glyphix` | `~/Library/Application Support/Glyphix` | `$XDG_DATA_HOME/Glyphix` |
 | Cache | `%LocalAppData%\Glyphix\Cache` | `~/Library/Caches/Glyphix` | `$XDG_CACHE_HOME/Glyphix` |
-| Log | `%AppData%\Glyphix\logs` | `~/Library/Logs/Glyphix` | `$XDG_STATE_HOME/Glyphix/logs` |
-| Model | `{Data}\models` | `{Data}/models` | `{Data}/models` |
+| Log | `{App}\logs`，降级 `%AppData%\Glyphix\logs` | `{App}/logs`，降级 `~/Library/Logs/Glyphix` | `{App}/logs`，降级 `$XDG_STATE_HOME/Glyphix/logs` |
+| Model | `{App}\models`，降级 `{Data}\models` | `{App}/models`，降级 `{Data}/models` | `{App}/models`，降级 `{Data}/models` |
 | Download | `{Data}\downloads` | `{Data}/downloads` | `{Data}/downloads` |
-| Staging | `{Data}\models\.staging` | `{Data}/models/.staging` | `{Data}/models/.staging` |
+| Staging | `{Model}\.staging` | `{Model}/.staging` | `{Model}/.staging` |
 
-- 路径必须在启动时创建，失败时降级到用户主目录并记录警告。
+- `{App}` = 应用目录（可执行文件所在目录），模型与日志随安装/解压位置走，便于整目录迁移与卸载清理。
+- 模型/日志目录要求**可写**：Deb/RPM 装在 `/opt/glyphix`、AppImage 是只读挂载、MSIX 在 `Program Files` 时属主是 root/系统，`CreateDirectory` 不报错但写入会失败。启动时写一次探测文件，失败即降级到上表的标准用户目录（**不是**隐藏目录），并记一条警告。
+- 环境变量 `GLYPHIX_HOME` 优先级最高：设置后模型与日志固定落在 `$GLYPHIX_HOME/{models,logs}`，用于便携 U 盘、大容量盘或内网共享目录。
+- 随包模型（清单 `"bundled": true`）的权重放在 `<应用目录>/bundled-models/{engineId}/{modelId}/{version}/`（只读源，由安装包提供）；首次启动复制到 `{Model}` 后按普通已安装模型处理，卸载入口对这类模型隐藏。
+- 路径必须在启动时创建，失败时降级并记录警告。
 - Linux 路径大小写敏感：所有内部路径比较使用 `StringComparison.Ordinal`；模型 ID 只允许小写字母、数字、连字符（清单校验）。
 - 路径中不允许出现用户可编辑的显示名，避免非法字符问题。
 
