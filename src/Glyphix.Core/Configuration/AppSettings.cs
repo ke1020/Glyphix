@@ -197,8 +197,8 @@ public sealed record WindowPlacement(double X, double Y, double Width, double He
 /// </summary>
 public sealed class AppSettings
 {
-    /// <summary>界面语言；默认 zh-CN。</summary>
-    public string Language { get; set; } = "zh-CN";
+    /// <summary>界面语言；null = 使用构建默认（国内版 zh-CN，国际版 en-US），用户选过之后才落盘。</summary>
+    public string? Language { get; set; }
 
     /// <summary>主题；System / Light / Dark，默认 System。</summary>
     public string Theme { get; set; } = "System";

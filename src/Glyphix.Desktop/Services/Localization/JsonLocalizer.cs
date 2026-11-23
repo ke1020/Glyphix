@@ -16,7 +16,8 @@ public static class LanguageRegistry
         new("ja-JP", "Language.ja-JP")
     ];
 
-    public const string DefaultLanguage = "zh-CN";
+    /// <summary>构建默认语言：国内版 zh-CN、国际版 en-US（见 <see cref="AppEdition"/>）。</summary>
+    public static string DefaultLanguage => AppEdition.DefaultLanguage;
 
     public static bool IsSupported(string? code) =>
         Supported.Any(item => string.Equals(item.Code, code, StringComparison.OrdinalIgnoreCase));

@@ -96,9 +96,10 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     private static void Normalize(AppSettings settings)
     {
-        if (!SupportedLanguages.Contains(settings.Language))
+        // null 表示「跟随构建默认」，不要在这里写死 zh-CN：国际版要能默认英文。
+        if (settings.Language is not null && !SupportedLanguages.Contains(settings.Language))
         {
-            settings.Language = "zh-CN";
+            settings.Language = null;
         }
 
         if (!SupportedThemes.Contains(settings.Theme))

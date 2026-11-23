@@ -55,7 +55,8 @@ public partial class App : Application
             var settings = _services.GetRequiredService<ISettingsStore>();
             var themeManager = _services.GetRequiredService<ThemeManager>();
 
-            localizer.SetLanguage(settings.Current.Language);
+            // 未选过语言时跟随构建默认：国内版 zh-CN，国际版 en-US。
+            localizer.SetLanguage(settings.Current.Language ?? LanguageRegistry.DefaultLanguage);
             ApplyLocalization(localizer);
             localizer.LanguageChanged += (_, _) => ApplyLocalization(localizer);
             themeManager.Apply(settings.Current.Theme);
