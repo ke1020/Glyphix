@@ -7,7 +7,7 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <ResourceInclude Source="avares://Glyphix.Desktop/Styles/Tokens.axaml" />
+        <ResourceInclude Source="avares://Glyphix/Styles/Tokens.axaml" />
       </ResourceDictionary.MergedDictionaries>
 
       <conv:InverseBoolConverter x:Key="InverseBool" />
@@ -21,7 +21,7 @@
     <FluentTheme />
     <!-- Markdown 编辑区使用 AvaloniaEdit（语法高亮），其控件模板需显式引入主题。 -->
     <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
-    <StyleInclude Source="avares://Glyphix.Desktop/Styles/Controls.axaml" />
+    <StyleInclude Source="avares://Glyphix/Styles/Controls.axaml" />
   </Application.Styles>
 
 </Application>

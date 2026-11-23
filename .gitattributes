@@ -2,3 +2,6 @@
 # 避免换行符差异影响 GitHub 的许可证识别与文本比对。
 LICENSE   text eol=lf
 NOTICE    text eol=lf
+
+# shell 脚本在 Linux 上执行：固定 LF，避免 CRLF 导致 "bad interpreter"。
+*.sh      text eol=lf

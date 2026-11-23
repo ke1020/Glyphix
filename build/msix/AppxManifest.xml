@@ -38,7 +38,7 @@
 
   <Applications>
     <Application Id="App"
-                 Executable="Glyphix.Desktop.exe"
+                 Executable="Glyphix.exe"
                  EntryPoint="Windows.FullTrustApplication">
       <uap:VisualElements DisplayName="Glyphix"
                           Description="本地离线 OCR 工具箱"

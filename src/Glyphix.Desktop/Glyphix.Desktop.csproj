@@ -3,7 +3,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <RootNamespace>Glyphix.Desktop</RootNamespace>
-    <AssemblyName>Glyphix.Desktop</AssemblyName>
+    <!-- 产物名对外使用 Glyphix（Glyphix.exe）；命名空间仍为 Glyphix.Desktop，避免 XAML x:Class 全部重命名。 -->
+    <AssemblyName>Glyphix</AssemblyName>
     <TargetFramework>net10.0</TargetFramework>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationIcon>Assets\logo.ico</ApplicationIcon>
@@ -33,6 +34,8 @@
     <PackageReference Include="Avalonia.AvaloniaEdit" />
     <PackageReference Include="Svg.Skia" />
     <PackageReference Include="SkiaSharp" />
+    <!-- 与托管 SkiaSharp 同版本的 Linux 原生库（版本集中在 Directory.Packages.props）。 -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />

@@ -137,7 +137,7 @@ try {
             -o $staging
         if ($LASTEXITCODE -ne 0) { throw 'dotnet publish 失败。' }
     }
-    elseif (-not (Test-Path (Join-Path $staging 'Glyphix.Desktop.exe'))) {
+    elseif (-not (Test-Path (Join-Path $staging 'Glyphix.exe'))) {
         throw "暂存目录没有发布产物：$staging（去掉 -SkipPublish 先发布一次）"
     }
 
