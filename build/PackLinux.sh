@@ -8,10 +8,17 @@ STAGING="$STAGING_ROOT/Glyphix"
 WORK_DIR="$STAGING_ROOT/pkg"
 OUTPUT_DIR="$REPO_ROOT/.tmp/out/linux"
 
+# 随包资源的选择/复制逻辑由 build/lib/bundled.sh 提供（与 macOS 脚本共用）。
+# shellcheck source=lib/bundled.sh
+source "$REPO_ROOT/build/lib/bundled.sh"
+
 RID="linux-x64"
 CONFIGURATION="Release"
 EDITION="cn"
-BUNDLED_MODELS="$REPO_ROOT/bundled-models"
+BUNDLED_MODELS="$REPO_ROOT/.res/bundled-models"
+BUNDLED_RUNTIMES="$REPO_ROOT/.res/bundled-runtimes"
+MODELS=""
+RUNTIMES=""
 VERSION=""
 SKIP_PUBLISH=0
 KEEP_SYMBOLS=0
@@ -29,10 +36,20 @@ usage() {
   ./build/PackLinux.sh -r linux-arm64         # 指定架构
   ./build/PackLinux.sh -c Debug               # 调试构建
   ./build/PackLinux.sh -e intl                # 国际版：去掉清单里的 hf-mirror.com 镜像
-  ./build/PackLinux.sh -b ./bundled-models    # 指定随包模型目录（默认 <仓库>/bundled-models）
   ./build/PackLinux.sh --skip-publish         # 复用 .tmp/linux/Glyphix，只重新出包
   ./build/PackLinux.sh --keep-symbols         # 保留 pdb 与调试器组件
   ./build/PackLinux.sh -m "Name <mail>"       # deb/rpm 的维护者信息
+
+随包资源（可选，默认全部随包；素材不进版本库）：
+  -b, --bundled-models DIR     随包模型素材目录（默认 <仓库>/.res/bundled-models）
+  -t, --bundled-runtimes DIR   随包运行时素材目录（默认 <仓库>/.res/bundled-runtimes）
+  -M, --models LIST            只随包指定模型，逗号分隔：
+                                 ppocr-v6-tiny             按 modelId
+                                 ppocr-v6/ppocr-v6-tiny    按 engineId/modelId
+  -R, --runtimes LIST          只随包指定运行时，逗号分隔：
+                                 llama.cpp                 该运行时在本架构（--rid）的包
+                                 llama.cpp/linux-x64       显式 rid，必须与 --rid 一致
+  选择表达式用 * 或不传表示全部。运行时只打当前架构的包；素材缺失只告警。
 
 格式：tar | appimage | deb | rpm
 产物：.tmp/out/linux/
@@ -78,6 +95,9 @@ while [[ $# -gt 0 ]]; do
         *) fail "不支持的版本：$EDITION（cn | intl）" ;;
       esac ;;
     -b|--bundled-models) BUNDLED_MODELS="${2:-}"; shift 2 ;;
+    -t|--bundled-runtimes) BUNDLED_RUNTIMES="${2:-}"; shift 2 ;;
+    -M|--models) MODELS="${2:-}"; shift 2 ;;
+    -R|--runtimes) RUNTIMES="${2:-}"; shift 2 ;;
     -f|--format) ADD_FORMAT="${2:-}"; shift 2
       valid_format "$ADD_FORMAT" || fail "不支持的格式：$ADD_FORMAT（tar | appimage | deb | rpm）"
       if [[ "$FORMATS_SET" -eq 0 ]]; then FORMATS=(); FORMATS_SET=1; fi
@@ -158,13 +178,26 @@ else
 fi
 
 echo "== 随包模型 =="
-if [[ -d "$BUNDLED_MODELS" ]] && [[ -n "$(ls -A "$BUNDLED_MODELS" 2>/dev/null)" ]]; then
-  rm -rf "$STAGING/bundled-models"
-  cp -a "$BUNDLED_MODELS" "$STAGING/bundled-models"
-  echo "  已附带 $(find "$STAGING/bundled-models" -type f | wc -l) 个文件（$(du -sh "$STAGING/bundled-models" | cut -f1)）"
+rm -rf "$STAGING/bundled-models"
+bundled_copy_models "$BUNDLED_MODELS" "$STAGING/bundled-models" "$MODELS"
+if [[ "${BUNDLED_SOURCE_EMPTY:-1}" -eq 1 ]]; then
+  echo "  跳过：未找到素材目录 $BUNDLED_MODELS（清单里 bundled 的模型将需要联网安装）"
 else
-  echo "  警告：未找到随包模型目录 $BUNDLED_MODELS"
-  echo "        清单里标记 bundled 的模型将显示为未安装（可联网安装）"
+  echo "  已附带 ${BUNDLED_MODEL_COUNT:-0} 个模型（$(find "$STAGING/bundled-models" -type f 2>/dev/null | wc -l) 个文件，$(du -sh "$STAGING/bundled-models" 2>/dev/null | cut -f1)）"
+  bundled_report_missing_models
+fi
+
+echo "== 随包运行时 =="
+rm -rf "$STAGING/bundled-runtimes"
+bundled_copy_runtimes "$BUNDLED_RUNTIMES" "$STAGING/bundled-runtimes" "$RUNTIMES" "$RID"
+if [[ -n "${BUNDLED_RID_MISMATCH:-}" ]]; then
+  fail "运行时包只能随当前架构（$RID），以下选择项不匹配：$BUNDLED_RID_MISMATCH"
+fi
+if [[ "${BUNDLED_SOURCE_EMPTY:-1}" -eq 1 ]]; then
+  echo "  跳过：未找到素材目录 $BUNDLED_RUNTIMES（共享运行时将需要联网安装或导入运行时包）"
+else
+  echo "  已附带 ${BUNDLED_RUNTIME_COUNT:-0} 个运行时（$(find "$STAGING/bundled-runtimes" -type f 2>/dev/null | wc -l) 个文件，$(du -sh "$STAGING/bundled-runtimes" 2>/dev/null | cut -f1)）"
+  bundled_report_missing_runtimes
 fi
 
 echo "== 校验原生库 =="
@@ -194,12 +227,12 @@ else
 fi
 
 echo "== 桌面集成文件 =="
-ICON_SRC="$REPO_ROOT/.res/logo.靛蓝 · 粉紫.no-bg.svg"
+ICON_SRC="$REPO_ROOT/.res/logos/logo.靛蓝 · 粉紫.no-bg.svg"
 if [[ -f "$ICON_SRC" ]]; then
   cp "$ICON_SRC" "$STAGING/glyphix.svg"
   echo "  已附带图标：glyphix.svg"
 else
-  echo "  警告：找不到 .res 下的 logo SVG，桌面条目将没有图标"
+  echo "  警告：找不到 .res/logos 下的 logo SVG，桌面条目将没有图标"
 fi
 
 # 写 .desktop：Exec/Icon 由调用方给出（deb/rpm 用系统路径，AppImage 用相对名）。

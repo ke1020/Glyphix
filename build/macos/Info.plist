@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  macOS 应用清单模板（build/PackMac.sh 会替换 __VERSION__ 与 __BUNDLE_ID__ 后写入
+  Glyphix.app/Contents/Info.plist）。
+
+  要点：
+  - CFBundleExecutable 必须对应 Contents/MacOS 下的可执行文件名（这里是 Glyphix）。
+  - CFBundleIconFile 不带扩展名，指向 Contents/Resources/AppIcon.icns。
+  - CFBundleVersion 只接受点分数字（0.1.0），发布前请用 -v 传纯数字版本。
+  - Bundle ID 一旦对外发布就不要再改，Sparkle/公证/权限记录都按它识别应用。
+-->
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>zh_CN</string>
+    <key>CFBundleDisplayName</key>
+    <string>Glyphix</string>
+    <key>CFBundleExecutable</key>
+    <string>Glyphix</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
+    <key>CFBundleIdentifier</key>
+    <string>__BUNDLE_ID__</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleLocalizations</key>
+    <array>
+        <string>zh-Hans</string>
+        <string>en</string>
+        <string>ja</string>
+    </array>
+    <key>CFBundleName</key>
+    <string>Glyphix</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.productivity</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>12.0</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Glyphix</string>
+    <key>NSRequiresAquaSystemAppearance</key>
+    <false/>
+</dict>
+</plist>
