@@ -120,7 +120,6 @@ else
   # 与 Windows 版一致：pdb 与调试器组件运行不需要；Linux 上对应 libmscordaccore/libmscordbi。
   # libcoreclrtraceptprovider.so 是 LTTng 追踪插件，硬依赖 liblttng-ust.so.0：
   # 留着会让 rpmbuild 生成 "需要 liblttng-ust.so.0()(64bit)"，在没装 lttng-ust 的机器上装不上。
-  local deleted
   deleted="$(find "$STAGING" -maxdepth 1 -type f \
     \( -name '*.pdb' -o -name 'libmscordaccore.so*' -o -name 'libmscordbi.so*' \
        -o -name 'libcoreclrtraceptprovider.so' \) \
