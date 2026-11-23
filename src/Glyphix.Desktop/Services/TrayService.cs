@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Glyphix.Desktop.Services.Platform;
 using Glyphix.Platform;
 using Microsoft.Extensions.Logging;
 
@@ -20,6 +21,15 @@ public sealed class TrayService : ITrayService, IDisposable
 
     public Task<bool> InitializeAsync(TrayMenuActions actions, CancellationToken token)
     {
+        // Linux 上先确认有托盘宿主：GNOME 缺 AppIndicator 扩展时图标能建但看不见，
+        // 继续按「关闭收进托盘」处理会把用户关在一个没有恢复入口的进程里。
+        if (!TrayHostProbe.IsAvailable())
+        {
+            _logger.LogWarning("没有可用的托盘宿主（GNOME 需安装 AppIndicator 扩展），关闭窗口将直接退出");
+            IsAvailable = false;
+            return Task.FromResult(false);
+        }
+
         try
         {
             var menu = new NativeMenu();
@@ -75,7 +85,25 @@ public sealed class TrayService : ITrayService, IDisposable
 
     public void Dispose()
     {
-        _tray?.Dispose();
+        if (_tray is null)
+        {
+            return;
+        }
+
+        // 先移出集合再释放，否则进程退出后托盘区会残留「幽灵图标」。
+        try
+        {
+            if (Application.Current is { } application && TrayIcon.GetIcons(application) is { } icons)
+            {
+                icons.Remove(_tray);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+            _logger.LogWarning(ex, "从托盘集合移除图标失败");
+        }
+
+        _tray.Dispose();
         _tray = null;
     }
 }
