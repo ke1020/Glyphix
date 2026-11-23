@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Glyphix.Core.Contracts;
 using Glyphix.Core.Domain;
+using Glyphix.Media.Interop;
 using Glyphix.Media.Orientation;
 using Glyphix.Media.PaddleOcrVl;
 using Glyphix.Media.PpLayout;
@@ -106,6 +107,9 @@ public sealed class PpOcrEngine : IOcrEngine, IDisposable
 
         try
         {
+            // Linux/macOS 上把 ORT 的原生库按真实文件名加载（否则 DllNotFoundException 会把进程带走）。
+            OnnxNativeLibrary.EnsureInstalled();
+
             using var options = new SessionOptions
             {
                 GraphOptimizationLevel = GraphOptimizationLevel.ORT_ENABLE_ALL,

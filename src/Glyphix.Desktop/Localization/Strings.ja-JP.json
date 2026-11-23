@@ -478,6 +478,7 @@
   "Toast.BatchFinished": "バッチ完了：成功 {0} 件、失敗 {1} 件",
   "Toast.BatchCanceled": "バッチをキャンセルしました：成功 {0} 件、失敗 {1} 件、キャンセル {2} 件",
   "Toast.BatchFailed": "バッチ終了：失敗 {0} 件",
+  "Toast.BatchCrashed": "バッチ実行に失敗しました：{0}",
   "Toast.OverrideLocked": "認識中はタスクごとのパラメーター上書きを変更できません",
   "Toast.SettingsSaveFailed": "設定を保存できませんでした。設定フォルダーの権限を確認してください",
   "Toast.AiApiKeySaved": "API キーを保存しました",

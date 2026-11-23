@@ -478,6 +478,7 @@
   "Toast.BatchFinished": "Batch finished: {0} succeeded, {1} failed",
   "Toast.BatchCanceled": "Batch canceled: {0} succeeded, {1} failed, {2} canceled",
   "Toast.BatchFailed": "Batch finished: {0} failed",
+  "Toast.BatchCrashed": "Batch failed: {0}",
   "Toast.OverrideLocked": "Cannot change per-task overrides while recognition is running",
   "Toast.SettingsSaveFailed": "Could not save settings; check the config folder permissions",
   "Toast.AiApiKeySaved": "API key saved",

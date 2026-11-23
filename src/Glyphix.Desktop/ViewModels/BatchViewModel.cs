@@ -626,10 +626,13 @@ public sealed class BatchViewModel : ViewModelBase
         {
             _log.Write(TaskLogLevel.Warning, "Log.Batch.Canceled");
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException)
+        catch (Exception ex)
         {
+            // 不限定异常类型：引擎初始化失败（原生库缺失、模型损坏）也必须弹提示，
+            // 不能让异常冒到 UI 线程把整个进程带走。
             _logger.LogError(ex, "批量执行异常");
             _log.Write(TaskLogLevel.Error, "Log.Batch.Failed", ex.Message);
+            _toast.Show("Toast.BatchCrashed", ToastLevel.Error, ex.Message);
         }
         finally
         {

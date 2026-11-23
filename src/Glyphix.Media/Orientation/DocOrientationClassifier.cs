@@ -1,4 +1,5 @@
 using Glyphix.Core.Contracts;
+using Glyphix.Media.Interop;
 using Microsoft.Extensions.Logging;
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
@@ -36,6 +37,7 @@ internal sealed class DocOrientationClassifier : IDisposable
     public DocOrientationClassifier(string modelPath, ILogger logger)
     {
         _logger = logger;
+        OnnxNativeLibrary.EnsureInstalled();
 
         var options = new SessionOptions
         {
