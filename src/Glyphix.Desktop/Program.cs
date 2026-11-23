@@ -19,6 +19,7 @@ internal static class Program
     {
         var paths = AppPaths.Create();
         AppLogger.Initialize(paths.LogDirectory);
+        AppLogger.InstallCrashHandlers();
         Log.Information(
             "构建版本：{Edition}（国内镜像：{Mirror}）",
             AppEdition.Name,

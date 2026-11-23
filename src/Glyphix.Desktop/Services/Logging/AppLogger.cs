@@ -50,6 +50,25 @@ public static class AppLogger
     }
 
     /// <summary>
+    /// 全局崩溃兜底：后台线程/未观察任务抛出的异常默认会让进程静默消失，
+    /// 这里至少保证最后一条日志落盘（原生库崩溃不会走到这里，靠 exit code / coredump 定位）。
+    /// </summary>
+    public static void InstallCrashHandlers()
+    {
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+        {
+            Log.Fatal(e.ExceptionObject as Exception, "未处理异常，进程即将终止");
+            Log.CloseAndFlush();
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            Log.Error(e.Exception, "未观察的任务异常");
+            e.SetObserved();
+        };
+    }
+
+    /// <summary>
     /// MEL 侧不设门槛（Trace），由 Serilog 的级别开关统一过滤；
     /// 若在这里写死 Information，运行时的调试开关就不会对 <see cref="ILogger{T}"/> 生效。
     /// </summary>

@@ -49,6 +49,13 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            // UI 线程异常默认会让进程直接消失；至少先把堆栈落到日志里。
+            Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                Log.Fatal(e.Exception, "UI 线程未处理异常");
+                Log.CloseAndFlush();
+            };
+
             _services = CompositionRoot.Build();
 
             var localizer = _services.GetRequiredService<ILocalizer>();
