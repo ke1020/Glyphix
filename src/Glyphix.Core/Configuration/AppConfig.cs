@@ -9,6 +9,19 @@ public sealed class AppConfig
 {
     /// <summary>外部链接；文件缺失或字段为空时回退未配置。</summary>
     public AppLinks Links { get; set; } = new();
+
+    /// <summary>界面功能开关；缺省全部开启。</summary>
+    public AppFeatures Features { get; set; } = new();
+}
+
+/// <summary>全局配置里的功能开关：部署方按分发方式收敛界面。</summary>
+public sealed class AppFeatures
+{
+    /// <summary>
+    /// 隐藏安装与下载：不显示「安装 / 更新 / 取消下载」入口和下载源提示，只保留「导入模型包」与「导出」。
+    /// 适合模型统一由网盘分发、不希望用户从 HF/GitHub 下载的场景。
+    /// </summary>
+    public bool HideInstall { get; set; }
 }
 
 /// <summary>全局配置中的外部链接项：只接受绝对 http/https 地址，其余视为未配置。</summary>

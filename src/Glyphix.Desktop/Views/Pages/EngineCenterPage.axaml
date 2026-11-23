@@ -267,7 +267,8 @@
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <icons:SymbolIcon Symbol="Globe" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
               <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="{Binding ProxyNoticeHead}" Classes="hint" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding ProxyNoticeHead}" Classes="hint" TextWrapping="Wrap"
+                           IsVisible="{Binding InstallAllowed}" />
                 <WrapPanel>
                   <TextBlock Text="{Binding ProxyNoticeLead}" Classes="hint" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding ModelPackagesLinkText}" Classes="hint" VerticalAlignment="Center"
@@ -280,7 +281,9 @@
                 </WrapPanel>
               </StackPanel>
               <Button Grid.Column="2" Classes="link" Content="{Binding GoSettingsLabel}"
-                      VerticalAlignment="Top" Command="{Binding GoSettingsCommand}" />
+                      VerticalAlignment="Top" Command="{Binding GoSettingsCommand}"
+                      IsVisible="{Binding InstallAllowed}" />
+
             </Grid>
           </Border>
         </StackPanel>

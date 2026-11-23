@@ -19,6 +19,7 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     private readonly IUiDispatcher _dispatcher;
     private readonly string _rid;
     private readonly IReadOnlyList<string> _engineNameKeys;
+    private readonly bool _installAllowed;
 
     private ModelInstallState _state = ModelInstallState.NotInstalled;
     private double _progress;
@@ -33,12 +34,14 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         IToastService toast,
         ITaskLogService log,
         IUiDispatcher dispatcher,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        bool installAllowed = true)
         : base(localizer)
     {
         Descriptor = descriptor;
         _rid = rid;
         _engineNameKeys = engineNameKeys;
+        _installAllowed = installAllowed;
         _install = install;
         _toast = toast;
         _log = log;
@@ -131,7 +134,7 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     /// <summary>未安装或上次安装失败：状态标签用危险色，提示需要处理。</summary>
     public bool IsMissing => State is ModelInstallState.NotInstalled or ModelInstallState.Failed;
 
-    public bool ShowProgress => IsBusy && Progress > 0 && Progress < 1;
+    public bool ShowProgress => _installAllowed && IsBusy && Progress > 0 && Progress < 1;
 
     public string StateText => State switch
     {
@@ -145,12 +148,13 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         _ => L("Engine.Runtime.State.Missing")
     };
 
-    public bool CanInstall => !IsBusy && IsSupported &&
+    /// <summary>全局配置隐藏安装时，运行时不再提供下载入口。</summary>
+    public bool CanInstall => _installAllowed && !IsBusy && IsSupported &&
         State is ModelInstallState.NotInstalled or ModelInstallState.Failed or ModelInstallState.Unsupported;
 
     public bool CanUninstall => !IsBusy && IsInstalled;
 
-    public bool CanCancel => IsBusy;
+    public bool CanCancel => _installAllowed && IsBusy;
 
     public string InstallLabel => State switch
     {
@@ -178,7 +182,7 @@ public sealed class RuntimeItemViewModel : ViewModelBase
 
     private async Task InstallAsync()
     {
-        if (IsBusy)
+        if (!_installAllowed || IsBusy)
         {
             return;
         }

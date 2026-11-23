@@ -25,6 +25,7 @@ public sealed class ModelItemViewModel : ViewModelBase
     private bool _isExporting;
     private CancellationTokenSource? _cts;
     private bool _isSupported = true;
+    private readonly bool _installAllowed;
 
     public ModelItemViewModel(
         ModelDescriptor descriptor,
@@ -35,10 +36,12 @@ public sealed class ModelItemViewModel : ViewModelBase
         IToastService toast,
         ITaskLogService log,
         IUiDispatcher dispatcher,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        bool installAllowed = true)
         : base(localizer)
     {
         Descriptor = descriptor;
+        _installAllowed = installAllowed;
         _install = install;
         _packages = packages;
         _dialogs = dialogs;
@@ -163,15 +166,16 @@ public sealed class ModelItemViewModel : ViewModelBase
     };
 
     public bool ShowProgress => IsExporting ||
-        State is ModelInstallState.Downloading or ModelInstallState.Verifying or ModelInstallState.Installing;
+        (_installAllowed && State is ModelInstallState.Downloading or ModelInstallState.Verifying or ModelInstallState.Installing);
 
-    public bool CanInstall => !IsBusy && IsSupported &&
+    /// <summary>全局配置隐藏安装时，只保留导入/导出，安装入口整体消失。</summary>
+    public bool CanInstall => _installAllowed && !IsBusy && IsSupported &&
         State is ModelInstallState.NotInstalled or ModelInstallState.Failed or ModelInstallState.UpdateAvailable or ModelInstallState.Unsupported;
 
     public bool CanUninstall => !IsBusy && IsSupported &&
         State is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
 
-    public bool CanCancel => IsBusy && !IsExporting;
+    public bool CanCancel => _installAllowed && IsBusy && !IsExporting;
 
     /// <summary>只有已安装（含可更新）的模型能导出：导出源是本地权重目录。</summary>
     public bool CanExport => !IsBusy && IsInstalled;
@@ -210,7 +214,7 @@ public sealed class ModelItemViewModel : ViewModelBase
 
     private async Task InstallAsync()
     {
-        if (IsBusy)
+        if (!_installAllowed || IsBusy)
         {
             return;
         }

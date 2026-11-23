@@ -44,6 +44,53 @@ public sealed class AppConfigTests
     }
 
     [Fact]
+    public void MissingFile_KeepsInstallVisible()
+    {
+        using var directory = new TempDirectory();
+        var store = CreateStore(Path.Combine(directory.Path, "appconfig.json"));
+
+        Assert.NotNull(store.Current.Features);
+        Assert.False(store.Current.Features.HideInstall);
+    }
+
+    [Fact]
+    public void FileWithoutFeatures_KeepsInstallVisible()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write(
+            "appconfig.json",
+            """
+            {
+              "links": { "modelPackages": "https://example.com/models" }
+            }
+            """);
+
+        var store = CreateStore(path);
+
+        Assert.False(store.Current.Features.HideInstall);
+    }
+
+    [Fact]
+    public void HideInstall_IsReadFromFile()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write(
+            "appconfig.json",
+            """
+            {
+              "features": {
+                // 部署方锁定模型来源
+                "hideInstall": true,
+              }
+            }
+            """);
+
+        var store = CreateStore(path);
+
+        Assert.True(store.Current.Features.HideInstall);
+    }
+
+    [Fact]
     public void BrokenFile_FallsBackToEmptyConfig()
     {
         using var directory = new TempDirectory();

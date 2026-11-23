@@ -252,6 +252,12 @@ public sealed class EngineCenterViewModel : ViewModelBase
     /// <summary>未配置地址时同一短语退化成普通文案（XAML 里用显式属性，避免依赖绑定取反）。</summary>
     public bool HasNoModelPackagesLink => !HasModelPackagesLink;
 
+    /// <summary>
+    /// 是否允许在线安装：<c>features.hideInstall</c> 为 true 时隐藏安装/更新入口、
+    /// 下载源提示与代理设置跳转，只保留导入模型包与导出。
+    /// </summary>
+    public bool InstallAllowed => !_appConfig.Current.Features.HideInstall;
+
     public string StatBackendLabel => L("Engine.Stat.Backend");
 
     public string StatLatencyLabel => L("Engine.Stat.AverageLatency");
@@ -433,7 +439,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 _log,
                 Localizer,
                 model => new ModelItemViewModel(
-                    model, _install, _packages, _dialogs, _shell, _toast, _log, _dispatcher, Localizer),
+                    model, _install, _packages, _dialogs, _shell, _toast, _log, _dispatcher, Localizer, InstallAllowed),
                 SelectEngine)
             {
                 IsUnsupported = !descriptor.SupportsRid(_platform.RuntimeIdentifier)
@@ -482,7 +488,8 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 _toast,
                 _log,
                 _dispatcher,
-                Localizer);
+                Localizer,
+                InstallAllowed);
             item.StateChanged += OnRuntimeStateChanged;
             Runtimes.Add(item);
         }

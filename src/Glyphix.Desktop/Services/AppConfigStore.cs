@@ -60,6 +60,7 @@ public sealed class JsonAppConfigStore : IAppConfigStore
             var text = File.ReadAllText(ConfigPath, Encoding.UTF8);
             var config = JsonSerializer.Deserialize<AppConfig>(text, Options) ?? new AppConfig();
             config.Links ??= new AppLinks();
+            config.Features ??= new AppFeatures();
             _logger.LogDebug("全局配置已加载：{Path}", ConfigPath);
             return config;
         }
