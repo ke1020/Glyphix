@@ -6,7 +6,7 @@ public enum DroppedFileKind
     /// <summary>可识别的文档或图片。</summary>
     Document,
 
-    /// <summary>模型包（.zip），交给引擎中心导入。</summary>
+    /// <summary>模型包 / 运行时包（.zip），交给引擎中心按包内清单分流导入。</summary>
     Package,
 
     /// <summary>不支持的类型。</summary>
@@ -15,7 +15,7 @@ public enum DroppedFileKind
 
 /// <summary>拖入路径按类型分流后的结果。</summary>
 /// <param name="Documents">可加入识别队列的本地路径。</param>
-/// <param name="Packages">可导入的模型包本地路径。</param>
+/// <param name="Packages">可导入的模型包 / 运行时包本地路径。</param>
 /// <param name="UnsupportedCount">被忽略的条目数（类型不支持，或目录读取失败）。</param>
 public sealed record DropResult(
     IReadOnlyList<string> Documents,
@@ -28,7 +28,7 @@ public sealed record DropResult(
 /// </summary>
 public static class FileDropClassifier
 {
-    /// <summary>模型包扩展名（引擎中心导入的压缩包）。</summary>
+    /// <summary>离线包扩展名（模型包 / 运行时包，由引擎中心按包内清单分流）。</summary>
     public const string PackageExtension = ".zip";
 
     /// <summary>单个文件夹最多收多少个文件，防止误拖超大目录把队列塞爆。</summary>

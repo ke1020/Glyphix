@@ -94,6 +94,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         RefreshCommand = new AsyncRelayCommand(() => LoadAsync(forceRefresh: true, CancellationToken.None));
         OpenModelDirectoryCommand = new AsyncRelayCommand(OpenModelDirectoryAsync);
         ImportPackageCommand = new AsyncRelayCommand(ImportPackageAsync);
+        ImportRuntimeCommand = new AsyncRelayCommand(ImportRuntimeAsync);
         OpenModelPackagesCommand = new AsyncRelayCommand(OpenModelPackagesAsync);
         GoSettingsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Settings));
         OpenLogsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.Log));
@@ -127,8 +128,11 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     public IAsyncRelayCommand OpenModelDirectoryCommand { get; }
 
-    /// <summary>导入他人分发的模型包（zip），还原到本机模型目录。</summary>
+    /// <summary>导入他人分发的模型包或运行时包（zip），按包内清单自动分流。</summary>
     public IAsyncRelayCommand ImportPackageCommand { get; }
+
+    /// <summary>只导入运行时包（共享运行时区块的入口，不受 hideInstall 影响）。</summary>
+    public IAsyncRelayCommand ImportRuntimeCommand { get; }
 
     /// <summary>在系统浏览器打开全局配置里指定的模型包下载地址列表。</summary>
     public IAsyncRelayCommand OpenModelPackagesCommand { get; }
@@ -137,6 +141,10 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     /// <summary>按钮提示：除了点选文件，也可以直接把 .zip 拖进窗口。</summary>
     public string ImportPackageDropHint => L("Engine.Action.ImportPackage.DropHint");
+
+    public string ImportRuntimeLabel => L("Engine.Action.ImportRuntime");
+
+    public string ImportRuntimeTooltip => L("Engine.Action.ImportRuntime.Tooltip");
 
     public IRelayCommand GoSettingsCommand { get; }
 
@@ -231,15 +239,22 @@ public sealed class EngineCenterViewModel : ViewModelBase
         private set => SetProperty(ref _statDiskCaption, value);
     }
 
-    /// <summary>下载源提示首段：资源主要在 Hugging Face / GitHub，建议配置代理。</summary>
-    public string ProxyNoticeHead => L("Engine.Notice.ProxyHead");
+    /// <summary>
+    /// 下载源提示首段：允许在线安装时说明模型与运行时来自 Hugging Face / GitHub、也可导入离线包；
+    /// 部署方关闭在线安装（<c>hideInstall</c>）时只提示按需导入离线包，且作为整句的开头与链接同排。
+    /// </summary>
+    public string ProxyNoticeHead => L(InstallAllowed
+        ? "Engine.Notice.ProxyHead"
+        : "Engine.Notice.ProxyHead.ImportOnly");
 
-    /// <summary>提示条第二行开头（与链接、尾句同行排布）。</summary>
+    /// <summary>提示条中段开头（与链接、尾句同排；仅导入构建下还并入了首句，整条只占一行）。</summary>
     public string ProxyNoticeLead => L("Engine.Notice.ProxyLead");
 
     public string ModelPackagesLinkText => L("Engine.Notice.ModelPackagesLink");
 
-    public string ProxyNoticeTail => L("Engine.Notice.ProxyTail");
+    public string ProxyNoticeTail => L(InstallAllowed
+        ? "Engine.Notice.ProxyTail"
+        : "Engine.Notice.ProxyTail.ImportOnly");
 
     /// <summary>
     /// 「模型包下载地址列表」页面：来自全局配置 <c>appconfig.json</c>（部署方指定）；
@@ -253,10 +268,16 @@ public sealed class EngineCenterViewModel : ViewModelBase
     public bool HasNoModelPackagesLink => !HasModelPackagesLink;
 
     /// <summary>
-    /// 是否允许在线安装：<c>features.hideInstall</c> 为 true 时隐藏安装/更新入口、
-    /// 下载源提示与代理设置跳转，只保留导入模型包与导出。
+    /// 是否允许在线安装：<c>features.hideInstall</c> 为 true 时隐藏安装/更新入口
+    /// 与代理设置跳转，只保留导入离线包（模型包 / 运行时包）与导出。
     /// </summary>
     public bool InstallAllowed => !_appConfig.Current.Features.HideInstall;
+
+    /// <summary>
+    /// 仅导入模式（<c>hideInstall</c>）：提示条首句并进链接所在的一行，
+    /// 整条提示按单行展示；XAML 里用显式属性，避免依赖绑定取反。
+    /// </summary>
+    public bool ImportOnly => !InstallAllowed;
 
     public string StatBackendLabel => L("Engine.Stat.Backend");
 
@@ -323,6 +344,12 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
             _updater.Update(descriptors);
             BuildEngines(descriptors);
+
+            // 清单就绪后复制随包资源：注册表此时才拿到运行时与模型的 bundled 声明；
+            // 用户主动卸载/移除过的随包资源由安装服务按标记跳过。
+            await _runtimeInstall.EnsureBundledRuntimesAsync(token).ConfigureAwait(true);
+            await _install.EnsureBundledModelsAsync(token).ConfigureAwait(true);
+
             IsBannerVisible = false;
             _log.Write(TaskLogLevel.Success, "Log.Catalog.Refreshed", descriptors.Count, DescribeSource());
             await RefreshModelStatesAsync(token).ConfigureAwait(true);
@@ -485,6 +512,8 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 _platform.RuntimeIdentifier,
                 nameKeys,
                 _runtimeInstall,
+                _dialogs,
+                _shell,
                 _toast,
                 _log,
                 _dispatcher,
@@ -567,11 +596,13 @@ public sealed class EngineCenterViewModel : ViewModelBase
             ? L("Catalog.Source.Cache")
             : _catalogStatus.SourceDescription ?? "—";
 
-    /// <summary>导入分发的模型包：选 zip → 校验 → 落盘 → 刷新模型状态。</summary>
+    /// <summary>
+    /// 导入分发的压缩包：按包内清单自动区分模型包与运行时包（两者都是 .zip）。
+    /// </summary>
     private async Task ImportPackageAsync()
     {
         var path = await _dialogs
-            .PickFileAsync(".zip", L("Package.FileType"), CancellationToken.None)
+            .PickFileAsync(".zip", L("Package.FileType.Offline"), CancellationToken.None)
             .ConfigureAwait(true);
 
         if (string.IsNullOrWhiteSpace(path))
@@ -579,10 +610,25 @@ public sealed class EngineCenterViewModel : ViewModelBase
             return;
         }
 
-        await ImportPackageCoreAsync(path, CancellationToken.None).ConfigureAwait(true);
+        await ImportAnyPackageCoreAsync(path, CancellationToken.None).ConfigureAwait(true);
     }
 
-    /// <summary>拖放入口：一次导入多个模型包，单个失败不中断其余，返回成功的数量。</summary>
+    /// <summary>共享运行时区块的「导入运行时包」：只按运行时包解析，避免误选模型包。</summary>
+    private async Task ImportRuntimeAsync()
+    {
+        var path = await _dialogs
+            .PickFileAsync(".zip", L("Package.FileType.Runtime"), CancellationToken.None)
+            .ConfigureAwait(true);
+
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        await ImportRuntimeCoreAsync(path, CancellationToken.None).ConfigureAwait(true);
+    }
+
+    /// <summary>拖放入口：一次导入多个包（模型包 / 运行时包），单个失败不中断其余，返回成功的数量。</summary>
     public async Task<int> ImportPackagesAsync(
         IReadOnlyList<string> paths,
         CancellationToken cancellationToken = default)
@@ -591,7 +637,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         foreach (var path in paths)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (await ImportPackageCoreAsync(path, cancellationToken).ConfigureAwait(true))
+            if (await ImportAnyPackageCoreAsync(path, cancellationToken).ConfigureAwait(true))
             {
                 imported++;
             }
@@ -599,6 +645,12 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
         return imported;
     }
+
+    /// <summary>按包内清单分流：运行时包交给运行时安装，其余按模型包处理（未知包由导入流程给出统一错误）。</summary>
+    private Task<bool> ImportAnyPackageCoreAsync(string path, CancellationToken cancellationToken) =>
+        PackageSniffer.Detect(path) == PackageKind.Runtime
+            ? ImportRuntimeCoreAsync(path, cancellationToken)
+            : ImportPackageCoreAsync(path, cancellationToken);
 
     private async Task<bool> ImportPackageCoreAsync(string path, CancellationToken cancellationToken)
     {
@@ -639,6 +691,60 @@ public sealed class EngineCenterViewModel : ViewModelBase
             _log.Write(TaskLogLevel.Error, "Log.Package.ImportFailed", fileName, ex.Message);
             _toast.Show("Package.Error.ImportFailed", ToastLevel.Error);
             return false;
+        }
+    }
+
+    /// <summary>
+    /// 导入运行时包：与在线安装等价，只是文件来自包内；导入后刷新运行时行与引用它的引擎标签。
+    /// </summary>
+    private async Task<bool> ImportRuntimeCoreAsync(string path, CancellationToken cancellationToken)
+    {
+        var fileName = Path.GetFileName(path);
+        try
+        {
+            _log.Write(TaskLogLevel.Info, "Log.Runtime.ImportStarted", fileName);
+            var result = await _runtimeInstall
+                .ImportAsync(path, null, cancellationToken)
+                .ConfigureAwait(true);
+
+            if (!result.Success)
+            {
+                var key = result.ErrorMessageKey ?? "Runtime.Error.ImportFailed";
+                _toast.Show(key, ToastLevel.Error);
+                _log.Write(TaskLogLevel.Error, "Log.Runtime.ImportFailed", fileName, L(key));
+                return false;
+            }
+
+            _toast.Show("Toast.RuntimeImported", ToastLevel.Success, result.RuntimeId ?? fileName);
+            _log.Write(
+                TaskLogLevel.Success,
+                "Log.Runtime.Imported",
+                result.RuntimeId ?? fileName,
+                result.Version ?? string.Empty);
+
+            await RefreshRuntimeStatesAsync(cancellationToken).ConfigureAwait(true);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Write(TaskLogLevel.Warning, "Log.Runtime.ImportFailed", fileName, "canceled");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            // 拖放路径没有命令包装兜底：这里吞掉异常并提示，避免一次坏包打断整个拖放流程。
+            _log.Write(TaskLogLevel.Error, "Log.Runtime.ImportFailed", fileName, ex.Message);
+            _toast.Show("Runtime.Error.ImportFailed", ToastLevel.Error);
+            return false;
+        }
+    }
+
+    /// <summary>刷新全部运行时行（引擎卡片标签由 <see cref="OnRuntimeStateChanged"/> 跟随更新）。</summary>
+    private async Task RefreshRuntimeStatesAsync(CancellationToken token)
+    {
+        foreach (var runtime in Runtimes)
+        {
+            await runtime.RefreshStateAsync(token).ConfigureAwait(true);
         }
     }
 

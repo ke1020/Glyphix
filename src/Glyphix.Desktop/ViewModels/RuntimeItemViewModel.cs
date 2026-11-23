@@ -14,6 +14,8 @@ namespace Glyphix.Desktop.ViewModels;
 public sealed class RuntimeItemViewModel : ViewModelBase
 {
     private readonly IRuntimeInstallService _install;
+    private readonly IDialogService _dialogs;
+    private readonly IShellService _shell;
     private readonly IToastService _toast;
     private readonly ITaskLogService _log;
     private readonly IUiDispatcher _dispatcher;
@@ -24,6 +26,7 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     private ModelInstallState _state = ModelInstallState.NotInstalled;
     private double _progress;
     private bool _isBusy;
+    private bool _isExporting;
     private CancellationTokenSource? _cts;
 
     public RuntimeItemViewModel(
@@ -31,6 +34,8 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         string rid,
         IReadOnlyList<string> engineNameKeys,
         IRuntimeInstallService install,
+        IDialogService dialogs,
+        IShellService shell,
         IToastService toast,
         ITaskLogService log,
         IUiDispatcher dispatcher,
@@ -43,12 +48,15 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         _engineNameKeys = engineNameKeys;
         _installAllowed = installAllowed;
         _install = install;
+        _dialogs = dialogs;
+        _shell = shell;
         _toast = toast;
         _log = log;
         _dispatcher = dispatcher;
 
         InstallCommand = new AsyncRelayCommand(InstallAsync);
         UninstallCommand = new AsyncRelayCommand(UninstallAsync);
+        ExportCommand = new AsyncRelayCommand(ExportAsync);
         CancelCommand = new RelayCommand(Cancel);
     }
 
@@ -71,6 +79,9 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     public IAsyncRelayCommand InstallCommand { get; }
 
     public IAsyncRelayCommand UninstallCommand { get; }
+
+    /// <summary>把已安装的运行时导出成可分发 zip（同平台之间分享，包内记录 rid）。</summary>
+    public IAsyncRelayCommand ExportCommand { get; }
 
     public IRelayCommand CancelCommand { get; }
 
@@ -115,6 +126,19 @@ public sealed class RuntimeItemViewModel : ViewModelBase
 
     public string ProgressText => UiFormat.Percent(Progress);
 
+    /// <summary>导出进行中：状态列显示“正在导出”，与安装/导入区分。</summary>
+    public bool IsExporting
+    {
+        get => _isExporting;
+        private set
+        {
+            if (SetProperty(ref _isExporting, value))
+            {
+                OnPropertyChanged(nameof(StateText));
+            }
+        }
+    }
+
     public bool IsBusy
     {
         get => _isBusy;
@@ -134,9 +158,10 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     /// <summary>未安装或上次安装失败：状态标签用危险色，提示需要处理。</summary>
     public bool IsMissing => State is ModelInstallState.NotInstalled or ModelInstallState.Failed;
 
-    public bool ShowProgress => _installAllowed && IsBusy && Progress > 0 && Progress < 1;
+    /// <summary>导入也要显示进度：不受 hideInstall 影响。</summary>
+    public bool ShowProgress => IsBusy && Progress > 0 && Progress < 1;
 
-    public string StateText => State switch
+    public string StateText => IsExporting ? L("Model.State.Exporting") : State switch
     {
         ModelInstallState.Installed => L("Engine.Runtime.State.Installed"),
         ModelInstallState.Downloading => L("Engine.Status.Downloading"),
@@ -154,7 +179,10 @@ public sealed class RuntimeItemViewModel : ViewModelBase
 
     public bool CanUninstall => !IsBusy && IsInstalled;
 
-    public bool CanCancel => _installAllowed && IsBusy;
+    /// <summary>只有已安装的运行时能导出（导入/导出不受 hideInstall 限制）。</summary>
+    public bool CanExport => !IsBusy && IsInstalled;
+
+    public bool CanCancel => IsBusy;
 
     public string InstallLabel => State switch
     {
@@ -164,6 +192,11 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     };
 
     public string UninstallLabel => L("Engine.Runtime.Uninstall");
+
+    public string ExportLabel => L("Engine.Runtime.Export");
+
+    /// <summary>导出提示：包按平台区分，只能给同平台使用。</summary>
+    public string ExportTooltip => L("Engine.Runtime.Export.Tooltip");
 
     public string CancelDownloadLabel => L("Model.Action.CancelDownload");
 
@@ -257,6 +290,67 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         }
     }
 
+    /// <summary>
+    /// 导出为可分发 zip：只读已安装目录，不触发下载；打包期间沿用进度条并显示“正在导出”。
+    /// 运行时包按平台区分，文件名带 rid，导入端会按自己平台的 rid 校验。
+    /// </summary>
+    private async Task ExportAsync()
+    {
+        if (IsBusy || !IsInstalled)
+        {
+            return;
+        }
+
+        var suggested = $"{RuntimeId}-{Descriptor.Version}-{_rid}.zip";
+        var destination = await _dialogs
+            .PickSaveFileAsync(suggested, ".zip", L("Package.FileType.Runtime"), CancellationToken.None)
+            .ConfigureAwait(true);
+
+        if (string.IsNullOrWhiteSpace(destination))
+        {
+            return;
+        }
+
+        var snapshot = State;
+        IsBusy = true;
+        IsExporting = true;
+        Progress = 0;
+
+        var progress = new Progress<ModelInstallProgress>(value => Progress = value.Progress);
+
+        try
+        {
+            _log.Write(TaskLogLevel.Info, "Log.Runtime.ExportStarted", Name);
+            var result = await _install
+                .ExportAsync(RuntimeId, destination, progress, CancellationToken.None)
+                .ConfigureAwait(true);
+
+            if (!result.Success)
+            {
+                var key = result.ErrorMessageKey ?? "Runtime.Error.ExportFailed";
+                _toast.Show(key, ToastLevel.Error);
+                _log.Write(TaskLogLevel.Error, "Log.Runtime.ExportFailed", Name, L(key));
+                return;
+            }
+
+            _toast.Show("Toast.RuntimeExported", ToastLevel.Success, Path.GetFileName(destination));
+            _log.Write(TaskLogLevel.Success, "Log.Runtime.Exported", Name, destination);
+            await _shell.RevealInFileManagerAsync(destination).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            _log.Write(TaskLogLevel.Warning, "Log.Runtime.ExportFailed", Name, "canceled");
+        }
+        finally
+        {
+            IsExporting = false;
+            Progress = 0;
+            IsBusy = false;
+            State = snapshot;
+            await RefreshStateAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+    }
+
     private void Cancel() => _cts?.Cancel();
 
     private void NotifyStateDependents()
@@ -271,6 +365,9 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(InstallLabel));
         OnPropertyChanged(nameof(UninstallLabel));
+        OnPropertyChanged(nameof(CanExport));
+        OnPropertyChanged(nameof(ExportLabel));
+        OnPropertyChanged(nameof(ExportTooltip));
     }
 
     protected override void OnLanguageChanged()

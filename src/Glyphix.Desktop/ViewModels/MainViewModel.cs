@@ -190,7 +190,7 @@ public sealed class MainViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// 窗口拖放入口：文档加入识别队列，模型包（.zip）交给引擎中心导入。
+    /// 窗口拖放入口：文档加入识别队列，离线包（.zip 模型包 / 运行时包）交给引擎中心导入。
     /// 两类同时拖入时先加队列再导包；只有文档时跳过数由批量页统一提示。
     /// </summary>
     public async Task HandleDroppedPathsAsync(

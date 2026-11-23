@@ -51,6 +51,29 @@ public interface IRuntimeInstallService
     Task InstallAsync(string runtimeId, IProgress<ModelInstallProgress>? progress, CancellationToken token);
 
     Task UninstallAsync(string runtimeId, CancellationToken token);
+
+    /// <summary>
+    /// 启动时就位随包运行时：清单声明了运行时、本机未安装、且安装包带
+    /// <c>bundled-runtimes/{kind}/{rid}/</c> 时，复制到 <c>{Data}/tools/{kind}/{rid}/</c>。
+    /// 用户主动移除过的运行时按标记跳过，等随包版本升级后重新生效。
+    /// </summary>
+    Task EnsureBundledRuntimesAsync(CancellationToken token);
+
+    /// <summary>
+    /// 导出：把当前平台已安装的运行时目录打成单文件 zip（供离线分发）。
+    /// 运行时包按平台区分（各平台只是包名不同），包内记录 rid，导入端会校验 RID。
+    /// </summary>
+    Task<RuntimePackageResult> ExportAsync(
+        string runtimeId,
+        string destinationPath,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token);
+
+    /// <summary>导入：从 zip 还原运行时（等价于在线安装，文件来自包内 payload）。</summary>
+    Task<RuntimePackageResult> ImportAsync(
+        string packagePath,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token);
 }
 
 /// <summary>导出服务：落盘由实现负责，格式化在 Core（设计文档 §10.5）。</summary>

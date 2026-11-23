@@ -18,6 +18,19 @@ namespace Glyphix.Desktop.Services;
 /// </summary>
 public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
 {
+    /// <summary>运行时包内的清单文件名；拖入导入时据此区分模型包与运行时包。</summary>
+    internal const string PackageManifestFileName = "glyphix-runtime.json";
+
+    internal const string PackagePayloadPrefix = "payload/";
+    internal const string PackageFormatName = "glyphix-runtime-package";
+    internal const int PackageFormatVersion = 1;
+
+    /// <summary>超过该大小的单文件不再压缩：dll/可执行文件压缩收益有限。</summary>
+    private const long CompressionSkipThreshold = 64L * 1024 * 1024;
+
+    /// <summary>随包运行时被用户移除后的标记文件（与随包模型同构，按 runtimeId 记版本）。</summary>
+    private const string UninstallMarkerFileName = "uninstalled-bundled.json";
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
@@ -28,6 +41,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     private readonly IAppPaths _paths;
     private readonly IPlatformService _platform;
     private readonly ILogger<RuntimeInstallService> _logger;
+    private readonly BundledUninstallMarkers _uninstalled;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
@@ -43,6 +57,9 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         _paths = paths;
         _platform = platform;
         _logger = logger;
+        _uninstalled = new BundledUninstallMarkers(
+            Path.Combine(paths.DataDirectory, "tools", ".state", UninstallMarkerFileName),
+            logger);
     }
 
     public Task<ModelInstallState> GetStateAsync(string runtimeId, CancellationToken token)
@@ -151,6 +168,8 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 Directory.CreateDirectory(staging);
                 var extractWatch = Stopwatch.StartNew();
                 Extract(packagePath, package.Format, staging);
+                // 解压可能丢可执行位（尤其 zip 与 Windows 侧打的包），统一兜底恢复。
+                EnsureUnixExecutableModes(staging);
                 _logger.LogDebug(
                     "运行时解压完成：{Format} → {Staging}（耗时 {Elapsed} ms）",
                     package.Format,
@@ -182,6 +201,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 TryDeleteDirectory(target);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 Directory.Move(staging, target);
+                await _uninstalled.ClearAsync(runtime.Id, CancellationToken.None).ConfigureAwait(false);
 
                 TryDelete(packagePath);
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
@@ -218,12 +238,12 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         }
     }
 
-    public Task UninstallAsync(string runtimeId, CancellationToken token)
+    public async Task UninstallAsync(string runtimeId, CancellationToken token)
     {
         var resolved = Resolve(runtimeId);
         if (resolved.Runtime is null || resolved.Package is null)
         {
-            return Task.CompletedTask;
+            return;
         }
 
         var target = TargetDirectory(resolved.Runtime.Kind, resolved.Package.Rid);
@@ -240,14 +260,527 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 resolved.Runtime.Id,
                 resolved.Runtime.Kind,
                 resolved.Package.Rid);
-            return Task.CompletedTask;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _logger.LogError(ex, "移除运行时失败：{RuntimeId}", runtimeId);
             throw new ModelInstallException("Runtime.Error.UninstallFailed", detail: ex.Message);
         }
+
+        // 随包运行时：记下“用户主动移除”，下次启动不再自动复制回来（与随包模型一致）。
+        if (BundledSourceDirectory(resolved.Runtime.Kind, resolved.Package.Rid) is not null)
+        {
+            await _uninstalled.MarkAsync(resolved.Runtime.Id, resolved.Runtime.Version, CancellationToken.None)
+                .ConfigureAwait(false);
+        }
     }
+
+    public async Task EnsureBundledRuntimesAsync(CancellationToken token)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        foreach (var runtime in EnumerateRuntimes())
+        {
+            token.ThrowIfCancellationRequested();
+
+            var package = runtime.ForRid(_platform.RuntimeIdentifier);
+            if (package is null)
+            {
+                continue;
+            }
+
+            var target = TargetDirectory(runtime.Kind, package.Rid);
+            if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
+            {
+                continue;
+            }
+
+            var source = BundledSourceDirectory(runtime.Kind, package.Rid);
+            if (source is null)
+            {
+                // 未随包分发：保持“未安装”，由在线安装或导入补齐。
+                _logger.LogDebug(
+                    "运行时未随包分发：{RuntimeId}（{Kind} / {Rid}，应在 {Root}）",
+                    runtime.Id,
+                    runtime.Kind,
+                    package.Rid,
+                    _paths.BundledRuntimeDirectory);
+                continue;
+            }
+
+            if (await _uninstalled.IsMarkedAsync(runtime.Id, runtime.Version, token).ConfigureAwait(false))
+            {
+                _logger.LogDebug(
+                    "跳过用户已移除的随包运行时：{RuntimeId} v{Version}", runtime.Id, runtime.Version);
+                continue;
+            }
+
+            await _gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                // 等锁期间可能刚被在线安装/导入补上，再确认一次。
+                if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
+                {
+                    continue;
+                }
+
+                var staging = Path.Combine(
+                    _paths.DataDirectory,
+                    "tools",
+                    ".staging",
+                    runtime.Kind,
+                    $"{package.Rid}-{Guid.NewGuid():N}");
+
+                var watch = Stopwatch.StartNew();
+                try
+                {
+                    Directory.CreateDirectory(staging);
+                    await CopyDirectoryAsync(source, staging, token).ConfigureAwait(false);
+                    EnsureUnixExecutableModes(staging);
+
+                    await File.WriteAllTextAsync(
+                        Path.Combine(staging, "runtime.json"),
+                        JsonSerializer.Serialize(
+                            new RuntimeInstallMetadata(
+                                runtime.Id,
+                                runtime.Kind,
+                                runtime.Version,
+                                package.Rid,
+                                string.Empty,
+                                "bundled",
+                                DateTimeOffset.UtcNow),
+                            JsonOptions),
+                        new UTF8Encoding(false),
+                        token).ConfigureAwait(false);
+
+                    TryDeleteDirectory(target);
+                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                    Directory.Move(staging, target);
+
+                    _logger.LogInformation(
+                        "随包运行时已就位：{RuntimeId} v{Version}（{Kind} / {Rid}）→ {Target}（{Elapsed} ms）",
+                        runtime.Id,
+                        runtime.Version,
+                        runtime.Kind,
+                        package.Rid,
+                        target,
+                        watch.ElapsedMilliseconds);
+                }
+                catch (OperationCanceledException)
+                {
+                    TryDeleteDirectory(staging);
+                    throw;
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    // 复制失败只影响“免下载”，仍可在线安装或导入：记警告后继续下一个运行时。
+                    TryDeleteDirectory(staging);
+                    _logger.LogWarning(
+                        ex,
+                        "随包运行时复制失败：{RuntimeId}（{Source} → {Target}）",
+                        runtime.Id,
+                        source,
+                        target);
+                }
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+    }
+
+    public async Task<RuntimePackageResult> ExportAsync(
+        string runtimeId,
+        string destinationPath,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(runtimeId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(destinationPath);
+
+        var resolved = Resolve(runtimeId);
+        if (resolved.Runtime is null)
+        {
+            return RuntimePackageResult.Fail("Runtime.Error.NotFound", runtimeId);
+        }
+
+        if (resolved.Package is null)
+        {
+            return RuntimePackageResult.Fail("Runtime.Error.Unsupported", _platform.RuntimeIdentifier);
+        }
+
+        var runtime = resolved.Runtime;
+        var package = resolved.Package;
+        var source = TargetDirectory(runtime.Kind, package.Rid);
+        if (!Directory.Exists(source) || !Directory.EnumerateFileSystemEntries(source).Any())
+        {
+            return RuntimePackageResult.Fail("Runtime.Error.NotInstalled", runtimeId);
+        }
+
+        var tempPath = destinationPath + ".tmp";
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0, null));
+
+            var entries = Directory
+                .EnumerateFiles(source, "*", SearchOption.AllDirectories)
+                .Select(path => (FullPath: path, Relative: ToRelative(source, path)))
+                .OrderBy(item => item.Relative, StringComparer.Ordinal)
+                .ToArray();
+
+            var totalBytes = entries.Sum(item => new FileInfo(item.FullPath).Length);
+            var files = new List<RuntimePackageFile>(entries.Length);
+            long scanned = 0;
+            foreach (var (fullPath, relative) in entries)
+            {
+                token.ThrowIfCancellationRequested();
+                var size = new FileInfo(fullPath).Length;
+                var sha256 = await ModelPackageService.ComputeSha256Async(fullPath, token).ConfigureAwait(false);
+                files.Add(new RuntimePackageFile(relative, size, sha256));
+
+                scanned += size;
+                if (totalBytes > 0)
+                {
+                    progress?.Report(new ModelInstallProgress(
+                        ModelInstallState.Verifying, 0.3 * scanned / totalBytes, null));
+                }
+            }
+
+            var manifest = new RuntimePackageManifest(
+                PackageFormatName,
+                PackageFormatVersion,
+                runtime.Id,
+                runtime.Kind,
+                runtime.Version,
+                package.Rid,
+                DateTimeOffset.UtcNow,
+                files);
+
+            var directory = Path.GetDirectoryName(destinationPath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            TryDelete(tempPath);
+
+            long written = 0;
+            using (var archive = await ZipFile.OpenAsync(tempPath, ZipArchiveMode.Create, token).ConfigureAwait(false))
+            {
+                var manifestEntry = archive.CreateEntry(PackageManifestFileName, CompressionLevel.Optimal);
+                await using (var stream = await manifestEntry.OpenAsync(token).ConfigureAwait(false))
+                {
+                    await JsonSerializer.SerializeAsync(stream, manifest, JsonOptions, token).ConfigureAwait(false);
+                }
+
+                foreach (var (fullPath, relative) in entries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var size = new FileInfo(fullPath).Length;
+                    var level = size >= CompressionSkipThreshold
+                        ? CompressionLevel.NoCompression
+                        : CompressionLevel.Fastest;
+
+                    var entry = archive.CreateEntry(PackagePayloadPrefix + relative, level);
+                    await using var sourceStream = new FileStream(
+                        fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
+                        bufferSize: 262_144, useAsync: true);
+                    await using var target = await entry.OpenAsync(token).ConfigureAwait(false);
+
+                    var buffer = new byte[262_144];
+                    int read;
+                    while ((read = await sourceStream.ReadAsync(buffer, token).ConfigureAwait(false)) > 0)
+                    {
+                        await target.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+                        written += read;
+                        if (totalBytes > 0)
+                        {
+                            progress?.Report(new ModelInstallProgress(
+                                ModelInstallState.Installing, 0.3 + 0.7 * written / totalBytes, null));
+                        }
+                    }
+                }
+            }
+
+            File.Move(tempPath, destinationPath, overwrite: true);
+            progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
+            _logger.LogInformation(
+                "运行时包已导出：{RuntimeId} v{Version}（{Rid}）→ {Path}（{Elapsed} ms）",
+                runtime.Id,
+                runtime.Version,
+                package.Rid,
+                destinationPath,
+                watch.ElapsedMilliseconds);
+
+            return RuntimePackageResult.Ok(runtime.Id, runtime.Version, new FileInfo(destinationPath).Length);
+        }
+        catch (OperationCanceledException)
+        {
+            TryDelete(tempPath);
+            throw;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            TryDelete(tempPath);
+            _logger.LogError(ex, "导出运行时包失败：{RuntimeId}", runtimeId);
+            return RuntimePackageResult.Fail("Runtime.Error.ExportFailed", ex.Message);
+        }
+    }
+
+    public async Task<RuntimePackageResult> ImportAsync(
+        string packagePath,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(packagePath);
+
+        if (!File.Exists(packagePath))
+        {
+            return RuntimePackageResult.Fail("Package.Error.PackageMissing", packagePath);
+        }
+
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        ZipArchive archive;
+        try
+        {
+            archive = await ZipFile.OpenAsync(packagePath, ZipArchiveMode.Read, token).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "打开运行时包失败：{Path}", packagePath);
+            return RuntimePackageResult.Fail("Package.Error.InvalidFormat", ex.Message);
+        }
+
+        using (archive)
+        {
+            var manifestEntry = archive.GetEntry(PackageManifestFileName);
+            if (manifestEntry is null)
+            {
+                return RuntimePackageResult.Fail("Package.Error.InvalidFormat", PackageManifestFileName);
+            }
+
+            RuntimePackageManifest? manifest;
+            try
+            {
+                await using var stream = await manifestEntry.OpenAsync(token).ConfigureAwait(false);
+                manifest = await JsonSerializer
+                    .DeserializeAsync<RuntimePackageManifest>(stream, JsonOptions, token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException)
+            {
+                _logger.LogError(ex, "解析运行时包清单失败：{Path}", packagePath);
+                return RuntimePackageResult.Fail("Package.Error.InvalidFormat", ex.Message);
+            }
+
+            if (manifest is null
+                || !IsSupportedPackageManifest(
+                    manifest.Format,
+                    manifest.FormatVersion,
+                    manifest.RuntimeId,
+                    manifest.Kind,
+                    manifest.Version,
+                    manifest.Rid))
+            {
+                return RuntimePackageResult.Fail("Package.Error.InvalidFormat", PackageManifestFileName);
+            }
+
+            // 运行时包按平台区分：跨平台包导入后不会被当前平台使用，直接拒绝并说明原因。
+            if (!string.Equals(manifest.Rid, _platform.RuntimeIdentifier, StringComparison.OrdinalIgnoreCase))
+            {
+                return RuntimePackageResult.Fail(
+                    "Runtime.Error.RidMismatch",
+                    $"{manifest.Rid} ≠ {_platform.RuntimeIdentifier}");
+            }
+
+            var resolved = Resolve(manifest.RuntimeId);
+            if (resolved.Runtime is null)
+            {
+                return RuntimePackageResult.Fail("Runtime.Error.NotFound", manifest.RuntimeId);
+            }
+
+            if (!string.Equals(manifest.Kind, resolved.Runtime.Kind, StringComparison.Ordinal))
+            {
+                return RuntimePackageResult.Fail("Package.Error.InvalidFormat", manifest.Kind);
+            }
+
+            var target = TargetDirectory(manifest.Kind, manifest.Rid);
+            var staging = Path.Combine(
+                _paths.DataDirectory,
+                "tools",
+                ".staging",
+                manifest.Kind,
+                $"{manifest.Rid}-{Guid.NewGuid():N}");
+
+            await _gate.WaitAsync(token).ConfigureAwait(false);
+            try
+            {
+                var watch = Stopwatch.StartNew();
+                _logger.LogDebug(
+                    "开始导入运行时包：{RuntimeId} v{Version}（{Rid}，{Count} 个文件，包 {Bytes} 字节）",
+                    manifest.RuntimeId,
+                    manifest.Version,
+                    manifest.Rid,
+                    manifest.Files.Count,
+                    new FileInfo(packagePath).Length);
+
+                if (Directory.Exists(staging))
+                {
+                    Directory.Delete(staging, recursive: true);
+                }
+
+                Directory.CreateDirectory(staging);
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0, null));
+
+                // 解压 payload：0 → 70%
+                var payloadEntries = archive.Entries
+                    .Where(entry => entry.FullName.StartsWith(PackagePayloadPrefix, StringComparison.Ordinal)
+                                    && entry.FullName.Length > PackagePayloadPrefix.Length
+                                    && !entry.FullName.EndsWith('/'))
+                    .ToArray();
+                var totalBytes = payloadEntries.Sum(entry => entry.Length);
+                long extracted = 0;
+
+                foreach (var entry in payloadEntries)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var relative = entry.FullName[PackagePayloadPrefix.Length..];
+                    var filePath = ModelPackageService.ResolveInside(staging, relative);
+                    if (filePath is null)
+                    {
+                        // 防路径穿越：包内出现越界路径直接判为非法包。
+                        TryDeleteDirectory(staging);
+                        return RuntimePackageResult.Fail("Package.Error.InvalidFormat", entry.FullName);
+                    }
+
+                    var parent = Path.GetDirectoryName(filePath);
+                    if (!string.IsNullOrEmpty(parent))
+                    {
+                        Directory.CreateDirectory(parent);
+                    }
+
+                    await using var source = await entry.OpenAsync(token).ConfigureAwait(false);
+                    await using var destination = new FileStream(
+                        filePath, FileMode.Create, FileAccess.Write, FileShare.None,
+                        bufferSize: 262_144, useAsync: true);
+                    await source.CopyToAsync(destination, 262_144, token).ConfigureAwait(false);
+
+                    extracted += entry.Length;
+                    if (totalBytes > 0)
+                    {
+                        progress?.Report(new ModelInstallProgress(
+                            ModelInstallState.Installing, 0.7 * extracted / totalBytes, null));
+                    }
+                }
+
+                // 解压可能丢可执行位，统一兜底恢复（macOS/Linux 上 llama-server 必需）。
+                EnsureUnixExecutableModes(staging);
+
+                // 校验包内清单：文件必须齐全、大小与 sha256 一致（70% → 95%）
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.7, null));
+                var verified = 0;
+                foreach (var file in manifest.Files)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var filePath = ModelPackageService.ResolveInside(staging, file.Path);
+                    if (filePath is null || !File.Exists(filePath))
+                    {
+                        TryDeleteDirectory(staging);
+                        return RuntimePackageResult.Fail("Package.Error.Corrupt", file.Path);
+                    }
+
+                    var info = new FileInfo(filePath);
+                    if (file.Size > 0 && info.Length != file.Size)
+                    {
+                        TryDeleteDirectory(staging);
+                        return RuntimePackageResult.Fail("Package.Error.Corrupt", file.Path);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(file.Sha256))
+                    {
+                        var actual = await ModelPackageService.ComputeSha256Async(filePath, token).ConfigureAwait(false);
+                        if (!string.Equals(actual, file.Sha256.Trim(), StringComparison.OrdinalIgnoreCase))
+                        {
+                            TryDeleteDirectory(staging);
+                            return RuntimePackageResult.Fail("Package.Error.Corrupt", file.Path);
+                        }
+                    }
+
+                    verified++;
+                    progress?.Report(new ModelInstallProgress(
+                        ModelInstallState.Verifying, 0.7 + 0.25 * verified / Math.Max(manifest.Files.Count, 1), null));
+                }
+
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0.95, null));
+
+                // 写安装元数据：与在线安装一致，后续按目录内容判断“已安装”。
+                await File.WriteAllTextAsync(
+                    Path.Combine(staging, "runtime.json"),
+                    JsonSerializer.Serialize(
+                        new RuntimeInstallMetadata(
+                            manifest.RuntimeId,
+                            manifest.Kind,
+                            manifest.Version,
+                            manifest.Rid,
+                            string.Empty,
+                            "imported",
+                            DateTimeOffset.UtcNow),
+                        JsonOptions),
+                    new UTF8Encoding(false),
+                    token).ConfigureAwait(false);
+
+                TryDeleteDirectory(target);
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+                Directory.Move(staging, target);
+                await _uninstalled.ClearAsync(manifest.RuntimeId, CancellationToken.None).ConfigureAwait(false);
+
+                progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
+                _logger.LogInformation(
+                    "运行时包已导入：{RuntimeId} v{Version}（{Kind} / {Rid}）← {Path}（{Elapsed} ms）",
+                    manifest.RuntimeId,
+                    manifest.Version,
+                    manifest.Kind,
+                    manifest.Rid,
+                    packagePath,
+                    watch.ElapsedMilliseconds);
+
+                return RuntimePackageResult.Ok(manifest.RuntimeId, manifest.Version, new FileInfo(packagePath).Length);
+            }
+            catch (OperationCanceledException)
+            {
+                TryDeleteDirectory(staging);
+                throw;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                TryDeleteDirectory(staging);
+                _logger.LogError(ex, "导入运行时包失败：{Path}", packagePath);
+                return RuntimePackageResult.Fail("Runtime.Error.ImportFailed", ex.Message);
+            }
+            finally
+            {
+                _gate.Release();
+            }
+        }
+    }
+
+    /// <summary>包清单格式校验；版本高于当前实现时拒绝，避免误读新格式。</summary>
+    internal static bool IsSupportedPackageManifest(
+        string? format,
+        int formatVersion,
+        string? runtimeId,
+        string? kind,
+        string? version,
+        string? rid) =>
+        string.Equals(format, PackageFormatName, StringComparison.Ordinal)
+        && formatVersion is >= 1 and <= PackageFormatVersion
+        && !string.IsNullOrWhiteSpace(runtimeId)
+        && !string.IsNullOrWhiteSpace(kind)
+        && !string.IsNullOrWhiteSpace(version)
+        && !string.IsNullOrWhiteSpace(rid);
 
     /// <summary>
     /// 运行时不在独立注册表里：从任一引用它的引擎描述中取回共享运行时条目
@@ -268,6 +801,103 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
 
     private string TargetDirectory(string kind, string rid) =>
         Path.Combine(_paths.DataDirectory, "tools", kind, rid);
+
+    /// <summary>清单里出现过的共享运行时（按 runtimeId 去重：多引擎引用同一运行时只装一份）。</summary>
+    private IEnumerable<RuntimeComponentDescriptor> EnumerateRuntimes() =>
+        _registry.GetEngines()
+            .Select(engine => engine.Runtime)
+            .Where(runtime => runtime is not null)
+            .Select(runtime => runtime!)
+            .DistinctBy(runtime => runtime.Id, StringComparer.Ordinal);
+
+    /// <summary>
+    /// 随包运行时源目录：<c>{App}/bundled-runtimes/{kind}/{rid}/</c>（只读，随安装包分发）。
+    /// 不存在或为空返回 null。
+    /// </summary>
+    private string? BundledSourceDirectory(string kind, string rid)
+    {
+        var directory = Path.Combine(_paths.BundledRuntimeDirectory, kind, rid);
+        if (!Directory.Exists(directory))
+        {
+            return null;
+        }
+
+        return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Any()
+            ? directory
+            : null;
+    }
+
+    private static async Task CopyDirectoryAsync(string source, string destination, CancellationToken token)
+    {
+        Directory.CreateDirectory(destination);
+
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            token.ThrowIfCancellationRequested();
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            token.ThrowIfCancellationRequested();
+
+            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
+            var parent = Path.GetDirectoryName(target);
+            if (!string.IsNullOrEmpty(parent))
+            {
+                Directory.CreateDirectory(parent);
+            }
+
+            await using var input = new FileStream(
+                file, FileMode.Open, FileAccess.Read, FileShare.Read, 131_072, useAsync: true);
+            await using var output = new FileStream(
+                target, FileMode.Create, FileAccess.Write, FileShare.None, 131_072, useAsync: true);
+            await input.CopyToAsync(output, 131_072, token).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// 确保运行时目录里的可执行文件带执行位（macOS / Linux 必需）。
+    /// zip 解压、跨文件系统复制、Windows 侧打的包都可能丢掉 0755，
+    /// 表现为 <c>Permission denied</c>；这里按“源模式已有执行位，或名字像可执行文件”补上用户执行位。
+    /// Windows 上无操作。
+    /// </summary>
+    private static void EnsureUnixExecutableModes(string root)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            try
+            {
+                var mode = File.GetUnixFileMode(path);
+                var hasExecute = (mode & (UnixFileMode.UserExecute
+                                          | UnixFileMode.GroupExecute
+                                          | UnixFileMode.OtherExecute)) != 0;
+                if (!hasExecute && !LooksExecutable(path))
+                {
+                    continue;
+                }
+
+                File.SetUnixFileMode(path, mode | UnixFileMode.UserExecute);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // 权限位设置失败不影响文件本身，运行时启动时会给出更具体的错误。
+            }
+        }
+    }
+
+    /// <summary>可执行文件特征：llama.cpp 的 <c>llama-*</c> 与脚本文件。</summary>
+    private static bool LooksExecutable(string path)
+    {
+        var name = Path.GetFileName(path);
+        return name.StartsWith("llama-", StringComparison.Ordinal)
+               || Path.GetExtension(name).Equals(".sh", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static void Extract(string packagePath, string format, string destination)
     {
@@ -358,6 +988,9 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         _gate.Dispose();
     }
 
+    private static string ToRelative(string root, string path) =>
+        Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
+
     private sealed record RuntimeInstallMetadata(
         string Id,
         string Kind,
@@ -366,4 +999,17 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         string Sha256,
         string Url,
         DateTimeOffset InstalledAt);
+
+    /// <summary>运行时包清单（<c>glyphix-runtime.json</c>）：rid 决定目标目录，也用于跨平台校验。</summary>
+    private sealed record RuntimePackageManifest(
+        string Format,
+        int FormatVersion,
+        string RuntimeId,
+        string Kind,
+        string Version,
+        string Rid,
+        DateTimeOffset CreatedAt,
+        IReadOnlyList<RuntimePackageFile> Files);
+
+    private sealed record RuntimePackageFile(string Path, long Size, string Sha256);
 }

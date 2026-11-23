@@ -8,13 +8,12 @@ namespace Glyphix.Desktop.Services;
 
 /// <summary>
 /// 启动编排（设计文档 §8.3）：本地能力先就绪，网络相关在后台进行且失败降级。
-/// 顺序：平台探测 → 随包模型 → 清单 → 设置初始化（含更新检查）。
+/// 顺序：平台探测 → 清单（随包模型在清单就绪后复制就位）→ 设置初始化（含更新检查）。
 /// </summary>
 public sealed class AppBootstrap
 {
     private readonly EngineCenterViewModel _engineCenter;
     private readonly SettingsViewModel _settings;
-    private readonly IModelInstallService _install;
     private readonly INativeDependencyProbe _probe;
     private readonly ITaskLogService _log;
     private readonly IToastService _toast;
@@ -24,7 +23,6 @@ public sealed class AppBootstrap
     public AppBootstrap(
         EngineCenterViewModel engineCenter,
         SettingsViewModel settings,
-        IModelInstallService install,
         INativeDependencyProbe probe,
         ITaskLogService log,
         IToastService toast,
@@ -33,7 +31,6 @@ public sealed class AppBootstrap
     {
         _engineCenter = engineCenter;
         _settings = settings;
-        _install = install;
         _probe = probe;
         _log = log;
         _toast = toast;
@@ -55,7 +52,6 @@ public sealed class AppBootstrap
                 native.GpuBackend,
                 _platform.Capabilities.ToString());
 
-            await _install.EnsureBundledModelsAsync(token).ConfigureAwait(true);
             await _engineCenter.LoadAsync(forceRefresh: false, token).ConfigureAwait(true);
             await _settings.InitializeAsync(token).ConfigureAwait(true);
 

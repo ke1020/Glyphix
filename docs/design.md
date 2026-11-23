@@ -78,8 +78,8 @@
 | 应用数据 | `%AppData%\Glyphix` | `~/Library/Application Support/Glyphix` | `$XDG_CONFIG_HOME/Glyphix` 等 |
 | 字体 | Segoe UI / Microsoft YaHei UI | SF Pro / PingFang SC | Inter / Noto Sans CJK SC |
 | 推理后端 | CPU / DirectML（可选） | CPU / CoreML（可选） | CPU / CUDA（可选） |
-| 打包 | MSIX + zip | .app + dmg（签名 + 公证） | AppImage + deb；可选 Flatpak |
-| 更新 | MSIX App Installer / 自更新 | Sparkle 或自建 | AppImage 自更新 / 包管理器 |
+| 打包 | 绿色版 zip（自包含，免安装） | .app + dmg（签名 + 公证） | AppImage + deb；可选 Flatpak |
+| 更新 | 自更新（下载新 zip 替换目录） | Sparkle 或自建 | AppImage 自更新 / 包管理器 |
 | 快捷键修饰键 | Ctrl | Cmd | Ctrl |
 | 路径大小写 | 不敏感 | 默认不敏感（APFS 可配置） | 敏感 |
 
@@ -253,7 +253,7 @@ services.AddSingleton<MainWindow>();
 | `IThemeService` | 深浅色与系统主题 | 注册表 | NSAppearance | GSettings |
 | `ITrayService` | 托盘图标与菜单 | NotifyIcon | NSStatusItem | StatusNotifierItem |
 | `INativeDependencyProbe` | 原生库/GPU 可用性 | DirectML | CoreML/Metal | CUDA/CPU |
-| `IUpdateService` | 更新检查与安装 | MSIX/自更新 | Sparkle | AppImage/包管理器 |
+| `IUpdateService` | 更新检查与安装 | 自更新（zip） | Sparkle | AppImage/包管理器 |
 
 ### 6.2 `IPlatformService`
 
@@ -309,9 +309,10 @@ public interface IAppPaths
 | Staging | `{Model}\.staging` | `{Model}/.staging` | `{Model}/.staging` |
 
 - `{App}` = 应用目录（可执行文件所在目录），模型与日志随安装/解压位置走，便于整目录迁移与卸载清理。
-- 模型/日志目录要求**可写**：Deb/RPM 装在 `/opt/glyphix`、AppImage 是只读挂载、MSIX 在 `Program Files` 时属主是 root/系统，`CreateDirectory` 不报错但写入会失败。启动时写一次探测文件，失败即降级到上表的标准用户目录（**不是**隐藏目录），并记一条警告。
+- 模型/日志目录要求**可写**：Deb/RPM 装在 `/opt/glyphix`、AppImage 是只读挂载、绿色版被解压到 `Program Files` 时属主是 root/系统，`CreateDirectory` 不报错但写入会失败。启动时写一次探测文件，失败即降级到上表的标准用户目录（**不是**隐藏目录），并记一条警告。
 - 环境变量 `GLYPHIX_HOME` 优先级最高：设置后模型与日志固定落在 `$GLYPHIX_HOME/{models,logs}`，用于便携 U 盘、大容量盘或内网共享目录。
-- 随包模型（清单 `"bundled": true`）的权重放在 `<应用目录>/bundled-models/{engineId}/{modelId}/{version}/`（只读源，由安装包提供）；首次启动复制到 `{Model}` 后按普通已安装模型处理，卸载入口对这类模型隐藏。
+- 随包模型的权重放在 `<应用目录>/bundled-models/{engineId}/{modelId}/{version}/`（只读源，由安装包提供）：**判定以该目录里确实有这一版权重为准**，清单的 `"bundled": true` 只用于「声明随包但打包漏了权重」的告警——打包脚本按需挑哪几个模型，清单都不用改。清单就绪后复制到 `{Model}`，之后按普通已安装模型处理。这类模型也可以卸载：卸载后把 `{modelId: version}` 写入 `{Model}/.state/uninstalled-bundled.json`，下次启动的自动复制跳过该模型；重新点安装会清除标记。标记带版本，随包模型随安装包升级后仍会自动就位。
+- 随包共享运行时放在 `<应用目录>/bundled-runtimes/{kind}/{rid}/`（同样只读）：清单就绪后复制到 `{Data}/tools/{kind}/{rid}/`，并补齐可执行位；用户移除后写 `{Data}/tools/.state/uninstalled-bundled.json`，下次启动跳过。应用目录在 Linux/macOS 的常见安装形态下只读，因此**只读取**，所有写入落在用户数据目录。
 - 路径必须在启动时创建，失败时降级并记录警告。
 - Linux 路径大小写敏感：所有内部路径比较使用 `StringComparison.Ordinal`；模型 ID 只允许小写字母、数字、连字符（清单校验）。
 - 路径中不允许出现用户可编辑的显示名，避免非法字符问题。
@@ -422,7 +423,7 @@ public sealed record NativeCapabilities(
 
 | 平台 | 方案 | 说明 |
 |---|---|---|
-| Windows | MSIX App Installer 或自更新 zip | 自更新需代码签名；失败回退手动下载 |
+| Windows | 自更新（下载新绿色包替换目录） | 免安装、无需证书；失败回退手动下载 |
 | macOS | Sparkle 2 / 自建 appcast | 必须签名 + 公证；更新失败给下载页链接 |
 | Linux | AppImage 自更新 / 包管理器 | deb 由用户通过包管理器更新；应用内只提示新版本 |
 
@@ -447,7 +448,7 @@ public sealed record NativeCapabilities(
 
 > 说明：所有引擎默认按需下载模型包，安装后即可用。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
 > Xiaomi-OCR-0、MiniCPM-OCR、PaddleOCR-VL 均提供 GGUF 量化系列（Xiaomi：Q4_K_M / Q5_K_M / Q6_K / BF16；MiniCPM：Q4_K_M / Q5_K_M / Q6_K / Q8_0 / F16；PaddleOCR-VL：Q4_K_M / Q5_K_M / Q6_K / Q8_0 / IQ4_XS / F16），共用 `llama-cpp` 运行时；每个量化包 = 一个主模型 GGUF + 视觉投影 mmproj，批参数 `model` 可指定使用哪个量化。引擎清单 `models` 的顺序即优先级，默认量化（Q4_K_M）排首位。
-> `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。
+> `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。发布包可带 `{App}/bundled-runtimes/{kind}/{rid}/`：清单就绪后自动复制到 `{Data}/tools/{kind}/{rid}/`（应用目录在 deb/rpm、AppImage 与签名后的 .app 里对普通用户只读，因此只读取、不原地运行）；复制后兜底补齐可执行位（macOS / Linux 必需）；用户移除后写 `{Data}/tools/.state/uninstalled-bundled.json` 标记跳过，重新安装/导入后清除。
 
 ### 7.2 JSON 清单设计
 
@@ -541,6 +542,8 @@ catalog/
   ]
 }
 ```
+
+运行时包也可离线分发：「共享运行时」区块可把当前平台已安装的运行时导出为单个 zip（`glyphix-runtime.json` + `payload/...`，包内记录 `runtimeId / kind / version / rid` 与逐文件 `sha256`），对方拖入窗口或点「导入运行时包」即可还原。运行时按平台区分（各平台只是包名不同），导入时要求包内 `rid` 与当前平台一致，跨平台的包直接拒绝（`Runtime.Error.RidMismatch`）；导入与在线安装走同一条 staging → 校验 → 原子切换路径，不写下载缓存，`hideInstall` 构建下同样可用。
 
 `models.json` 示例（节选：`models` 数组内含全部模型）：
 
@@ -1063,7 +1066,7 @@ FontFamilyMono:
 
 | 页面 | ViewModel | 职责 | 对应原型 |
 |---|---|---|---|
-| `EngineCenterPage` | `EngineCenterViewModel` | 引擎列表、模型状态、JSON 清单源状态、下载/安装/更新/卸载、平台可用性提示 | 页面 1 |
+| `EngineCenterPage` | `EngineCenterViewModel` | 引擎列表、模型状态、JSON 清单源状态、下载/安装/更新/卸载（含随包模型）、离线包（模型包 / 运行时包）导入导出、平台可用性提示 | 页面 1 |
 | `BatchPage` | `BatchViewModel` | 文件队列、批次参数、单任务覆盖、开始/取消/重试 | 页面 2 |
 | `ResultPreviewPage` | `ResultPreviewViewModel` | 结果页列表、HTML 主预览（原生 WebView）、文本/版面/原文预览、警告展示、导出命令 | 页面 3 |
 | `TaskLogPage` | `TaskLogViewModel` | 长任务日志、筛选、复制、清空 | 页面 5 |
@@ -1630,12 +1633,14 @@ public sealed class AppSettings
 
 ### A.3 页面 1：引擎中心
 
-- 页头：标题“引擎中心” + 描述 + 右侧“打开模型目录 / 刷新目录”按钮。
+- 页头：标题“引擎中心” + 描述 + 右侧“打开模型目录 / 导入离线包 / 刷新目录”按钮；离线包按包内清单自动区分模型包与运行时包，也可直接拖入窗口。
 - 左右两栏：左 300px 引擎列表，右详情区。
 - 引擎卡片：名称、状态徽章（已安装 / 可更新 / 未安装 / 平台不支持）、版本与来源、能力 chips；卡片圆角 `RadiusCard`。
-- 详情区：引擎概览卡片（推理后端 / 平均耗时 / 支持语言 / 磁盘占用 四宫格）+ 模型包表格（模型 / 语言 / 大小 / 状态 / 进度 / 操作）+ 代理提示条。
+- 详情区：引擎概览卡片（推理后端 / 平均耗时 / 支持语言 / 磁盘占用 四宫格）+ 共享运行时区块 + 模型包表格（模型 / 语言 / 大小 / 状态 / 进度 / 操作）+ 下载源提示条。
+- 共享运行时区块：标题右侧“导入运行时包”；行内操作 = 安装运行时（下载，仅允许在线安装时显示）、取消、导出运行时包（上传图标，仅已安装）、移除。
+- 提示条文案按部署开关区分：允许在线安装时说明模型与运行时从 Hugging Face / GitHub 下载、也可导入离线包并提示代理；`hideInstall` 时只说明导入离线包，不提供安装与下载入口。
 - 模型包表格：4 行，分别为已安装、已安装、下载中（62%）、未安装。
-- 操作按钮：卸载（垃圾桶图标）、取消下载（停止图标）、安装（下载图标）。
+- 操作按钮：卸载（垃圾桶图标，随包模型可卸载，提示“下次启动不会再自动安装”）、取消下载（停止图标）、安装（下载图标）、导出模型包（上传图标，仅已安装）。
 - 平台不支持时：状态徽章为“平台不支持”，操作按钮禁用并附 ToolTip。
 - 清单源不可用时：顶部横幅提示“使用缓存清单 / 重试 / 打开日志”。
 
@@ -1811,7 +1816,7 @@ dotnet list package --include-transitive | grep -E "Avalonia|CommunityToolkit.Mv
 | 文件关联 | 注册表 | Info.plist | .desktop |
 | 托盘 | NotifyIcon | NSStatusItem | StatusNotifierItem |
 | 主题读取 | 注册表 | NSAppearance | GSettings |
-| 更新 | MSIX / 自更新 | Sparkle | AppImage / 包管理器 |
+| 更新 | 自更新（zip） | Sparkle | AppImage / 包管理器 |
 | 图标 | `.ico` | `.icns` | `.png` |
 
 ### E.2 浅色主题令牌差异

@@ -42,3 +42,19 @@ public interface IModelPackageService
         IProgress<ModelInstallProgress>? progress,
         CancellationToken token);
 }
+
+/// <summary>运行时包（导出/导入）操作结果。</summary>
+public sealed record RuntimePackageResult(
+    bool Success,
+    string? RuntimeId,
+    string? Version,
+    long Bytes,
+    string? ErrorMessageKey,
+    string? Detail)
+{
+    public static RuntimePackageResult Ok(string runtimeId, string version, long bytes) =>
+        new(true, runtimeId, version, bytes, null, null);
+
+    public static RuntimePackageResult Fail(string messageKey, string? detail = null) =>
+        new(false, null, null, 0, messageKey, detail);
+}

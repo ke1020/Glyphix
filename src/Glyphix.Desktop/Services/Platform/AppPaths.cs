@@ -7,7 +7,7 @@ namespace Glyphix.Desktop.Services.Platform;
 /// 应用目录三平台实现（设计文档 §6.3）：启动时创建，失败降级并记录警告。
 /// <para>
 /// 模型与日志优先放在应用目录（<c>AppContext.BaseDirectory</c>），随解压位置走、卸载即清；
-/// 应用目录不可写时（rpm/deb 的 <c>/opt/glyphix</c>、AppImage 只读挂载、MSIX 的 Program Files）
+/// 应用目录不可写时（rpm/deb 的 <c>/opt/glyphix</c>、AppImage 只读挂载、绿色版解压到 Program Files）
 /// 降级到各平台标准用户目录，而不是塞进隐藏目录。
 /// </para>
 /// <para>
@@ -28,11 +28,12 @@ public sealed class AppPaths : IAppPaths
 
         // 默认跟着应用目录走；显式指定 GLYPHIX_HOME 时以它为准（不再尝试应用目录）。
         var overridden = Environment.GetEnvironmentVariable(HomeEnvironmentVariable);
-        var root = string.IsNullOrWhiteSpace(overridden) ? AppDirectory() : overridden.Trim();
+        var root = string.IsNullOrWhiteSpace(overridden) ? DefaultHomeDirectory() : overridden.Trim();
 
         ModelDirectory = Ensure(Path.Combine(root, "models"), "models", fallbackModel, requireWrite: true);
-        // 随包模型只在应用目录里，不创建、不降级；不存在表示没有随包分发。
+        // 随包模型/运行时只在应用目录里，不创建、不降级；不存在表示没有随包分发。
         BundledModelDirectory = Path.Combine(AppDirectory(), "bundled-models");
+        BundledRuntimeDirectory = Path.Combine(AppDirectory(), "bundled-runtimes");
         LogDirectory = Ensure(Path.Combine(root, "logs"), "logs", fallbackLog, requireWrite: true);
         DownloadDirectory = Ensure(Path.Combine(DataDirectory, "downloads"), "downloads");
         StagingDirectory = Ensure(Path.Combine(ModelDirectory, ".staging"), "staging");
@@ -49,6 +50,8 @@ public sealed class AppPaths : IAppPaths
     public string ModelDirectory { get; }
 
     public string BundledModelDirectory { get; }
+
+    public string BundledRuntimeDirectory { get; }
 
     public string DownloadDirectory { get; }
 
@@ -106,6 +109,23 @@ public sealed class AppPaths : IAppPaths
         return string.IsNullOrWhiteSpace(baseDirectory)
             ? Directory.GetCurrentDirectory()
             : baseDirectory;
+    }
+
+    /// <summary>
+    /// 模型与日志的默认根目录。macOS 打包成 <c>.app</c> 时不能用应用目录：
+    /// <c>/Applications</c> 下的 .app 通常对当前用户可写，写进去会破坏代码签名与公证。
+    /// 因此 .app 内运行时固定用 <c>~/Library/Application Support/Glyphix</c>。
+    /// </summary>
+    private static string DefaultHomeDirectory()
+    {
+        var appDirectory = AppDirectory();
+        var inBundle = PlatformRuntime.Kind == PlatformKind.MacOS
+                       && appDirectory.Replace('\\', '/')
+                           .Contains(".app/Contents/", StringComparison.OrdinalIgnoreCase);
+
+        return inBundle
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Glyphix")
+            : appDirectory;
     }
 
     /// <summary>

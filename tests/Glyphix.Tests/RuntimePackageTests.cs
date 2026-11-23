@@ -1,0 +1,319 @@
+using Glyphix.Core.Contracts;
+using Glyphix.Core.Domain;
+using Glyphix.Desktop.Services;
+using Glyphix.Platform;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace Glyphix.Tests;
+
+/// <summary>
+/// 共享运行时包（llama.cpp 等）的导出/导入：包内清单记录 rid，
+/// 同平台可还原，跨平台拒绝；拖入时按清单文件名区分模型包与运行时包。
+/// </summary>
+public sealed class RuntimePackageTests
+{
+    private const string Sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public async Task ExportThenImport_RestoresInstalledRuntime()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            using var service = NewService(paths, "win-x64");
+            var source = RuntimeDirectory(paths, "win-x64");
+            Directory.CreateDirectory(Path.Combine(source, "build", "bin"));
+            await File.WriteAllTextAsync(Path.Combine(source, "build", "bin", "llama-server.exe"), "binary");
+            await File.WriteAllTextAsync(Path.Combine(source, "README.md"), "runtime files");
+
+            var package = Path.Combine(root, "llama-cpp-win-x64.zip");
+            var exported = await service.ExportAsync("llama-cpp", package, null, CancellationToken.None);
+
+            Assert.True(exported.Success, exported.ErrorMessageKey);
+            Assert.Equal("llama-cpp", exported.RuntimeId);
+            Assert.Equal("b11960", exported.Version);
+            Assert.True(File.Exists(package));
+
+            Directory.Delete(source, recursive: true);
+            Assert.Equal(ModelInstallState.NotInstalled, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+
+            var imported = await service.ImportAsync(package, null, CancellationToken.None);
+
+            Assert.True(imported.Success, imported.ErrorMessageKey);
+            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+            Assert.Equal(
+                "binary",
+                await File.ReadAllTextAsync(Path.Combine(source, "build", "bin", "llama-server.exe")));
+            Assert.Equal("runtime files", await File.ReadAllTextAsync(Path.Combine(source, "README.md")));
+            Assert.True(File.Exists(Path.Combine(source, "runtime.json")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Export_WithoutInstalledRuntime_Fails()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            using var service = NewService(new FakePaths(root), "win-x64");
+
+            var result = await service.ExportAsync(
+                "llama-cpp", Path.Combine(root, "out.zip"), null, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Equal("Runtime.Error.NotInstalled", result.ErrorMessageKey);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Import_ForeignPlatformPackage_IsRejected()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            using var macService = NewService(paths, "osx-arm64");
+            var macDirectory = RuntimeDirectory(paths, "osx-arm64");
+            Directory.CreateDirectory(macDirectory);
+            await File.WriteAllTextAsync(Path.Combine(macDirectory, "llama-server"), "mac binary");
+
+            var package = Path.Combine(root, "llama-cpp-osx-arm64.zip");
+            Assert.True((await macService.ExportAsync("llama-cpp", package, null, CancellationToken.None)).Success);
+
+            using var winService = NewService(paths, "win-x64");
+            var result = await winService.ImportAsync(package, null, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Equal("Runtime.Error.RidMismatch", result.ErrorMessageKey);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Import_ModelPackage_IsRejectedAsInvalidRuntimePackage()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            using var service = NewService(new FakePaths(root), "win-x64");
+            var modelPackage = Path.Combine(root, "model.zip");
+            await using (var archive = System.IO.Compression.ZipFile.Open(
+                modelPackage, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                archive.CreateEntry(ModelPackageService.ManifestFileName);
+            }
+
+            var result = await service.ImportAsync(modelPackage, null, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Equal("Package.Error.InvalidFormat", result.ErrorMessageKey);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureBundledRuntimes_CopiesFromApplicationDirectory()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            var bundled = Path.Combine(paths.BundledRuntimeDirectory, "llama.cpp", "win-x64");
+            Directory.CreateDirectory(Path.Combine(bundled, "build", "bin"));
+            await File.WriteAllTextAsync(Path.Combine(bundled, "build", "bin", "llama-server"), "binary");
+
+            using var service = NewService(paths, "win-x64");
+            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
+
+            var target = RuntimeDirectory(paths, "win-x64");
+            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+            Assert.Equal(
+                "binary",
+                await File.ReadAllTextAsync(Path.Combine(target, "build", "bin", "llama-server")));
+            Assert.True(File.Exists(Path.Combine(target, "runtime.json")));
+
+            // Unix 上必须带执行位：source 未给（打包丢 0755）时按文件名兜底补上。
+            if (!OperatingSystem.IsWindows())
+            {
+                var mode = File.GetUnixFileMode(Path.Combine(target, "build", "bin", "llama-server"));
+                Assert.True((mode & UnixFileMode.UserExecute) != 0);
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task EnsureBundledRuntimes_SkipsRuntimeRemovedByUser()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            var bundled = Path.Combine(paths.BundledRuntimeDirectory, "llama.cpp", "win-x64");
+            Directory.CreateDirectory(bundled);
+            await File.WriteAllTextAsync(Path.Combine(bundled, "llama-server"), "binary");
+
+            using var service = NewService(paths, "win-x64");
+            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
+            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+
+            await service.UninstallAsync("llama-cpp", CancellationToken.None);
+            Assert.Equal(ModelInstallState.NotInstalled, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+
+            // 已记录“用户主动移除”：下次启动不再复制回来。
+            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
+            Assert.Equal(ModelInstallState.NotInstalled, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+
+            // 通过导入恢复后标记被清除：再删掉目录，随包复制重新生效。
+            var package = Path.Combine(root, "llama-cpp.zip");
+            var installDir = RuntimeDirectory(paths, "win-x64");
+            Directory.CreateDirectory(installDir);
+            await File.WriteAllTextAsync(Path.Combine(installDir, "llama-server"), "binary");
+            Assert.True((await service.ExportAsync("llama-cpp", package, null, CancellationToken.None)).Success);
+            Assert.True((await service.ImportAsync(package, null, CancellationToken.None)).Success);
+
+            Directory.Delete(installDir, recursive: true);
+            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
+            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(RuntimeInstallService.PackageManifestFileName, "Runtime")]
+    [InlineData(ModelPackageService.ManifestFileName, "Model")]
+    [InlineData("README.txt", "Unknown")]
+    public void PackageSniffer_DetectsPackageKindByManifest(string entryName, string expected)
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var path = Path.Combine(root, "package.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(
+                path, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                archive.CreateEntry(entryName);
+            }
+
+            Assert.Equal(expected, PackageSniffer.Detect(path).ToString());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    private static RuntimeInstallService NewService(FakePaths paths, string rid) => new(
+        new FakeRegistry([Engine()]),
+        new FakeDownloads(),
+        paths,
+        new FakePlatform(rid),
+        NullLogger<RuntimeInstallService>.Instance);
+
+    private static string RuntimeDirectory(FakePaths paths, string rid) =>
+        Path.Combine(paths.DataDirectory, "tools", "llama.cpp", rid);
+
+    private static EngineDescriptor Engine() => new(
+        "demo-engine",
+        "Engine.Demo.Name",
+        "1.0.0",
+        EngineCapability.PrintedText,
+        [],
+        EngineRuntimeKind.QuantizedLlm,
+        ["win-x64", "osx-arm64"])
+    {
+        RuntimeId = "llama-cpp",
+        Runtime = new RuntimeComponentDescriptor(
+            "llama-cpp",
+            "llama.cpp",
+            "b11960",
+            "Engine.Runtime.Name",
+            [
+                new EngineRuntimePackage(
+                    "win-x64", ["https://example.com/llama-win-x64.zip"], 100, Sha256, "zip"),
+                new EngineRuntimePackage(
+                    "osx-arm64", ["https://example.com/llama-osx-arm64.tar.gz"], 200, Sha256, "tar.gz")
+            ])
+    };
+
+    private static string NewTempRoot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "glyphix-runtime-package-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        return root;
+    }
+
+    private sealed class FakePaths(string root) : IAppPaths
+    {
+        public string ConfigDirectory => Path.Combine(root, "config");
+
+        public string DataDirectory => Path.Combine(root, "data");
+
+        public string CacheDirectory => Path.Combine(root, "cache");
+
+        public string LogDirectory => Path.Combine(root, "logs");
+
+        public string ModelDirectory => Path.Combine(root, "models");
+
+        public string BundledModelDirectory => Path.Combine(root, "bundled-models");
+
+        public string BundledRuntimeDirectory => Path.Combine(root, "bundled-runtimes");
+
+        public string DownloadDirectory => Path.Combine(root, "downloads");
+
+        public string StagingDirectory => Path.Combine(ModelDirectory, ".staging");
+    }
+
+    private sealed class FakePlatform(string rid) : IPlatformService
+    {
+        public PlatformKind Kind => PlatformKind.Windows;
+
+        public System.Runtime.InteropServices.Architecture Architecture =>
+            System.Runtime.InteropServices.Architecture.X64;
+
+        public string RuntimeIdentifier => rid;
+
+        public PlatformCapabilities Capabilities => PlatformCapabilities.None;
+    }
+
+    private sealed class FakeRegistry(IReadOnlyList<EngineDescriptor> engines) : IEngineRegistry
+    {
+        public IReadOnlyList<EngineDescriptor> GetEngines() => engines;
+
+        public EngineDescriptor? Find(string engineId) =>
+            engines.FirstOrDefault(engine => string.Equals(engine.Id, engineId, StringComparison.Ordinal));
+
+        public IOcrEngine? Resolve(string engineId) => null;
+    }
+
+    private sealed class FakeDownloads : IDownloadService
+    {
+        public Task<DownloadResult> DownloadAsync(
+            DownloadRequest request,
+            IProgress<DownloadProgress>? progress,
+            CancellationToken token) =>
+            throw new NotSupportedException("运行时包导入/导出不访问网络");
+    }
+}

@@ -18,8 +18,9 @@ public sealed class AppConfig
 public sealed class AppFeatures
 {
     /// <summary>
-    /// 隐藏安装与下载：不显示「安装 / 更新 / 取消下载」入口和下载源提示，只保留「导入模型包」与「导出」。
-    /// 适合模型统一由网盘分发、不希望用户从 HF/GitHub 下载的场景。
+    /// 隐藏安装与下载：不显示「安装 / 更新 / 取消下载」入口，只保留「导入离线包」与「导出」。
+    /// 适合模型与运行时统一由网盘分发、不希望用户从 HF/GitHub 下载的场景；
+    /// 模型包与运行时包的导入/导出始终可用。
     /// </summary>
     public bool HideInstall { get; set; }
 }

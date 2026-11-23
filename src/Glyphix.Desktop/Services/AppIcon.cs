@@ -7,9 +7,9 @@ using Svg.Skia;
 namespace Glyphix.Desktop.Services;
 
 /// <summary>
-/// 应用内图标（侧边栏 / 窗口 / 托盘）：构建期把 .res/logo.靛蓝 · 粉紫.no-bg.svg（无底色版）
+/// 应用内图标（侧边栏 / 窗口 / 托盘）：构建期把 .res/logos/logo.靛蓝 · 粉紫.no-bg.svg（无底色版）
 /// 打包为 EmbeddedResource，运行期用 Svg.Skia 渲染为位图。
-/// exe 的 .ico 则由 build/IconGen.cs 从带底色的 .res/logo.靛蓝 · 粉紫.svg 生成
+/// exe 的 .ico 则由 build/IconGen.cs 从带底色的 .res/logos/logo.靛蓝 · 粉紫.svg 生成
 /// （桌面 / 资源管理器 / 任务栏取 PE 图标，与应用内图标有意区分）。
 /// </summary>
 public static class AppIcon

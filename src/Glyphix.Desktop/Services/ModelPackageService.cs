@@ -544,7 +544,8 @@ public sealed class ModelPackageService : IModelPackageService
     private static string ToRelative(string root, string path) =>
         Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 
-    private static async Task<string> ComputeSha256Async(string path, CancellationToken token)
+    /// <summary>计算文件 SHA-256（十六进制小写）；运行时包导出/导入复用同一实现。</summary>
+    internal static async Task<string> ComputeSha256Async(string path, CancellationToken token)
     {
         await using var stream = new FileStream(
             path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete,
