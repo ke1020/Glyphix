@@ -10,8 +10,7 @@
   "Window.Close": "閉じる",
   "Window.ReadyBadge": "エンジン準備完了 · {0}/{1}",
 
-  "Sidebar.ModelDirectory": "モデルディレクトリ：{0}",
-  "Sidebar.Version": "v{0} · .NET 10",
+  "Sidebar.Version": "v{0}",
 
   "Nav.Engine": "エンジンセンター",
   "Nav.Batch": "バッチ処理",

@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using Glyphix.Desktop.Services;
 using Glyphix.Desktop.Services.Feedback;
 using Glyphix.Desktop.Services.Localization;
-using Glyphix.Platform;
 
 namespace Glyphix.Desktop.ViewModels;
 
@@ -14,7 +13,6 @@ namespace Glyphix.Desktop.ViewModels;
 /// </summary>
 public sealed class MainViewModel : ViewModelBase
 {
-    private readonly IAppPaths _paths;
     private readonly IToastService _toast;
     private readonly Dictionary<string, ViewModelBase> _pages;
     private NavItemViewModel? _selectedNav;
@@ -29,14 +27,12 @@ public sealed class MainViewModel : ViewModelBase
         AiModelsViewModel aiModels,
         TaskLogViewModel taskLog,
         SettingsViewModel settings,
-        IAppPaths paths,
         NavigationService navigation,
         IResultWindowService resultWindows,
         IToastService toast,
         ILocalizer localizer)
         : base(localizer)
     {
-        _paths = paths;
         _toast = toast;
         Toasts = toast.Messages;
         DismissToastCommand = new RelayCommand<ToastMessage>(message =>
@@ -133,8 +129,6 @@ public sealed class MainViewModel : ViewModelBase
         get => _isReady;
         private set => SetProperty(ref _isReady, value);
     }
-
-    public string ModelDirectoryText => F("Sidebar.ModelDirectory", _paths.ModelDirectory);
 
     public string VersionText => F("Sidebar.Version", AppInfo.Version);
 
@@ -265,7 +259,6 @@ public sealed class MainViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(AppName));
         OnPropertyChanged(nameof(AppSubtitle));
-        OnPropertyChanged(nameof(ModelDirectoryText));
         OnPropertyChanged(nameof(VersionText));
         OnPropertyChanged(nameof(DropHintTitle));
         OnPropertyChanged(nameof(DropHintDetail));

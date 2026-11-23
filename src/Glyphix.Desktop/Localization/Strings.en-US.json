@@ -10,8 +10,7 @@
   "Window.Close": "Close",
   "Window.ReadyBadge": "Engines ready · {0}/{1}",
 
-  "Sidebar.ModelDirectory": "Model directory: {0}",
-  "Sidebar.Version": "v{0} · .NET 10",
+  "Sidebar.Version": "v{0}",
 
   "Nav.Engine": "Engine Center",
   "Nav.Batch": "Batch Tasks",

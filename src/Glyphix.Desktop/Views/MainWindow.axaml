@@ -92,9 +92,11 @@
             <DockPanel Margin="10,14,10,10">
               <StackPanel DockPanel.Dock="Bottom" Spacing="3">
                 <Border Classes="divider" Margin="0,0,0,8" />
-                <TextBlock Text="{Binding ModelDirectoryText}" Classes="stat-caption" TextWrapping="Wrap" MaxLines="2"
-                           TextTrimming="CharacterEllipsis" Margin="2,0" />
-                <TextBlock Text="{Binding VersionText}" Classes="stat-caption" Margin="2,0" />
+                <!-- 左下角只留版本号，配一个图标；模型目录在设置页可查。 -->
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="2,0">
+                  <icons:SymbolIcon Symbol="Info" FontSize="12" VerticalAlignment="Center" Opacity="0.75" />
+                  <TextBlock Text="{Binding VersionText}" Classes="stat-caption" VerticalAlignment="Center" />
+                </StackPanel>
               </StackPanel>
 
               <ItemsControl ItemsSource="{Binding NavItems}">

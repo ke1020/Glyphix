@@ -10,8 +10,7 @@
   "Window.Close": "关闭",
   "Window.ReadyBadge": "引擎就绪 · {0}/{1}",
 
-  "Sidebar.ModelDirectory": "模型目录：{0}",
-  "Sidebar.Version": "v{0} · .NET 10",
+  "Sidebar.Version": "v{0}",
 
   "Nav.Engine": "引擎中心",
   "Nav.Batch": "批量任务",
