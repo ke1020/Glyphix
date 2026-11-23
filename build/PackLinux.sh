@@ -318,6 +318,10 @@ pack_rpm() {
   write_launcher "$launcher"
 
   cat > "$spec" <<SPEC
+# libcoreclr 会 dlopen liblttng-ust-tracepoint.so.0（追踪用，缺失也不影响运行），
+# 但 rpm 的 ELF 依赖生成器会把它当成硬依赖，导致没装 lttng-ust 的机器装不上。
+# 即使精简步骤已删掉 libcoreclrtraceptprovider.so，这里再兜一层，避免回归。
+%global __requires_exclude ^liblttng.*$
 Name:           glyphix
 Version:        $VERSION
 Release:        1

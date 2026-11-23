@@ -61,7 +61,7 @@ ln -s appimagetool-x86_64.AppImage ~/.local/bin/appimagetool
 ## 三、脚本做了什么
 
 1. `dotnet publish` 自包含发布到 `.tmp/linux/Glyphix`（不依赖用户机器上的 .NET）。
-2. 删除 `*.pdb`、`libmscordaccore.so*`、`libmscordbi.so*`、`libcoreclrtraceptprovider.so`（运行不需要；最后一个会带来 `liblttng-ust.so.0` 的假依赖）。
+2. 删除 `*.pdb`、`libmscordaccore.so*`、`libmscordbi.so*`、`libcoreclrtraceptprovider.so`（运行不需要；最后一个会带来 `liblttng-ust.so.0` 的假依赖）。spec 里另有 `__requires_exclude ^liblttng.*` 兜底，防止回归。
 3. 校验 `Glyphix` + `libSkiaSharp.so`、`libHarfBuzzSharp.so`、`libonnxruntime.so`、`libpdfium.so` 齐全，缺任何一个直接失败。
 4. `chmod +x Glyphix` 并 `patchelf --set-rpath '$ORIGIN'`，保证从任意目录启动都能加载同目录 `.so`。
 5. 从 `.res` 取 logo 生成 `glyphix.svg` 与 `Glyphix.desktop`（`Name=Glyphix`、`Name[zh_CN]=文眸`）。
