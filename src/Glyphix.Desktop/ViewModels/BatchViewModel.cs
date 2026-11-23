@@ -22,6 +22,9 @@ public sealed class BatchViewModel : ViewModelBase
 {
     private static readonly string[] BatchLanguages = ["auto", "zh-CN", "en-US", "ja-JP", "ko-KR"];
 
+    /// <summary>版面模型（PP-DocLayoutV3）的清单 ID，用于判断「保留版面结构」能否真正生效。</summary>
+    private const string LayoutModelId = "ppdoclayout-v3-onnx";
+
     private readonly IBatchRunner _runner;
     private readonly IEngineRegistry _registry;
     private readonly IEngineRegistryUpdater _updater;
@@ -33,6 +36,7 @@ public sealed class BatchViewModel : ViewModelBase
     private readonly ISecretStore _secretStore;
     private readonly IUiDispatcher _dispatcher;
     private readonly INavigationService _navigation;
+    private readonly IModelInstallService _install;
     private readonly ILogger<BatchViewModel> _logger;
 
     private EngineOption? _selectedEngineOption;
@@ -60,6 +64,7 @@ public sealed class BatchViewModel : ViewModelBase
         IUiDispatcher dispatcher,
         INavigationService navigation,
         IParameterMergeService merge,
+        IModelInstallService install,
         ILocalizer localizer,
         ILogger<BatchViewModel> logger)
         : base(localizer)
@@ -75,6 +80,7 @@ public sealed class BatchViewModel : ViewModelBase
         _secretStore = secretStore;
         _dispatcher = dispatcher;
         _navigation = navigation;
+        _install = install;
         _logger = logger;
 
         Override = new OverrideDialogViewModel(merge, EngineOptions, LanguageOptions, ApplyOverride, localizer);
@@ -584,6 +590,12 @@ public sealed class BatchViewModel : ViewModelBase
             return;
         }
 
+        // 版面模型没装时「保留版面结构」不会生效（引擎静默回落逐行/整页）：开跑前给一次可见提示，不阻断执行。
+        if (PreserveLayout && !await IsLayoutModelInstalledAsync().ConfigureAwait(true))
+        {
+            _toast.Show("Toast.LayoutModelMissing", ToastLevel.Warning);
+        }
+
         // 任务开了 AI 但没配置：直接开跑只会静默退回原文，不如先提示去配置。
         if (pending.Any(task => task.AiEnabled))
         {
@@ -692,6 +704,24 @@ public sealed class BatchViewModel : ViewModelBase
 
         UpdateCounts();
         await StartBatchAsync().ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// 版面模型（PP-DocLayoutV3）是否已安装。
+    /// 查询失败时按「已安装」处理：宁可漏提示，也不要每次开跑都误报。
+    /// </summary>
+    private async Task<bool> IsLayoutModelInstalledAsync()
+    {
+        try
+        {
+            var state = await _install.GetStateAsync(LayoutModelId, CancellationToken.None).ConfigureAwait(true);
+            return state is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
+        }
+        catch (Exception ex) when (ex is ModelInstallException or IOException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "读取版面模型状态失败，跳过版面提示");
+            return true;
+        }
     }
 
     private void ClearQueue()

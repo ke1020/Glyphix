@@ -479,6 +479,7 @@
   "Toast.BatchCanceled": "批次已取消：成功 {0} 项，失败 {1} 项，取消 {2} 项",
   "Toast.BatchFailed": "批次结束：失败 {0} 项",
   "Toast.BatchCrashed": "批次执行失败：{0}",
+  "Toast.LayoutModelMissing": "未安装版面模型（PP-DocLayoutV3），本次将按文本行输出",
   "Toast.OverrideLocked": "识别进行中，无法修改单个任务的参数覆盖",
   "Toast.SettingsSaveFailed": "设置保存失败，请检查配置目录权限",
   "Toast.AiApiKeySaved": "API Key 已保存",
