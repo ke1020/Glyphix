@@ -19,6 +19,7 @@ public partial class App : Application
     private ServiceProvider? _services;
     private MainWindow? _window;
     private ResourceDictionary? _localization;
+    private IClassicDesktopStyleApplicationLifetime? _desktop;
     private bool _exitRequested;
 
     public override void OnFrameworkInitializationCompleted()
@@ -78,6 +79,7 @@ public partial class App : Application
             accessor.SetWindow(_window);
             RestorePlacement(_window, settings.Current.MainWindowPlacement);
 
+            _desktop = desktop;
             desktop.MainWindow = _window;
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
             desktop.Exit += HandleExit;
@@ -191,18 +193,37 @@ public partial class App : Application
             return;
         }
 
-        _exitRequested = true;
         SavePlacement(_window, settings);
+
+        // 没有托盘可收时，关窗就是退出。这里必须显式 Shutdown：
+        // ShutdownMode 是 OnExplicitShutdown，只关窗会让进程变成没有窗口的僵尸，
+        // 之后托盘/第二实例再来 ShowMainWindow 就会撞上「Cannot re-show a closed window」。
+        _exitRequested = true;
+        if (_desktop is { } desktop)
+        {
+            // 在 Closing 事件里同步 Shutdown 会和窗口销毁竞争，交给下一轮调度。
+            Dispatcher.UIThread.Post(() => desktop.Shutdown());
+        }
     }
 
     private void ShowMainWindow()
     {
-        if (_window is null)
+        if (_exitRequested || _window is null)
         {
             return;
         }
 
-        _window.Show();
+        try
+        {
+            _window.Show();
+        }
+        catch (InvalidOperationException ex)
+        {
+            // 窗口已被销毁（例如上一次退出没走完）：不再复用，避免把异常抛到 UI 线程。
+            Log.Warning(ex, "主窗口已关闭，忽略显示请求");
+            return;
+        }
+
         if (_window.WindowState == WindowState.Minimized)
         {
             _window.WindowState = WindowState.Normal;
