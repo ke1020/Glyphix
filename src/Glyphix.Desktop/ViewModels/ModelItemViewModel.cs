@@ -172,7 +172,8 @@ public sealed class ModelItemViewModel : ViewModelBase
     public bool CanInstall => _installAllowed && !IsBusy && IsSupported &&
         State is ModelInstallState.NotInstalled or ModelInstallState.Failed or ModelInstallState.UpdateAvailable or ModelInstallState.Unsupported;
 
-    public bool CanUninstall => !IsBusy && IsSupported &&
+    /// <summary>随包模型的权重来自安装包，卸载只会白删（下次启动还会复制回来），因此不给卸载入口。</summary>
+    public bool CanUninstall => !IsBusy && IsSupported && !Descriptor.Bundled &&
         State is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
 
     public bool CanCancel => _installAllowed && IsBusy && !IsExporting;

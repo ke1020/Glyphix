@@ -153,6 +153,7 @@
         "descriptionKey": { "type": "string" },
         "displayNameKey": { "type": "string" },
         "recommended": { "type": "boolean" },
+        "bundled": { "type": "boolean" },
         "languages": {
           "type": "array",
           "minItems": 1,

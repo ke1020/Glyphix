@@ -145,6 +145,9 @@ public sealed record ModelDescriptor(
 
     /// <summary>清单标记的推荐档位：界面上显示「推荐」标签，引导用户优先安装。</summary>
     public bool Recommended { get; init; }
+
+    /// <summary>权重随安装包分发（首次启动从随包目录复制），无需联网下载。</summary>
+    public bool Bundled { get; init; }
 }
 
 /// <summary>模型运行要求。</summary>

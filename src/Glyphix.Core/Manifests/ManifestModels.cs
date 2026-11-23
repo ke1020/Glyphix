@@ -103,6 +103,12 @@ public sealed record ModelManifest(
 
     /// <summary>推荐项：同一系列里引导用户优先安装的档位，界面显示「推荐」标签。缺省为不推荐。</summary>
     public bool Recommended { get; init; }
+
+    /// <summary>
+    /// 随包分发：权重随安装包一起发布，首次启动时从 <c>{App}/bundled-models</c> 复制到模型目录，
+    /// 不需要联网下载。缺省为按需下载。
+    /// </summary>
+    public bool Bundled { get; init; }
 }
 
 /// <summary>按 RID 分发的模型包；<c>urls</c> 为主地址与备用地址（按顺序回退）。</summary>
