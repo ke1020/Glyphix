@@ -188,10 +188,10 @@ public sealed class ModelInstallService : IModelInstallService
                 Directory.CreateDirectory(staging);
                 ZipFile.ExtractToDirectory(packagePath, staging, overwriteFiles: true);
 
-                var metadata = new InstallMetadata(
+                var metadata = new ModelInstallMetadata(
                     model.ModelId, engine.Id, model.Version, downloaded.Sha256 ?? model.Sha256, false, DateTimeOffset.UtcNow);
                 await File.WriteAllTextAsync(
-                    Path.Combine(staging, "install.json"),
+                    Path.Combine(staging, ModelInstallMetadata.FileName),
                     JsonSerializer.Serialize(metadata, JsonOptions),
                     new UTF8Encoding(false),
                     token).ConfigureAwait(false);
@@ -388,14 +388,14 @@ public sealed class ModelInstallService : IModelInstallService
 
             progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.85, null));
 
-            var metadata = new InstallMetadata(
+            var metadata = new ModelInstallMetadata(
                 model.ModelId, engine.Id, model.Version, string.Empty, false, DateTimeOffset.UtcNow)
             {
                 Files = installed
             };
 
             await File.WriteAllTextAsync(
-                Path.Combine(staging, "install.json"),
+                Path.Combine(staging, ModelInstallMetadata.FileName),
                 JsonSerializer.Serialize(metadata, JsonOptions),
                 new UTF8Encoding(false),
                 token).ConfigureAwait(false);
@@ -664,10 +664,10 @@ public sealed class ModelInstallService : IModelInstallService
         ModelDescriptor model,
         CancellationToken token)
     {
-        var metadata = new InstallMetadata(
+        var metadata = new ModelInstallMetadata(
             model.ModelId, engineId, model.Version, model.Sha256, true, DateTimeOffset.UtcNow);
         await File.WriteAllTextAsync(
-            Path.Combine(versionDirectory, "install.json"),
+            Path.Combine(versionDirectory, ModelInstallMetadata.FileName),
             JsonSerializer.Serialize(metadata, JsonOptions),
             new UTF8Encoding(false),
             token).ConfigureAwait(false);
@@ -825,18 +825,4 @@ public sealed class ModelInstallService : IModelInstallService
     }
 
     private sealed record ActiveModel(string Version, DateTimeOffset InstalledAt);
-
-    private sealed record InstallMetadata(
-        string ModelId,
-        string EngineId,
-        string Version,
-        string Sha256,
-        bool Bundled,
-        DateTimeOffset InstalledAt)
-    {
-        /// <summary>按文件安装时记录每个文件的哈希与落盘大小；整包安装为 null。</summary>
-        public IReadOnlyList<InstalledFile>? Files { get; init; }
-    }
-
-    private sealed record InstalledFile(string Path, string Sha256, long Size);
 }

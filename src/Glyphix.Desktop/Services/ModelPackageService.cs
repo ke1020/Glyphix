@@ -85,6 +85,9 @@ public sealed class ModelPackageService : IModelPackageService
             var entries = Directory
                 .EnumerateFiles(sourceDirectory, "*", SearchOption.AllDirectories)
                 .Select(path => (FullPath: path, Relative: ToRelative(sourceDirectory, path)))
+                // install.json 是本机的安装记录（随包标记、来源、安装时间），属于本机状态而不是模型内容。
+                // 跟着分发会把导出方的「随包」标记带过去，卸载语义随之改变；导入端会重新生成。
+                .Where(item => !string.Equals(item.Relative, ModelInstallMetadata.FileName, StringComparison.Ordinal))
                 .OrderBy(item => item.Relative, StringComparer.Ordinal)
                 .ToArray();
 
@@ -361,6 +364,22 @@ public sealed class ModelPackageService : IModelPackageService
                     verifyWatch.ElapsedMilliseconds);
 
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0.95, null));
+
+                // 与运行时包同构：安装元数据不进包，导入时按本次导入的事实重新生成（不属于随包，
+                // 也没有整包哈希——按文件安装同样用空串）。旧包若带着导出方的 install.json，这里覆盖掉。
+                await File.WriteAllTextAsync(
+                    Path.Combine(staging, ModelInstallMetadata.FileName),
+                    JsonSerializer.Serialize(
+                        new ModelInstallMetadata(
+                            manifest.ModelId,
+                            manifest.EngineId,
+                            manifest.Version,
+                            string.Empty,
+                            false,
+                            DateTimeOffset.UtcNow),
+                        JsonOptions),
+                    new UTF8Encoding(false),
+                    token).ConfigureAwait(false);
 
                 var versionDirectory = Path.Combine(root, manifest.Version);
                 if (Directory.Exists(versionDirectory))

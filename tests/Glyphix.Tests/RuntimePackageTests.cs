@@ -56,6 +56,50 @@ public sealed class RuntimePackageTests
     }
 
     [Fact]
+    public async Task ExportThenImport_NormalizesLayoutAndDropsInstallMetadata()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            using var service = NewService(paths, "win-x64");
+
+            // 真实形态：发行包解压后带一层根目录，安装流程在同级写了 runtime.json。
+            var source = RuntimeDirectory(paths, "win-x64");
+            var nested = Path.Combine(source, "llama-b11960");
+            Directory.CreateDirectory(nested);
+            await File.WriteAllTextAsync(Path.Combine(nested, "llama-server"), "binary");
+            await File.WriteAllTextAsync(
+                Path.Combine(source, "runtime.json"),
+                """{"id":"llama-cpp","url":"https://example.com/old","installedAt":"2020-01-01T00:00:00+00:00"}""");
+
+            var package = Path.Combine(root, "llama-cpp-win-x64.zip");
+            Assert.True((await service.ExportAsync("llama-cpp", package, null, CancellationToken.None)).Success);
+
+            // 导出包只含运行时内容：本机的来源地址、安装时间不跟着走。
+            using (var archive = System.IO.Compression.ZipFile.OpenRead(package))
+            {
+                Assert.Null(archive.GetEntry("payload/runtime.json"));
+                Assert.NotNull(archive.GetEntry("payload/llama-b11960/llama-server"));
+            }
+
+            Directory.Delete(source, recursive: true);
+            Assert.True((await service.ImportAsync(package, null, CancellationToken.None)).Success);
+
+            // 导入后与在线安装同构：单层根目录被压平，元数据重新生成且不带外部来源。
+            Assert.True(File.Exists(Path.Combine(source, "llama-server")));
+            Assert.False(Directory.Exists(Path.Combine(source, "llama-b11960")));
+            var metadata = await File.ReadAllTextAsync(Path.Combine(source, "runtime.json"));
+            Assert.Contains("imported", metadata);
+            Assert.DoesNotContain("example.com", metadata);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task Export_WithoutInstalledRuntime_Fails()
     {
         var root = NewTempRoot();

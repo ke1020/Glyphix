@@ -25,6 +25,12 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     internal const string PackageFormatName = "glyphix-runtime-package";
     internal const int PackageFormatVersion = 1;
 
+    /// <summary>
+    /// 安装元数据文件名（记录这份运行时从哪来：来源地址、安装时间）。
+    /// 属于本机状态而不是运行时内容，导出时剔除、导入与随包复制时重新生成。
+    /// </summary>
+    internal const string InstallMetadataFileName = "runtime.json";
+
     /// <summary>超过该大小的单文件不再压缩：dll/可执行文件压缩收益有限。</summary>
     private const long CompressionSkipThreshold = 64L * 1024 * 1024;
 
@@ -184,7 +190,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 }
 
                 await File.WriteAllTextAsync(
-                    Path.Combine(staging, "runtime.json"),
+                    Path.Combine(staging, InstallMetadataFileName),
                     JsonSerializer.Serialize(
                         new RuntimeInstallMetadata(
                             runtime.Id,
@@ -344,7 +350,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                     EnsureLibrarySonameLinks(staging);
 
                     await File.WriteAllTextAsync(
-                        Path.Combine(staging, "runtime.json"),
+                        Path.Combine(staging, InstallMetadataFileName),
                         JsonSerializer.Serialize(
                             new RuntimeInstallMetadata(
                                 runtime.Id,
@@ -432,6 +438,9 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             var entries = Directory
                 .EnumerateFiles(source, "*", SearchOption.AllDirectories)
                 .Select(path => (FullPath: path, Relative: ToRelative(source, path)))
+                // runtime.json 记的是「这份运行时从哪来」（来源地址、安装时间），属于本机状态。
+                // 打进分发包装到别的机器上会让来源信息串味，导入端本来也会重新生成一份。
+                .Where(item => !string.Equals(item.Relative, InstallMetadataFileName, StringComparison.Ordinal))
                 .OrderBy(item => item.Relative, StringComparer.Ordinal)
                 .ToArray();
 
@@ -721,11 +730,18 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                         ModelInstallState.Verifying, 0.7 + 0.25 * verified / Math.Max(manifest.Files.Count, 1), null));
                 }
 
+                // 与在线安装、随包复制对齐：发行包常带一层根目录（llama-b11960/），这里上移一层，
+                // 保证「在线安装 / 导入 / 随包」三种来源装出来的目录结构一致。
+                // 旧包会把上一台机器的 runtime.json 一起带过来，先删掉：既避免来源串味，
+                // 也不让这个多余文件挡掉下面的单层根目录判断。
+                TryDelete(Path.Combine(staging, InstallMetadataFileName));
+                FlattenSingleRoot(staging);
+
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0.95, null));
 
                 // 写安装元数据：与在线安装一致，后续按目录内容判断“已安装”。
                 await File.WriteAllTextAsync(
-                    Path.Combine(staging, "runtime.json"),
+                    Path.Combine(staging, InstallMetadataFileName),
                     JsonSerializer.Serialize(
                         new RuntimeInstallMetadata(
                             manifest.RuntimeId,
