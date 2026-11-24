@@ -170,6 +170,8 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 Extract(packagePath, package.Format, staging);
                 // 解压可能丢可执行位（尤其 zip 与 Windows 侧打的包），统一兜底恢复。
                 EnsureUnixExecutableModes(staging);
+                // zip 不保存软链接，llama.cpp 的 libX.so.N（SONAME）需按文件名补回来。
+                EnsureLibrarySonameLinks(staging);
                 _logger.LogDebug(
                     "运行时解压完成：{Format} → {Staging}（耗时 {Elapsed} ms）",
                     package.Format,
@@ -292,6 +294,8 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             var target = TargetDirectory(runtime.Kind, package.Rid);
             if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
             {
+                // 已安装：顺手补齐历史版本解压时丢掉的 SONAME 链接，用户不必为此重装运行时。
+                RepairLibraryLinks(target, runtime.Id);
                 continue;
             }
 
@@ -337,6 +341,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                     Directory.CreateDirectory(staging);
                     await CopyDirectoryAsync(source, staging, token).ConfigureAwait(false);
                     EnsureUnixExecutableModes(staging);
+                    EnsureLibrarySonameLinks(staging);
 
                     await File.WriteAllTextAsync(
                         Path.Combine(staging, "runtime.json"),
@@ -678,6 +683,8 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
 
                 // 解压可能丢可执行位，统一兜底恢复（macOS/Linux 上 llama-server 必需）。
                 EnsureUnixExecutableModes(staging);
+                // 导入包是 zip，SONAME 软链接统一按文件名补回（导出端也无法保存链接）。
+                EnsureLibrarySonameLinks(staging);
 
                 // 校验包内清单：文件必须齐全、大小与 sha256 一致（70% → 95%）
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.7, null));
@@ -899,6 +906,140 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                || Path.GetExtension(name).Equals(".sh", StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>
+    /// 在解压目录内重建 tar 里的符号/硬链接；目标越出解压目录的条目直接丢弃（防路径穿越）。
+    /// </summary>
+    private static void CreateLinkInside(string root, string linkPath, string? linkTarget)
+    {
+        if (string.IsNullOrWhiteSpace(linkTarget))
+        {
+            return;
+        }
+
+        var parent = Path.GetDirectoryName(linkPath);
+        if (!string.IsNullOrEmpty(parent))
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        try
+        {
+            var resolved = Path.GetFullPath(
+                Path.IsPathRooted(linkTarget) ? linkTarget : Path.Combine(parent ?? root, linkTarget));
+            if (!resolved.StartsWith(root, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (Path.Exists(linkPath))
+            {
+                File.Delete(linkPath);
+            }
+
+            File.CreateSymbolicLink(linkPath, linkTarget);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            // 建不出链接不影响解压本身：EnsureLibrarySonameLinks 会按文件名再补一次 SONAME。
+        }
+    }
+
+    /// <summary>
+    /// Unix 上补齐 <c>libX.so.N</c>（SONAME）链接。
+    /// llama.cpp 发行包是「带完整版本号的实体文件 + SONAME 软链接」，而 tar 解压曾跳过软链接、
+    /// zip 又根本不保存软链接，于是 <c>libllama.so.0</c> 缺失，动态加载器加载
+    /// <c>libllama-server-impl.so</c> 时直接失败，<c>llama-server</c> 启动即退出。
+    /// 这里按 <c>libX.so.N.M.K</c> 的文件名推导出 SONAME，已存在的跳过。Windows 上无操作。
+    /// </summary>
+    /// <returns>新建的链接数量。</returns>
+    internal static int EnsureLibrarySonameLinks(string root)
+    {
+        if (OperatingSystem.IsWindows() || !Directory.Exists(root))
+        {
+            return 0;
+        }
+
+        var created = 0;
+        foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            var name = Path.GetFileName(file);
+            if (!TryGetSoname(name, out var soname))
+            {
+                continue;
+            }
+
+            var linkPath = Path.Combine(Path.GetDirectoryName(file)!, soname);
+            if (Path.Exists(linkPath))
+            {
+                continue;
+            }
+
+            try
+            {
+                File.CreateSymbolicLink(linkPath, name);
+                created++;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                // 只读目录（例如随包运行时在 squashfs 里）无法补链接，留给启动时的具体报错。
+            }
+        }
+
+        return created;
+    }
+
+    /// <summary>
+    /// 从库文件名推导 SONAME：<c>libllama.so.0.8.0</c> → <c>libllama.so.0</c>。
+    /// 没有多段版本号（<c>libllama.so.0</c>）或不是 <c>lib*.so.*</c> 时返回 false。
+    /// </summary>
+    internal static bool TryGetSoname(string fileName, out string soname)
+    {
+        soname = string.Empty;
+
+        const string Marker = ".so.";
+        if (!fileName.StartsWith("lib", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var marker = fileName.IndexOf(Marker, StringComparison.Ordinal);
+        if (marker <= 0)
+        {
+            return false;
+        }
+
+        var version = fileName[(marker + Marker.Length)..];
+        var dot = version.IndexOf('.');
+        if (dot <= 0)
+        {
+            return false;   // 只有主版本号，文件名本身就是 SONAME
+        }
+
+        soname = string.Concat(fileName.AsSpan(0, marker + 3), ".", version.AsSpan(0, dot));
+        return true;
+    }
+
+    /// <summary>启动时修复已安装运行时的库链接（历史版本解压丢掉的 SONAME 无法靠重装前自动恢复）。</summary>
+    private void RepairLibraryLinks(string directory, string runtimeId)
+    {
+        try
+        {
+            var created = EnsureLibrarySonameLinks(directory);
+            if (created > 0)
+            {
+                _logger.LogInformation(
+                    "已补齐运行时缺失的库链接：{RuntimeId} → {Count} 个（{Directory}）",
+                    runtimeId,
+                    created,
+                    directory);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "补齐运行时库链接失败：{RuntimeId}（{Directory}）", runtimeId, directory);
+        }
+    }
+
     private static void Extract(string packagePath, string format, string destination)
     {
         if (string.Equals(format, "tar.gz", StringComparison.OrdinalIgnoreCase))
@@ -944,7 +1085,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     }
 
     /// <summary>
-    /// tar.gz 解压：跳过符号/硬链接（Windows 上创建链接会失败），并阻止路径穿越。
+    /// tar.gz 解压：阻止路径穿越；符号/硬链接在 Unix 上照原样重建，Windows 上跳过（创建链接需特权）。
     /// </summary>
     private static void ExtractTarGz(string packagePath, string destination)
     {
@@ -955,14 +1096,21 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
 
         while (reader.GetNextEntry() is { } entry)
         {
-            if (entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
+            var target = Path.GetFullPath(Path.Combine(root, entry.Name));
+            if (!target.StartsWith(root, StringComparison.Ordinal))
             {
                 continue;
             }
 
-            var target = Path.GetFullPath(Path.Combine(root, entry.Name));
-            if (!target.StartsWith(root, StringComparison.Ordinal))
+            if (entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
             {
+                // llama.cpp 的 .so 是「带完整版本号的实体文件 + SONAME 软链接」（libllama.so.0 → libllama.so.0.8.0）。
+                // 跳过链接会让 llama-server 一启动就报 “error while loading shared libraries: libllama.so.0”。
+                if (!OperatingSystem.IsWindows())
+                {
+                    CreateLinkInside(root, target, entry.LinkName);
+                }
+
                 continue;
             }
 
