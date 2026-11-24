@@ -49,6 +49,7 @@ ln -s appimagetool-x86_64.AppImage ~/.local/bin/appimagetool
 | `-M, --models <list>` | 只随包指定模型，逗号分隔：`ppocr-v6-tiny` 或 `ppocr-v6/ppocr-v6-tiny` |
 | `-R, --runtimes <list>` | 只随包指定运行时，逗号分隔：`llama.cpp` 或 `llama.cpp/linux-x64` |
 | `-m "Name <mail>"` | deb/rpm 维护者字段 |
+| `-n, --package-name <name>` | 包名（rpm `Name` / deb `Package`），默认 `glyphix`；用来标识这一包装了哪些模型 |
 | `--skip-publish` | 复用 `.tmp/linux/Glyphix`，只重新出包（调包格式时省时间） |
 | `--keep-symbols` | 保留 pdb 与调试器组件（排障用） |
 
@@ -58,8 +59,19 @@ ln -s appimagetool-x86_64.AppImage ~/.local/bin/appimagetool
 |---|---|---|
 | tar.gz | `Glyphix_<版本>_linux-x64.tar.gz` | `tar -xzf … && cd Glyphix && ./Glyphix` |
 | AppImage | `Glyphix-<版本>-x86_64.AppImage` | `chmod +x … && ./…` |
-| deb | `glyphix_<版本>_amd64.deb` | `sudo dpkg -i …`，卸载 `sudo apt remove glyphix` |
-| rpm | `glyphix-<版本>-1.x86_64.rpm` | `sudo dnf install ./…`，卸载 `sudo dnf remove glyphix` |
+| deb | `<包名>_<版本>_amd64.deb` | `sudo dpkg -i …`，卸载 `sudo apt remove <包名>` |
+| rpm | `<包名>-<版本>-1.x86_64.rpm` | `sudo dnf install ./…`，卸载 `sudo dnf remove <包名>` |
+
+包名默认 `glyphix`，`-n` 可改（tar / AppImage 文件名固定为 `Glyphix`）。用包名标识「这一包装了哪些模型」：
+
+```bash
+./build/PackLinux.sh -f rpm -n glyphix-minicpm \
+  -M 'minicpm-ocr-1-0-q4km' -R llama.cpp
+# → .tmp/out/linux/glyphix-minicpm-0.1.0-1.x86_64.rpm
+```
+
+> `-n` 只改包的身份与产物文件名，`/opt/glyphix`、`/usr/bin/glyphix`、desktop 与图标都不变。
+> 因此**不同包名的变体装不进同一台机器**（文件冲突），换包名之前先卸载旧包；也让 `dnf` / `apt` 认得出这是不同的包，不会互相当作升级。
 
 脚本结尾会打印每个包的体积与 SHA-256，发布时一起贴出去。
 

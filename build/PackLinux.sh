@@ -25,6 +25,10 @@ KEEP_SYMBOLS=0
 MAINTAINER="Glyphix <glyphix@localhost>"
 FORMATS=(tar)
 
+# 包名（rpm Name / deb Package）。只影响包的身份与产物文件名，不改安装路径（仍是 /opt/glyphix），
+# 用来标识「这一个包装了哪些模型」。debian 要求全小写，rpm 也用同一套字符集，避免两边名字不一致。
+PKG_NAME="glyphix"
+
 usage() {
   cat <<'EOF'
 打包 Linux 版本，可选 tar.gz / AppImage / deb / rpm。
@@ -39,6 +43,8 @@ usage() {
   ./build/PackLinux.sh --skip-publish         # 复用 .tmp/linux/Glyphix，只重新出包
   ./build/PackLinux.sh --keep-symbols         # 保留 pdb 与调试器组件
   ./build/PackLinux.sh -m "Name <mail>"       # deb/rpm 的维护者信息
+  ./build/PackLinux.sh -f rpm -n glyphix-minicpm -M 'minicpm-ocr-1-0-q4km'
+                                              # 自定义包名（只改包的身份与产物名）
 
 随包资源（可选，默认全部随包；素材不进版本库）：
   -b, --bundled-models DIR     随包模型素材目录（默认 <仓库>/.res/bundled-models）
@@ -55,8 +61,12 @@ usage() {
 产物：.tmp/out/linux/
   Glyphix_<版本>_<rid>.tar.gz              （国际版：Glyphix_<版本>_<rid>_intl.tar.gz）
   Glyphix-<版本>-<arch>.AppImage           （国际版：Glyphix-<版本>-intl-<arch>.AppImage）
-  glyphix_<版本>_<arch>.deb                （国际版：glyphix_<版本>-intl_<arch>.deb）
-  glyphix-<版本>-1.<arch>.rpm              （国际版：glyphix-<版本>-1-intl.<arch>.rpm）
+  <包名>_<版本>_<arch>.deb                 （国际版：<包名>_<版本>-intl_<arch>.deb）
+  <包名>-<版本>-1.<arch>.rpm               （国际版：<包名>-<版本>-1-intl.<arch>.rpm）
+  包名默认 glyphix，用 -n 指定；tar / AppImage 沿用 Glyphix。
+
+注意：-n 只改包名（rpm Name / deb Package）与产物文件名，安装路径仍是 /opt/glyphix。
+      同名文件装不进两个不同包名的变体，换包名前请先卸载旧包。
 
 依赖：dotnet；建议 patchelf（设 rpath=$ORIGIN）。按格式另需：
   deb       dpkg-deb（Debian/Ubuntu 自带 dpkg-dev）
@@ -103,6 +113,7 @@ while [[ $# -gt 0 ]]; do
       if [[ "$FORMATS_SET" -eq 0 ]]; then FORMATS=(); FORMATS_SET=1; fi
       FORMATS+=("$ADD_FORMAT") ;;
     -m|--maintainer) MAINTAINER="${2:-}"; shift 2 ;;
+    -n|--package-name) PKG_NAME="${2:-}"; shift 2 ;;
     --skip-publish) SKIP_PUBLISH=1; shift ;;
     --keep-symbols) KEEP_SYMBOLS=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -110,6 +121,8 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ ${#FORMATS[@]} -gt 0 ]] || fail "没有指定打包格式"
+[[ "$PKG_NAME" =~ ^[a-z0-9][a-z0-9+._-]*$ ]] \
+  || fail "包名不合法：$PKG_NAME（小写字母或数字开头，只允许 a-z 0-9 + . _ -）"
 
 case "$RID" in
   linux-x64)
@@ -133,7 +146,7 @@ else
   DASH_SUFFIX=""
 fi
 
-echo "== 目标格式：${FORMATS[*]}（版本 $EDITION）=="
+echo "== 目标格式：${FORMATS[*]}（版本 $EDITION，包名 $PKG_NAME）=="
 
 echo "== 发布 $RID（$CONFIGURATION，自包含，版本 $EDITION）=="
 if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
@@ -335,7 +348,7 @@ pack_deb() {
   echo "== 打包 deb =="
   need_tool dpkg-deb "Debian/Ubuntu：sudo apt install dpkg-dev"
   local root="$WORK_DIR/deb"
-  local out="$OUTPUT_DIR/glyphix_${VERSION}${DASH_SUFFIX}_${DEB_ARCH}.deb"
+  local out="$OUTPUT_DIR/${PKG_NAME}_${VERSION}${DASH_SUFFIX}_${DEB_ARCH}.deb"
 
   rm -rf "$root"
   install -d "$root/opt/glyphix" "$root/usr/bin" \
@@ -354,7 +367,7 @@ pack_deb() {
   local installed_kb
   installed_kb="$(du -sk "$root/opt" | cut -f1)"
   cat > "$root/DEBIAN/control" <<CONTROL
-Package: glyphix
+Package: $PKG_NAME
 Version: $VERSION
 Section: graphics
 Priority: optional
@@ -371,7 +384,7 @@ CONTROL
   rm -f "$out"
   dpkg-deb --root-owner-group --build "$root" "$out"
   report "$out"
-  echo "安装：sudo dpkg -i $(basename "$out")   卸载：sudo apt remove glyphix"
+  echo "安装：sudo dpkg -i $(basename "$out")   卸载：sudo apt remove $PKG_NAME"
 }
 
 # ---------------------------------------------------------------- rpm
@@ -394,7 +407,7 @@ pack_rpm() {
 # 但 rpm 的 ELF 依赖生成器会把它当成硬依赖，导致没装 lttng-ust 的机器装不上。
 # 即使精简步骤已删掉 libcoreclrtraceptprovider.so，这里再兜一层，避免回归。
 %global __requires_exclude ^liblttng.*$
-Name:           glyphix
+Name:           $PKG_NAME
 Version:        $VERSION
 Release:        1
 Summary:        Local OCR workspace for images and PDFs
@@ -446,9 +459,9 @@ SPEC
     "$spec" 2>&1 | tail -n 15
 
   local built
-  built="$(find "$top/RPMS" -name 'glyphix-*.rpm' -type f | head -n1)"
+  built="$(find "$top/RPMS" -name "$PKG_NAME-*.rpm" -type f | head -n1)"
   [[ -n "$built" ]] || fail "rpmbuild 没有产出 rpm"
-  local out="$OUTPUT_DIR/glyphix-${VERSION}-1${DASH_SUFFIX}.${RPM_ARCH}.rpm"
+  local out="$OUTPUT_DIR/${PKG_NAME}-${VERSION}-1${DASH_SUFFIX}.${RPM_ARCH}.rpm"
   cp "$built" "$out"
   # rpmbuild 自动从 /opt 下 ELF 的 DT_NEEDED 生成依赖：lttng 之类的可选库漏删会直接导致装不上。
   local reqs unexpected
@@ -463,7 +476,7 @@ $unexpected
   fi
   echo "  依赖自检通过（未含 lttng）"
   report "$out"
-  echo "安装：sudo dnf install ./$(basename "$out")   卸载：sudo dnf remove glyphix"
+  echo "安装：sudo dnf install ./$(basename "$out")   卸载：sudo dnf remove $PKG_NAME"
 }
 
 # ---------------------------------------------------------------- AppImage
