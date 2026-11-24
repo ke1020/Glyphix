@@ -35,10 +35,21 @@ public sealed class DownloadService : IDownloadService
     private const long MinSegmentSize = 8L * 1024 * 1024;
 
     /// <summary>
-    /// 等待响应头的上限；超过即视为该源不可用，交给上层重试。
+    /// 直连时等待响应头的上限；超过即视为该源不可用，交给上层重试。
     /// 取值偏短：被墙的主源（如 HuggingFace 直连）不该让用户干等十几秒。
     /// </summary>
-    private static readonly TimeSpan HeadersTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan DirectHeadersTimeout = TimeSpan.FromSeconds(10);
+
+    /// <summary>
+    /// 走代理时等待响应头的上限：经本地代理访问境外站点，DNS + TLS 握手实测常要 15–20 秒，
+    /// 原来的 10 秒会让每一次冷启动请求都超时（探测阶段一超时就整单失败）。
+    /// </summary>
+    private static readonly TimeSpan ProxyHeadersTimeout = TimeSpan.FromSeconds(30);
+
+    /// <summary>探测尝试次数：代理链路首包偶发 TLS 失败，重试一次能救回大量“一次就整单失败”的场景。</summary>
+    private const int ProbeAttempts = 2;
+
+    private static readonly TimeSpan ProbeRetryDelay = TimeSpan.FromSeconds(1);
 
     private readonly IProxyEndpointProvider _proxy;
     private readonly AiOptions _options;
@@ -117,14 +128,18 @@ public sealed class DownloadService : IDownloadService
             // 二进制不参与传输压缩：避免 CDN 对 gguf 做 gzip/br 导致长度失真与 CPU 浪费。
             using var client = HttpClientFactory.Create(proxy, Timeout.InfiniteTimeSpan, decompress: false);
 
+            // 代理链路首包慢：等待响应头的预算按「是否走代理」区分。
+            var headersTimeout = HeadersTimeoutFor(proxy);
+
             // 已有单流半包时沿用单流续传；分段半包保存在 .part.N 分片里，不经过这里。
             if (existing > 0)
             {
-                return await DownloadSingleStreamAsync(client, request, partPath, existing, progress, token)
+                return await DownloadSingleStreamAsync(
+                        client, request, partPath, existing, progress, token, headersTimeout)
                     .ConfigureAwait(false);
             }
 
-            var probe = await ProbeAsync(client, request.Url, token).ConfigureAwait(false);
+            var probe = await ProbeAsync(client, request.Url, token, headersTimeout).ConfigureAwait(false);
             _logger.LogDebug(
                 "Range 探测：{Url}（支持分段 {SupportsRange}，总长 {Total} 字节，耗时 {Elapsed} ms）",
                 request.Url,
@@ -151,7 +166,7 @@ public sealed class DownloadService : IDownloadService
                 try
                 {
                     return await DownloadSegmentsAsync(
-                            client, request, partPath, total, segments, MaxSegments, progress, token)
+                            client, request, partPath, total, segments, MaxSegments, progress, token, headersTimeout)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -162,7 +177,8 @@ public sealed class DownloadService : IDownloadService
                 {
                     _logger.LogWarning("服务器未按 Range 返回 206，改用单流下载：{Url}", request.Url);
                     DeleteSegmentFiles(partPath, MaxSegments);
-                    return await DownloadSingleStreamAsync(client, request, partPath, 0, progress, token)
+                    return await DownloadSingleStreamAsync(
+                            client, request, partPath, 0, progress, token, headersTimeout)
                         .ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
@@ -176,7 +192,7 @@ public sealed class DownloadService : IDownloadService
                 try
                 {
                     return await DownloadSegmentsAsync(
-                            client, request, partPath, total, segments, 1, progress, token)
+                            client, request, partPath, total, segments, 1, progress, token, headersTimeout)
                         .ConfigureAwait(false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -187,7 +203,8 @@ public sealed class DownloadService : IDownloadService
                 {
                     _logger.LogWarning("服务器未按 Range 返回 206，改用单流下载：{Url}", request.Url);
                     DeleteSegmentFiles(partPath, MaxSegments);
-                    return await DownloadSingleStreamAsync(client, request, partPath, 0, progress, token)
+                    return await DownloadSingleStreamAsync(
+                            client, request, partPath, 0, progress, token, headersTimeout)
                         .ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
@@ -201,7 +218,8 @@ public sealed class DownloadService : IDownloadService
                 }
             }
 
-            return await DownloadSingleStreamAsync(client, request, partPath, 0, progress, token)
+            return await DownloadSingleStreamAsync(
+                    client, request, partPath, 0, progress, token, headersTimeout)
                 .ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -257,45 +275,97 @@ public sealed class DownloadService : IDownloadService
         return segments;
     }
 
-    /// <summary>用 1 字节 Range 请求探测总长度与分段能力；探测请求立即读空以归还连接。</summary>
-    private async Task<RangeProbe> ProbeAsync(HttpClient client, Uri url, CancellationToken token)
+    /// <summary>
+    /// 用 1 字节 Range 请求探测总长度与分段能力；探测请求立即读空以归还连接。
+    /// 传输层失败（超时 / TLS 握手失败 / 连接被重置）会重试：经代理的链路首包经常抖一下，
+    /// 而探测是整单下载的第一步，失败一次就整单失败代价太大。
+    /// </summary>
+    private async Task<RangeProbe> ProbeAsync(
+        HttpClient client,
+        Uri url,
+        CancellationToken token,
+        TimeSpan headersTimeout)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            var probe = await TryProbeOnceAsync(client, url, token, headersTimeout).ConfigureAwait(false);
+            if (probe is { } result)
+            {
+                return result;
+            }
+
+            if (attempt >= ProbeAttempts || token.IsCancellationRequested)
+            {
+                return new RangeProbe(false, null, "Download.Error.Network");
+            }
+
+            _logger.LogDebug("探测下载源失败，重试：{Url}（第 {Attempt} 次）", url, attempt);
+
+            try
+            {
+                await Task.Delay(ProbeRetryDelay, token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return new RangeProbe(false, null, "Download.Error.Network");
+            }
+        }
+    }
+
+    /// <summary>单次探测；传输层失败返回 null（交给上层重试），HTTP 层结论直接返回。</summary>
+    private async Task<RangeProbe?> TryProbeOnceAsync(
+        HttpClient client,
+        Uri url,
+        CancellationToken token,
+        TimeSpan headersTimeout)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get, url);
         message.Headers.Range = new RangeHeaderValue(0, 0);
 
-        using var response = await TrySendAsync(client, message, token).ConfigureAwait(false);
-        if (response is null)
+        HttpResponseMessage? response;
+        try
         {
-            return new RangeProbe(false, null, "Download.Error.Network");
+            response = await TrySendAsync(client, message, token, headersTimeout).ConfigureAwait(false);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger.LogDebug(ex, "探测请求失败：{Url}", url);
+            return null;
         }
 
-        if (response.StatusCode is HttpStatusCode.ProxyAuthenticationRequired or HttpStatusCode.Unauthorized)
+        using var owned = response;
+        if (owned is null)
+        {
+            return null;
+        }
+
+        if (owned.StatusCode is HttpStatusCode.ProxyAuthenticationRequired or HttpStatusCode.Unauthorized)
         {
             return new RangeProbe(false, null, "Download.Error.ProxyAuthentication");
         }
 
-        if (!response.IsSuccessStatusCode)
+        if (!owned.IsSuccessStatusCode)
         {
-            _logger.LogWarning("探测下载源失败（HTTP {Status}）：{Url}", (int)response.StatusCode, url);
+            _logger.LogWarning("探测下载源失败（HTTP {Status}）：{Url}", (int)owned.StatusCode, url);
             return new RangeProbe(false, null, "Download.Error.Network");
         }
 
-        if (response.StatusCode == HttpStatusCode.PartialContent)
+        if (owned.StatusCode == HttpStatusCode.PartialContent)
         {
             // 206 的正文只有 1 字节，读掉它才能让连接回到池里复用。
-            await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+            await owned.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
 
-            if (response.Content.Headers.ContentRange is { HasLength: true } range)
+            if (owned.Content.Headers.ContentRange is { HasLength: true } range)
             {
                 return new RangeProbe(true, range.Length, null);
             }
 
-            return new RangeProbe(false, response.Content.Headers.ContentLength, null);
+            return new RangeProbe(false, owned.Content.Headers.ContentLength, null);
         }
 
         // 200：服务器忽略了 Range，正文是整份文件。绝不能读进内存（模型动辄 1GB+），
         // 直接丢弃这次探测，交给单流下载重新请求。
-        return new RangeProbe(false, response.Content.Headers.ContentLength, null);
+        return new RangeProbe(false, owned.Content.Headers.ContentLength, null);
     }
 
     /// <summary>
@@ -311,7 +381,8 @@ public sealed class DownloadService : IDownloadService
         IReadOnlyList<(long Start, long End)> segments,
         int concurrency,
         IProgress<DownloadProgress>? progress,
-        CancellationToken token)
+        CancellationToken token,
+        TimeSpan headersTimeout)
     {
         var offsets = PrepareSegments(partPath, segments);
         var resumed = offsets.Sum();
@@ -384,7 +455,8 @@ public sealed class DownloadService : IDownloadService
                         using var message = new HttpRequestMessage(HttpMethod.Get, request.Url);
                         message.Headers.Range = new RangeHeaderValue(position, end);
 
-                        using var response = await TrySendAsync(client, message, linked.Token).ConfigureAwait(false)
+                        using var response = await TrySendAsync(client, message, linked.Token, headersTimeout)
+                                                 .ConfigureAwait(false)
                                              ?? throw new HttpRequestException("分段请求等待响应头超时");
 
                         response.EnsureSuccessStatusCode();
@@ -535,7 +607,8 @@ public sealed class DownloadService : IDownloadService
         string partPath,
         long existing,
         IProgress<DownloadProgress>? progress,
-        CancellationToken token)
+        CancellationToken token,
+        TimeSpan headersTimeout)
     {
         using var message = new HttpRequestMessage(HttpMethod.Get, request.Url);
         if (existing > 0)
@@ -543,7 +616,7 @@ public sealed class DownloadService : IDownloadService
             message.Headers.Range = new RangeHeaderValue(existing, null);
         }
 
-        using var response = await TrySendAsync(client, message, token).ConfigureAwait(false);
+        using var response = await TrySendAsync(client, message, token, headersTimeout).ConfigureAwait(false);
         if (response is null)
         {
             // 主源迟迟不返回响应头（被墙/无响应的直链），尽快失败以便上层重试。
@@ -561,7 +634,7 @@ public sealed class DownloadService : IDownloadService
             // 半包已达服务端文件长度（上次数据写完但没走到落盘）：先按清单哈希判定，
             // 命中直接落盘，避免把完整文件重下一遍。
             response.Dispose();
-            return await FinishExistingPartAsync(client, request, partPath, existing, progress, token)
+            return await FinishExistingPartAsync(client, request, partPath, existing, progress, token, headersTimeout)
                 .ConfigureAwait(false);
         }
 
@@ -650,7 +723,8 @@ public sealed class DownloadService : IDownloadService
         string partPath,
         long existing,
         IProgress<DownloadProgress>? progress,
-        CancellationToken token)
+        CancellationToken token,
+        TimeSpan headersTimeout)
     {
         // 走到这里说明本次按单流收尾，遗留的分片已无意义，先清理。
         DeleteSegmentFiles(partPath, MaxSegments);
@@ -679,7 +753,8 @@ public sealed class DownloadService : IDownloadService
         }
 
         TryDelete(partPath);
-        return await DownloadSingleStreamAsync(client, request, partPath, 0, progress, token)
+        return await DownloadSingleStreamAsync(
+                client, request, partPath, 0, progress, token, headersTimeout)
             .ConfigureAwait(false);
     }
 
@@ -728,10 +803,11 @@ public sealed class DownloadService : IDownloadService
     private async Task<HttpResponseMessage?> TrySendAsync(
         HttpClient client,
         HttpRequestMessage message,
-        CancellationToken token)
+        CancellationToken token,
+        TimeSpan headersTimeout)
     {
         using var headersCts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        headersCts.CancelAfter(HeadersTimeout);
+        headersCts.CancelAfter(headersTimeout);
 
         try
         {
@@ -744,6 +820,10 @@ public sealed class DownloadService : IDownloadService
             return null;
         }
     }
+
+    /// <summary>代理链路首包慢（DNS + TLS 握手），等待响应头的预算按是否走代理区分。</summary>
+    private static TimeSpan HeadersTimeoutFor(ProxyEndpoint? proxy) =>
+        proxy is { Enabled: true, HttpProxy: not null } ? ProxyHeadersTimeout : DirectHeadersTimeout;
 
     private DownloadResult Fail(string messageKey) =>
         new(false, null, null, 0, null, messageKey);

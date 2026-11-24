@@ -38,11 +38,10 @@ public sealed class SettingsViewModel : ViewModelBase
     private EngineOption? _selectedDefaultEngine;
     private LanguageOption? _selectedDefaultLanguage;
     private int _maxConcurrency = 1;
-    private ProxyModeOption? _selectedProxyMode;
+    private bool _proxyEnabled;
     private string _proxyHost = string.Empty;
     private string _proxyPort = string.Empty;
     private string _proxyNoProxy = string.Empty;
-    private bool _useProxyAuthentication;
     private string _proxyError = string.Empty;
     private string _proxyStatus = string.Empty;
     private FormatOption? _selectedExportFormat;
@@ -102,8 +101,6 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public IReadOnlyList<int> ConcurrencyOptions { get; } = [1, 2, 3];
 
-    public ObservableCollection<ProxyModeOption> ProxyModes { get; } = [];
-
     public IReadOnlyList<FormatOption> ExportFormats { get; } =
     [
         new("txt", "TXT"),
@@ -141,15 +138,13 @@ public sealed class SettingsViewModel : ViewModelBase
 
     public string ConcurrencyLabel => L("Settings.General.Concurrency");
 
-    public string ProxyModeLabel => L("Settings.Proxy.Mode");
+    public string ProxyEnabledLabel => L("Settings.Proxy.Enabled");
 
     public string ProxyHostLabel => L("Settings.Proxy.Host");
 
     public string ProxyPortLabel => L("Settings.Proxy.Port");
 
     public string ProxyNoProxyLabel => L("Settings.Proxy.NoProxy");
-
-    public string ProxyAuthLabel => L("Settings.Proxy.Authentication");
 
     public string ProxyNotice => L("Settings.Proxy.Notice");
 
@@ -174,8 +169,6 @@ public sealed class SettingsViewModel : ViewModelBase
     public string ProxyPortPlaceholder => L("Settings.Proxy.PortPlaceholder");
 
     public string ProxyNoProxyPlaceholder => L("Settings.Proxy.NoProxyPlaceholder");
-
-    public string ProxyAuthHint => L("Settings.Proxy.AuthHint");
 
     public string CurrentVersionText => AppInfo.Version;
 
@@ -272,21 +265,26 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
-    public ProxyModeOption? SelectedProxyMode
+    /// <summary>代理开关：关闭即直连；打开后使用下面的地址与端口（只支持手动 HTTP 代理）。</summary>
+    public bool ProxyEnabled
     {
-        get => _selectedProxyMode;
+        get => _proxyEnabled;
         set
         {
-            if (!SetProperty(ref _selectedProxyMode, value))
+            if (!SetProperty(ref _proxyEnabled, value))
             {
                 return;
             }
 
-            Settings.Proxy = Settings.Proxy with { Mode = value?.Value ?? ProxyMode.None };
+            Settings.Proxy = Settings.Proxy with { Enabled = value };
             SaveProxy();
+            OnPropertyChanged(nameof(ProxyFieldsEnabled));
             _ = RefreshProxyStatusAsync();
         }
     }
+
+    /// <summary>开关关闭时地址/端口置灰，但已填的值保留，方便再次打开。</summary>
+    public bool ProxyFieldsEnabled => _proxyEnabled;
 
     public string ProxyHost
     {
@@ -297,6 +295,7 @@ public sealed class SettingsViewModel : ViewModelBase
             {
                 Settings.Proxy = Settings.Proxy with { Host = value };
                 SaveProxy();
+                _ = RefreshProxyStatusAsync();
             }
         }
     }
@@ -316,6 +315,7 @@ public sealed class SettingsViewModel : ViewModelBase
                 Port = int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var port) ? port : null
             };
             SaveProxy();
+            _ = RefreshProxyStatusAsync();
         }
     }
 
@@ -327,19 +327,6 @@ public sealed class SettingsViewModel : ViewModelBase
             if (SetProperty(ref _proxyNoProxy, value))
             {
                 Settings.Proxy = Settings.Proxy with { NoProxy = value };
-                SaveProxy();
-            }
-        }
-    }
-
-    public bool UseProxyAuthentication
-    {
-        get => _useProxyAuthentication;
-        set
-        {
-            if (SetProperty(ref _useProxyAuthentication, value))
-            {
-                Settings.Proxy = Settings.Proxy with { UseAuthentication = value };
                 SaveProxy();
             }
         }
@@ -465,11 +452,6 @@ public sealed class SettingsViewModel : ViewModelBase
                 .Select(code => (code, code == "auto" ? L("Batch.Language.Auto") : LanguageNames.Display(code, Localizer)))
                 .ToList());
 
-        ProxyModes.Clear();
-        ProxyModes.Add(new ProxyModeOption(ProxyMode.None, L("Settings.Proxy.Mode.None")));
-        ProxyModes.Add(new ProxyModeOption(ProxyMode.System, L("Settings.Proxy.Mode.System")));
-        ProxyModes.Add(new ProxyModeOption(ProxyMode.Manual, L("Settings.Proxy.Mode.Manual")));
-
         RebuildEngineOptions();
     }
 
@@ -505,11 +487,10 @@ public sealed class SettingsViewModel : ViewModelBase
         _selectedDefaultLanguage = DefaultLanguageOptions.FirstOrDefault(option => option.Code == Settings.DefaultLanguage)
                                    ?? DefaultLanguageOptions[0];
         _maxConcurrency = Settings.MaxConcurrency;
-        _selectedProxyMode = ProxyModes.FirstOrDefault(option => option.Value == Settings.Proxy.Mode) ?? ProxyModes[1];
+        _proxyEnabled = Settings.Proxy.Enabled;
         _proxyHost = Settings.Proxy.Host ?? string.Empty;
         _proxyPort = Settings.Proxy.Port?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         _proxyNoProxy = Settings.Proxy.NoProxy ?? string.Empty;
-        _useProxyAuthentication = Settings.Proxy.UseAuthentication;
         _selectedExportFormat = ExportFormats.FirstOrDefault(option =>
             string.Equals(option.Code, Settings.LastExportFormat, StringComparison.OrdinalIgnoreCase)) ?? ExportFormats[0];
         _checkUpdatesOnStartup = Settings.CheckUpdatesOnStartup;
@@ -519,11 +500,11 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedThemeOption));
         OnPropertyChanged(nameof(SelectedDefaultLanguage));
         OnPropertyChanged(nameof(MaxConcurrency));
-        OnPropertyChanged(nameof(SelectedProxyMode));
+        OnPropertyChanged(nameof(ProxyEnabled));
+        OnPropertyChanged(nameof(ProxyFieldsEnabled));
         OnPropertyChanged(nameof(ProxyHost));
         OnPropertyChanged(nameof(ProxyPort));
         OnPropertyChanged(nameof(ProxyNoProxy));
-        OnPropertyChanged(nameof(UseProxyAuthentication));
         OnPropertyChanged(nameof(SelectedExportFormat));
         OnPropertyChanged(nameof(CheckUpdatesOnStartup));
         OnPropertyChanged(nameof(DebugMode));
@@ -551,17 +532,17 @@ public sealed class SettingsViewModel : ViewModelBase
         try
         {
             var resolution = await _proxyResolver
-                .ResolveAsync(Settings.Proxy.Mode, Settings.Proxy, CancellationToken.None)
+                .ResolveAsync(Settings.Proxy, CancellationToken.None)
                 .ConfigureAwait(true);
 
             ProxyStatus = resolution.Enabled
-                ? F("Settings.Proxy.Status.Enabled", resolution.SourceDescription)
+                ? F("Settings.Proxy.Status.Enabled", $"{Settings.Proxy.Host?.Trim()}:{Settings.Proxy.Port}")
                 : L("Settings.Proxy.Status.Disabled");
         }
         catch (Exception ex) when (ex is InvalidOperationException or UriFormatException)
         {
-            _logger.LogWarning(ex, "读取代理状态失败");
-            ProxyStatus = L("Settings.Proxy.Status.Unavailable");
+            _logger.LogWarning(ex, "解析代理状态失败");
+            ProxyStatus = L("Settings.Proxy.Status.Disabled");
         }
     }
 
@@ -612,11 +593,10 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(DefaultEngineLabel));
         OnPropertyChanged(nameof(DefaultLanguageLabel));
         OnPropertyChanged(nameof(ConcurrencyLabel));
-        OnPropertyChanged(nameof(ProxyModeLabel));
+        OnPropertyChanged(nameof(ProxyEnabledLabel));
         OnPropertyChanged(nameof(ProxyHostLabel));
         OnPropertyChanged(nameof(ProxyPortLabel));
         OnPropertyChanged(nameof(ProxyNoProxyLabel));
-        OnPropertyChanged(nameof(ProxyAuthLabel));
         OnPropertyChanged(nameof(ProxyNotice));
         OnPropertyChanged(nameof(ModelDirectoryLabel));
         OnPropertyChanged(nameof(LogDirectoryLabel));
@@ -632,7 +612,6 @@ public sealed class SettingsViewModel : ViewModelBase
         OnPropertyChanged(nameof(ProxyHostPlaceholder));
         OnPropertyChanged(nameof(ProxyPortPlaceholder));
         OnPropertyChanged(nameof(ProxyNoProxyPlaceholder));
-        OnPropertyChanged(nameof(ProxyAuthHint));
         OnPropertyChanged(nameof(CurrentVersionText));
     }
 

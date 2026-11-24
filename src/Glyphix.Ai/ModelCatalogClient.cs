@@ -15,6 +15,9 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
 {
     private const string CatalogFileName = "catalog.json";
 
+    /// <summary>走代理时清单请求的超时：代理链路首包慢，8 秒会把每次刷新都判成失败。</summary>
+    private static readonly TimeSpan ProxyHttpTimeout = TimeSpan.FromSeconds(30);
+
     private readonly ICatalogSourceProvider _sourceProvider;
     private readonly IProxyEndpointProvider _proxy;
     private readonly AiOptions _options;
@@ -311,7 +314,10 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
         try
         {
             var proxy = await _proxy.ResolveAsync(token).ConfigureAwait(false);
-            using var client = HttpClientFactory.Create(proxy, _options.HttpTimeout);
+
+            // 清单只有几百 KB，但经代理的首次 DNS + TLS 握手可能十几秒：直连仍用短超时。
+            var timeout = proxy is { Enabled: true, HttpProxy: not null } ? ProxyHttpTimeout : _options.HttpTimeout;
+            using var client = HttpClientFactory.Create(proxy, timeout);
             return await client.GetStringAsync(uri, token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)

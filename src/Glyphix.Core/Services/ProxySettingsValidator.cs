@@ -11,7 +11,8 @@ public static class ProxySettingsValidator
 
     public static IReadOnlyList<string> Validate(ProxySettings? settings)
     {
-        if (settings is null || settings.Mode != ProxyMode.Manual)
+        // 开关关闭时地址/端口不参与校验：值会保留，但本次不启用代理。
+        if (settings is null || !settings.Enabled)
         {
             return [];
         }

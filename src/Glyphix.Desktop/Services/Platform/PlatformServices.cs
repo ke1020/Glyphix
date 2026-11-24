@@ -22,7 +22,7 @@ public sealed class PlatformService : IPlatformService
     {
         get
         {
-            var capabilities = PlatformCapabilities.SystemProxy | PlatformCapabilities.SecretStore;
+            var capabilities = PlatformCapabilities.SecretStore;
 
             if (PlatformRuntime.Kind is PlatformKind.Windows or PlatformKind.MacOS)
             {
@@ -223,16 +223,17 @@ public static class PlatformServiceCollectionExtensions
         services.AddSingleton<IUpdateService, UpdateService>();
         services.AddSingleton<IFileAssociation, FileAssociation>();
 
+        // 代理只支持手动配置，与平台无关，无需按 OS 分派。
+        services.AddSingleton<IProxyResolver, ManualProxyResolver>();
+
         if (OperatingSystem.IsWindows())
         {
-            services.AddSingleton<IProxyResolver, WindowsProxyResolver>();
             services.AddSingleton<ISecretStore, WindowsSecretStore>();
             services.AddSingleton<ISingleInstance>(_ => new WindowsSingleInstance());
             services.AddSingleton<IShellService, WindowsShellService>();
         }
         else if (OperatingSystem.IsMacOS())
         {
-            services.AddSingleton<IProxyResolver, MacProxyResolver>();
             services.AddSingleton<ISecretStore, InMemorySecretStore>();
             services.AddSingleton<ISingleInstance>(sp =>
             {
@@ -243,7 +244,6 @@ public static class PlatformServiceCollectionExtensions
         }
         else
         {
-            services.AddSingleton<IProxyResolver, LinuxProxyResolver>();
             services.AddSingleton<ISecretStore, InMemorySecretStore>();
             services.AddSingleton<ISingleInstance>(sp =>
             {

@@ -96,29 +96,18 @@
             </StackPanel>
 
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
-              <TextBlock Text="{Binding ProxyModeLabel}" Classes="setting-label" VerticalAlignment="Center" />
-              <ListBox Grid.Column="1" Classes="segmented" HorizontalAlignment="Right"
-                       ItemsSource="{Binding ProxyModes}" SelectedItem="{Binding SelectedProxyMode}">
-                <ListBox.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ProxyModeOption">
-                    <TextBlock Text="{Binding DisplayName}" FontSize="12" />
-                  </DataTemplate>
-                </ListBox.ItemTemplate>
-              </ListBox>
+              <TextBlock Text="{Binding ProxyEnabledLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <ToggleSwitch Grid.Column="1" HorizontalAlignment="Right"
+                            IsChecked="{Binding ProxyEnabled}" />
             </Grid>
 
-            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32"
+                  IsEnabled="{Binding ProxyFieldsEnabled}">
               <TextBlock Text="{Binding ProxyHostLabel}" Classes="setting-label" VerticalAlignment="Center" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                 <TextBox Width="150" Text="{Binding ProxyHost}" PlaceholderText="{Binding ProxyHostPlaceholder}" />
                 <TextBox Width="62" Text="{Binding ProxyPort}" PlaceholderText="{Binding ProxyPortPlaceholder}" />
               </StackPanel>
-            </Grid>
-
-            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
-              <TextBlock Text="{Binding ProxyAuthLabel}" Classes="setting-label" VerticalAlignment="Center" />
-              <ToggleSwitch Grid.Column="1" HorizontalAlignment="Right"
-                            IsChecked="{Binding UseProxyAuthentication}" Content="{Binding ProxyAuthHint}" />
             </Grid>
 
             <!-- 图标 + 文本用 Grid 而不是横向 StackPanel：StackPanel 给子项无限宽，长文本不会换行 -->

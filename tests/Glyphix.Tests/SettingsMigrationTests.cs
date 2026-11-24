@@ -5,18 +5,18 @@ using Xunit;
 
 namespace Glyphix.Tests;
 
-/// <summary>代理默认值与旧配置迁移（默认下载直连）。</summary>
+/// <summary>代理默认值与旧配置迁移（只支持手动代理 + 启用开关）。</summary>
 public sealed class SettingsMigrationTests
 {
     [Fact]
-    public void DefaultProxyMode_IsDirect()
+    public void DefaultProxy_IsDirect()
     {
-        Assert.Equal(ProxyMode.None, new ProxySettings().Mode);
-        Assert.Equal(ProxyMode.None, new AppSettings().Proxy.Mode);
+        Assert.False(new ProxySettings().Enabled);
+        Assert.False(new AppSettings().Proxy.Enabled);
     }
 
     [Fact]
-    public void Migrate_TurnsLegacySystemProxyIntoDirect()
+    public void Migrate_TurnsLegacySystemModeIntoDirect()
     {
         var settings = new AppSettings
         {
@@ -25,26 +25,13 @@ public sealed class SettingsMigrationTests
 
         settings.Migrate();
 
-        Assert.Equal(ProxyMode.None, settings.Proxy.Mode);
+        Assert.False(settings.Proxy.Enabled);
+        Assert.Null(settings.Proxy.Mode);
         Assert.Equal(AppSettings.CurrentSettingsVersion, settings.SettingsVersion);
     }
 
     [Fact]
-    public void Migrate_KeepsExplicitChoiceAfterFirstMigration()
-    {
-        var settings = new AppSettings
-        {
-            Proxy = new ProxySettings { Mode = ProxyMode.System },
-            SettingsVersion = AppSettings.CurrentSettingsVersion
-        };
-
-        settings.Migrate();
-
-        Assert.Equal(ProxyMode.System, settings.Proxy.Mode);
-    }
-
-    [Fact]
-    public void Migrate_KeepsManualProxy()
+    public void Migrate_TurnsLegacyManualModeIntoEnabledProxy()
     {
         var settings = new AppSettings
         {
@@ -53,7 +40,54 @@ public sealed class SettingsMigrationTests
 
         settings.Migrate();
 
-        Assert.Equal(ProxyMode.Manual, settings.Proxy.Mode);
+        Assert.True(settings.Proxy.Enabled);
+        Assert.Null(settings.Proxy.Mode);
+        Assert.Equal("127.0.0.1", settings.Proxy.Host);
+        Assert.Equal(7890, settings.Proxy.Port);
+    }
+
+    [Fact]
+    public void Migrate_FromV4_MapsManualModeIntoSwitch()
+    {
+        var settings = new AppSettings
+        {
+            Proxy = new ProxySettings { Mode = ProxyMode.Manual, Host = "127.0.0.1", Port = 1001 },
+            SettingsVersion = 4
+        };
+
+        settings.Migrate();
+
+        Assert.True(settings.Proxy.Enabled);
+        Assert.Null(settings.Proxy.Mode);
+        Assert.Equal(1001, settings.Proxy.Port);
+    }
+
+    [Fact]
+    public void Migrate_KeepsProxyChoiceAfterFirstMigration()
+    {
+        var settings = new AppSettings
+        {
+            Proxy = new ProxySettings { Enabled = true, Host = "127.0.0.1", Port = 7890 },
+            SettingsVersion = AppSettings.CurrentSettingsVersion
+        };
+
+        settings.Migrate();
+
+        Assert.True(settings.Proxy.Enabled);
+        Assert.Equal(7890, settings.Proxy.Port);
+    }
+
+    [Fact]
+    public void DisabledProxy_KeepsHostValuesForNextTime()
+    {
+        var settings = new AppSettings
+        {
+            Proxy = new ProxySettings { Enabled = false, Host = "127.0.0.1", Port = 7890 }
+        };
+
+        settings.Migrate();
+
+        Assert.False(settings.Proxy.Enabled);
         Assert.Equal("127.0.0.1", settings.Proxy.Host);
         Assert.Equal(7890, settings.Proxy.Port);
     }

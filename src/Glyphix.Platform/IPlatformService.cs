@@ -10,13 +10,15 @@ public enum PlatformKind
     Unknown
 }
 
-/// <summary>平台能力（设计文档 §6.2）：ViewModel 只读能力，不判断具体平台。</summary>
+/// <summary>
+/// 平台能力（设计文档 §6.2）：ViewModel 只读能力，不判断具体平台。
+/// 不含系统代理——代理只支持手动配置，不再读取 WinINET / 环境变量。
+/// </summary>
 [Flags]
 public enum PlatformCapabilities
 {
     None = 0,
     Tray = 1,
-    SystemProxy = 2,
     SecretStore = 4,
     FileAssociation = 8,
     NativeTitleBar = 16,

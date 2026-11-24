@@ -1,4 +1,5 @@
 using Glyphix.Ai;
+using Glyphix.Core.Configuration;
 using Glyphix.Platform;
 using Microsoft.Extensions.Logging;
 
@@ -6,7 +7,7 @@ namespace Glyphix.Desktop.Services;
 
 /// <summary>
 /// 把 Platform 的 IProxyResolver + 设置适配为 Ai 层需要的端点（保持 Ai 不依赖 Platform）。
-/// 每次请求都重新解析，代理变更对后续下载立即生效。
+/// 每次请求都重新解析：手动代理的开关/地址变化对后续下载立即生效。
 /// </summary>
 public sealed class PlatformProxyEndpointProvider : IProxyEndpointProvider
 {
@@ -28,8 +29,8 @@ public sealed class PlatformProxyEndpointProvider : IProxyEndpointProvider
     {
         try
         {
-            var proxy = _settings.Current.Proxy;
-            var resolution = await _resolver.ResolveAsync(proxy.Mode, proxy, token).ConfigureAwait(false);
+            var proxy = _settings.Current.Proxy ?? new ProxySettings();
+            var resolution = await _resolver.ResolveAsync(proxy, token).ConfigureAwait(false);
             return new ProxyEndpoint(
                 resolution.Enabled,
                 resolution.HttpProxy,

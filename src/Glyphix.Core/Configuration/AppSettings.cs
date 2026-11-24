@@ -1,8 +1,12 @@
+using System.Text.Json.Serialization;
 using Glyphix.Core.Domain;
 
 namespace Glyphix.Core.Configuration;
 
-/// <summary>代理模式（设计文档 §13.2）。</summary>
+/// <summary>
+/// 旧版代理模式（v4 及更早）：只用于读取老配置，迁移后并入 <see cref="ProxySettings.Enabled"/>。
+/// 运行期不再有「跟随系统」这种形态——只支持手动代理。
+/// </summary>
 public enum ProxyMode
 {
     None,
@@ -11,24 +15,29 @@ public enum ProxyMode
 }
 
 /// <summary>
-/// 代理配置：只放非敏感字段；用户名/密码走 ISecretStore（设计文档 §13.2）。
+/// 代理配置：只支持手动 HTTP 代理，用 <see cref="Enabled"/> 开关决定是否启用（设计文档 §13.2）。
+/// 关闭时直连；打开后使用 <see cref="Host"/> + <see cref="Port"/>。
 /// </summary>
 public sealed record ProxySettings
 {
-    /// <summary>默认直连：避免系统全局代理干扰模型下载；用户可在设置中改为系统代理或手动。</summary>
-    public ProxyMode Mode { get; init; } = ProxyMode.None;
+    /// <summary>是否启用代理；默认 false（直连）。</summary>
+    public bool Enabled { get; init; }
 
-    /// <summary>Manual 时必填；默认 null。</summary>
+    /// <summary>启用时代理主机，可填 <c>127.0.0.1</c> 或 <c>http://127.0.0.1:7890</c>；默认 null。</summary>
     public string? Host { get; init; }
 
-    /// <summary>Manual 时必填；默认 null。</summary>
+    /// <summary>启用时代理端口；默认 null。</summary>
     public int? Port { get; init; }
 
-    /// <summary>逗号分隔的绕过列表；默认 null。</summary>
+    /// <summary>逗号分隔的不走代理列表；默认 null。</summary>
     public string? NoProxy { get; init; }
 
-    /// <summary>是否使用代理认证；默认 false，凭证不落配置文件。</summary>
-    public bool UseAuthentication { get; init; }
+    /// <summary>
+    /// 旧版代理模式：仅用于读取 v4 及更早的配置，迁移时并入 <see cref="Enabled"/> 并清空，
+    /// 因此不会再写回配置文件（老配置里 <c>"mode": "Manual"</c> 升级后仍是启用状态）。
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProxyMode? Mode { get; init; }
 }
 
 /// <summary>
@@ -257,9 +266,10 @@ public sealed class AppSettings
     /// <summary>当前配置版本。旧版配置（缺字段）会在加载时做一次性迁移。</summary>
     /// <remarks>
     /// v2 新增 AI 后处理分节（默认关闭），不改变任何既有字段语义；
-    /// v3 把 AI 单接入字段迁移为多平台接入列表（沿用原端点/模型/密钥键名）。
+    /// v3 把 AI 单接入字段迁移为多平台接入列表（沿用原端点/模型/密钥键名）；
+    /// v5 代理只保留「手动代理 + 开关」，旧的三态 mode 并入 enabled。
     /// </remarks>
-    public const int CurrentSettingsVersion = 3;
+    public const int CurrentSettingsVersion = 5;
 
     /// <summary>配置版本；null 表示升级前写入的旧配置。</summary>
     public int? SettingsVersion { get; set; }
@@ -277,12 +287,6 @@ public sealed class AppSettings
 
         var version = SettingsVersion ?? 0;
 
-        // v1：旧版默认跟随系统代理，现改为默认直连（避免系统全局代理干扰下载）。
-        if (version < 1 && Proxy.Mode == ProxyMode.System)
-        {
-            Proxy = Proxy with { Mode = ProxyMode.None };
-        }
-
         // v2：补齐 AI 后处理分节（老配置没有该节点时为默认值，保持关闭）。
         if (version < 2)
         {
@@ -295,6 +299,25 @@ public sealed class AppSettings
             AiPostProcess = (AiPostProcess ?? new AiPostProcessSettings()).Normalize();
         }
 
+        // v5：代理只保留手动代理：旧的三态 mode 并入开关。只有 Manual 视为启用，
+        // System/None 一律直连——不再读取系统代理，避免被系统全局代理带偏下载链路。
+        if (version < 5)
+        {
+            Proxy = MigrateProxy(Proxy);
+        }
+
         SettingsVersion = CurrentSettingsVersion;
+    }
+
+    /// <summary>把旧版三态 mode 折成开关；已填的地址/端口原样保留，方便用户再次打开。</summary>
+    private static ProxySettings MigrateProxy(ProxySettings? proxy)
+    {
+        var value = proxy ?? new ProxySettings();
+        if (value.Mode is not { } legacy)
+        {
+            return value;
+        }
+
+        return value with { Enabled = legacy == ProxyMode.Manual, Mode = null };
     }
 }

@@ -166,9 +166,6 @@ internal static class LanguageOptionList
 /// <summary>主题选项（避免 XAML 使用开放泛型）。</summary>
 public sealed record ThemeOption(string Value, string DisplayName);
 
-/// <summary>代理模式选项。</summary>
-public sealed record ProxyModeOption(Glyphix.Core.Configuration.ProxyMode Value, string DisplayName);
-
 /// <summary>结果列表项。</summary>
 public sealed class ResultItemViewModel : ViewModelBase
 {

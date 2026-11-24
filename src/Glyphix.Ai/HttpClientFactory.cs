@@ -44,7 +44,11 @@ internal static class HttpClientFactory
         {
             AllowAutoRedirect = true,
             AutomaticDecompression = decompress ? DecompressionMethods.All : DecompressionMethods.None,
-            ConnectTimeout = TimeSpan.FromSeconds(10),
+
+            // 经本地代理连境外站点时，DNS + TLS 握手常常要十几秒（实测 15–20 秒）；
+            // 这里的 10 秒旧值会让每一次冷启动连接都在握手中途被掐断，表现为「下载总是网络中断」。
+            // 单次请求的等待上限由调用方按「是否走代理」收紧（见 DownloadService.HeadersTimeoutFor）。
+            ConnectTimeout = TimeSpan.FromSeconds(30),
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
             PooledConnectionIdleTimeout = TimeSpan.FromSeconds(30),
             MaxConnectionsPerServer = 32
