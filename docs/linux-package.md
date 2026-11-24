@@ -145,12 +145,17 @@ GLYPHIX_HOME=/data/glyphix /opt/glyphix/Glyphix
 
 清单里声明的共享运行时（当前只有 llama.cpp）也可以随包分发，用户装完即可用，不联网。只放**本平台**的包（`win-x64` / `osx-arm64` / `linux-x64` 各放各的）。
 
-**素材目录**（不进版本库，已加入 `.gitignore`）：
+**素材目录**（不进版本库，已加入 `.gitignore`），两种摆法都认：
 
 ```
 <仓库>/.res/bundled-runtimes/
-└── llama.cpp/linux-x64/{llama-server, llama-cli, *.so}
+├── llama.cpp/linux-x64/{llama-server, llama-cli, *.so}       # 手写布局
+└── llama-cpp-b11960-linux-x64/                              # 应用里「导出运行时包」解开的目录
+    ├── glyphix-runtime.json
+    └── payload/llama-b11960/{llama-server, *.so}
 ```
+
+后者按清单里的 `kind` / `rid` 自动落到 `{kind}/{rid}/`，并上移 `payload` 里的单层根目录，无需手工摊平；只取本平台的包，其它平台的目录留在素材里不会被打进产物。`.zip` 形式的导出包要先手工解压（脚本不自动解压）。
 
 **行为**：
 
@@ -163,9 +168,10 @@ GLYPHIX_HOME=/data/glyphix /opt/glyphix/Glyphix
 
 2. 应用**清单就绪后**把 `{App}/bundled-runtimes/{kind}/{rid}/` 复制到 `{Data}/tools/{kind}/{rid}/`（约 24 MB，一次），之后按普通已安装运行时处理；
 3. 应用目录只读不影响——deb/rpm 的 `/opt/glyphix`、AppImage 的 squashfs、macOS 的 `.app` 都只**读**，写入全部落在用户可写的数据目录（见「二·再补」表格）；
-4. 复制与导入后会兜底补齐可执行位（`chmod +x`）；zip 解包或跨文件系统复制丢了 `0755` 也不会出现 `Permission denied`；
+4. 复制与导入后会兜底补齐可执行位（`chmod +x`）与 `libX.so.MAJOR` 这类 SONAME 链接（zip 存不了软链接、tar 解压历史上会跳过链接）；不会出现 `Permission denied` 或 `cannot open shared object file`；
 5. 用户点「移除」后在 `{Data}/tools/.state/uninstalled-bundled.json` 记一条 `{runtimeId: version}`，之后启动不再复制；重新「安装」或导入同平台的运行时包即可恢复；
 6. 素材缺失只告警：该运行时显示「未安装」，可联网安装或导入运行时包。
+7. 导出的运行时包不含 `runtime.json`（本机安装记录：来源地址、安装时间），导入与随包复制时按实际来源重新生成；导入后的目录结构与在线安装一致（单层根目录会被上移）。
 
 校验：断网启动，引擎中心「共享运行时」应显示「已安装」，选中依赖 llama.cpp 的引擎能正常识别。
 

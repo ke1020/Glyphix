@@ -5,6 +5,10 @@
 #   .res/bundled-models/{engineId}/{modelId}/{version}/**
 #   .res/bundled-runtimes/{kind}/{rid}/**
 #
+# 运行时还额外接受「应用里导出的运行时包」目录，免去手工摊 payload：
+#   .res/bundled-runtimes/<任意名字>/glyphix-runtime.json + payload/**
+# 按清单里的 kind/rid 落到 {kind}/{rid}/，只取本平台（--rid）的包；.zip 形式的需先解压。
+#
 # 选择表达式（--models / --runtimes）：
 #   *                    全部（默认）
 #   模型：ppocr-v6-tiny              按 modelId
@@ -86,6 +90,72 @@ bundled_copy_models() {
   done
 }
 
+# bundled_unpack_payload <payload 目录> <目标目录>
+# payload 里常带一层发行包根目录（llama-b11960/）：上移一层，与在线安装、包导入的布局对齐。
+bundled_unpack_payload() {
+  local payload="$1" dst="$2"
+  # runtime.json 是导出那台机器的安装记录：不参与「单层根目录」判断，也不随包走——
+  # 少了它，payload/llama-b11960/ 这种单层根目录才能被识别并上移。
+  local entries only
+  entries="$(find "$payload" -mindepth 1 -maxdepth 1 ! -name 'runtime.json' | wc -l | tr -d '[:space:]')"
+  only="$(find "$payload" -mindepth 1 -maxdepth 1 ! -name 'runtime.json' -print -quit)"
+
+  if [[ "$entries" -eq 1 && -d "$only" ]]; then
+    cp -a "$only"/. "$dst"/
+    return 0
+  fi
+
+  find "$payload" -mindepth 1 -maxdepth 1 ! -name 'runtime.json' -exec cp -a {} "$dst"/ \;
+}
+
+# bundled_copy_exported_runtimes <源目录> <目标目录> <选择表达式> <目标RID>
+# 支持把「应用里导出的运行时包」直接当随包素材，不必手工摊 payload：
+#   <src>/<任意名字>/glyphix-runtime.json + payload/**
+# 清单里记着 kind 与 rid，据此落到 dest/{kind}/{rid}/，与手写布局一致。
+# 结果：BUNDLED_RUNTIME_COUNT / BUNDLED_EXPORTED
+bundled_copy_exported_runtimes() {
+  local src="$1" dest="$2" spec="$3" target_rid="$4"
+  BUNDLED_RUNTIME_COUNT=0
+  BUNDLED_EXPORTED=""
+
+  bundled_parse_selectors "$spec"
+  local selectors="$BUNDLED_SELECTORS"
+  local pkg manifest kind rid selector matched
+  for pkg in "$src"/*/; do
+    [[ -d "$pkg" ]] || continue
+    manifest="$pkg/glyphix-runtime.json"
+    [[ -f "$manifest" ]] || continue
+    [[ -d "$pkg/payload" ]] || continue
+
+    # 清单是机器生成的扁平结构，直接取首个 kind/rid（不引入 jq 依赖）。
+    kind="$(sed -n 's/.*"kind"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n1)"
+    rid="$(sed -n 's/.*"rid"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest" | head -n1)"
+    if [[ -z "$kind" || -z "$rid" ]]; then
+      echo "  警告：导出包清单缺少 kind/rid，已跳过：$(basename "$pkg")"
+      continue
+    fi
+
+    # 导出包按平台区分：别的平台的包留在素材目录里也不要紧，本次不出。
+    [[ "$rid" == "$target_rid" ]] || continue
+
+    matched=0
+    for selector in $selectors; do
+      case "$selector" in
+        '*'|"$kind"|"$kind/$rid") matched=1 ;;
+      esac
+    done
+    [[ "$matched" -eq 1 ]] || continue
+
+    mkdir -p "$dest/$kind/$rid"
+    bundled_unpack_payload "$pkg/payload" "$dest/$kind/$rid"
+    # 导出包里的 runtime.json 是导出那台机器的安装记录，随包时由应用重新生成。
+    rm -f "$dest/$kind/$rid/runtime.json"
+    BUNDLED_RUNTIME_COUNT=$((BUNDLED_RUNTIME_COUNT + 1))
+    BUNDLED_EXPORTED="$BUNDLED_EXPORTED $kind/$rid"
+    echo "  运行时：$kind/$rid（来自导出包 $(basename "$pkg")）"
+  done
+}
+
 # bundled_copy_runtimes <源目录> <目标目录> <选择表达式> <目标RID>
 # 结果：BUNDLED_RUNTIME_COUNT / BUNDLED_MISSING / BUNDLED_RID_MISMATCH / BUNDLED_SOURCE_EMPTY
 # 只拷贝 {kind}/{target-rid}：运行时按平台分发，跨平台的二进制放进去也用不上。
@@ -100,6 +170,12 @@ bundled_copy_runtimes() {
     BUNDLED_SOURCE_EMPTY=1
     return 0
   fi
+
+  # 先吃「应用导出的运行时包」目录，再按手写的 {kind}/{rid} 布局补齐。
+  bundled_copy_exported_runtimes "$src" "$dest" "$spec" "$target_rid"
+  local exported_count="$BUNDLED_RUNTIME_COUNT"
+  local exported="$BUNDLED_EXPORTED"
+  BUNDLED_RUNTIME_COUNT=0
 
   bundled_parse_selectors "$spec"
   local selectors="$BUNDLED_SELECTORS"
@@ -137,6 +213,10 @@ bundled_copy_runtimes() {
       seen="$seen $rid"
 
       if [[ ! -d "$kind_dir/$rid" ]]; then
+        # 已经由「导出的运行时包」补上的，不再算缺失。
+        if [[ " $exported " == *" $kind/$rid "* ]]; then
+          continue
+        fi
         BUNDLED_MISSING="$BUNDLED_MISSING $kind/$rid"
         continue
       fi
@@ -147,6 +227,13 @@ bundled_copy_runtimes() {
       echo "  运行时：$kind/$rid"
     done
   done
+
+  BUNDLED_RUNTIME_COUNT=$((BUNDLED_RUNTIME_COUNT + exported_count))
+
+  # 一个都没打包到、素材目录里却只有 .zip：说明是导出包还没解压。
+  if [[ "$BUNDLED_RUNTIME_COUNT" -eq 0 ]] && compgen -G "$src/*.zip" >/dev/null; then
+    echo "  提示：素材目录里只有 .zip 形式的运行时包，脚本不解压；先解压成目录再随包。"
+  fi
 }
 
 # bundled_report_models / bundled_report_runtimes：统一打印结果与告警。
