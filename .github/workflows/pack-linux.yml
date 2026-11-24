@@ -1,0 +1,118 @@
+name: Pack Linux
+
+# 自动出 Linux 包（tar.gz / deb / rpm）：打 tag 时跑并挂到 Release，也可手动触发。
+# 说明：
+#   - AppImage 不在流水线里出：appimagetool 需手动获取，脚本约定不自动下载工具。
+#   - 跑在 ubuntu-24.04：本项目 RPM 只是把 dotnet publish 的自包含产物装进壳里，
+#     不打编译期原生代码，因此构建机的发行版只影响 RPM 元数据，不影响二进制。
+#   - 构建机需要 rpm（含 rpmbuild）与 patchelf；dpkg-deb 由 runner 自带。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pack-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    name: 打包（${{ matrix.edition }}）
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # cn 为默认版本，intl 的国际版产物文件名带 -intl 后缀，两者不会互相覆盖。
+        edition: [cn, intl]
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 校验版本号
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk -F'[<>]' '/<Version>/ { print $3; exit }' Directory.Build.props | tr -d '[:space:]')"
+          if [[ -z "$version" ]]; then
+            echo "::error::Directory.Build.props 里没有 <Version>"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "${GITHUB_REF_NAME#v}" != "$version" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME 与 <Version> $version 不一致，先 bump 版本号再打 tag"
+            exit 1
+          fi
+          echo "打包版本：$version（${{ matrix.edition }}）"
+
+      - name: 安装 .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 缓存 NuGet 包
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: 安装打包依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends rpm patchelf
+
+      - name: 打包
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(-e "${{ matrix.edition }}")
+          for format in tar deb rpm; do args+=(-f "$format"); done
+          bash build/PackLinux.sh "${args[@]}"
+
+      - name: 生成校验和
+        run: |
+          cd .tmp/out/linux
+          sha256sum ./* > "SHA256SUMS-${{ matrix.edition }}.txt"
+          cat "SHA256SUMS-${{ matrix.edition }}.txt"
+
+      - name: 上传制品
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphix-linux-${{ matrix.edition }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            .tmp/out/linux/*.tar.gz
+            .tmp/out/linux/*.deb
+            .tmp/out/linux/*.rpm
+            .tmp/out/linux/SHA256SUMS-${{ matrix.edition }}.txt
+
+  release:
+    name: 挂到 Release
+    needs: pack
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 汇总制品
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 上传附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" dist/* --clobber
