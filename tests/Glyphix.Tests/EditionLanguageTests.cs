@@ -35,6 +35,24 @@ public sealed class EditionLanguageTests
     }
 
     [Fact]
+    public void ProxyNoticeHead_MatchesEdition()
+    {
+        var localizer = new JsonLocalizer();
+        var key = AppEdition.StripMirrorSources
+            ? "Engine.Notice.ProxyHead.Intl"
+            : "Engine.Notice.ProxyHead";
+        var text = localizer[key];
+
+        Assert.NotEqual(key, text);   // 语言包里有这个键，不是回退成键名
+
+        // 国内版必须点出镜像域名；国际版不得再提镜像。
+        // 用 Assert.Equal 而不是 if 分支：StripMirrorSources 是 const，if 会被折叠成不可达代码（CS0162）。
+        Assert.Equal(
+            !AppEdition.StripMirrorSources,
+            text.Contains("hf-mirror.com", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Localizer_StartsAtEditionDefault()
     {
         var localizer = new JsonLocalizer();

@@ -240,12 +240,20 @@ public sealed class EngineCenterViewModel : ViewModelBase
     }
 
     /// <summary>
-    /// 下载源提示首段：允许在线安装时说明模型与运行时来自 Hugging Face / GitHub、也可导入离线包；
-    /// 部署方关闭在线安装（<c>hideInstall</c>）时只提示按需导入离线包，且作为整句的开头与链接同排。
+    /// 下载源提示首段：允许在线安装时说明模型与运行时的实际来源（国内版镜像优先、国际版官方源）、
+    /// 也可导入离线包；部署方关闭在线安装（<c>hideInstall</c>）时只提示按需导入离线包，
+    /// 且作为整句的开头与链接同排。
     /// </summary>
-    public string ProxyNoticeHead => L(InstallAllowed
-        ? "Engine.Notice.ProxyHead"
-        : "Engine.Notice.ProxyHead.ImportOnly");
+    public string ProxyNoticeHead => L(NoticeHeadKey);
+
+    /// <summary>
+    /// 首段文案随构建版本走：国内版不得出现「从 Hugging Face / GitHub 下载」的国际版口吻。
+    /// </summary>
+    private string NoticeHeadKey => !InstallAllowed
+        ? "Engine.Notice.ProxyHead.ImportOnly"
+        : AppEdition.StripMirrorSources
+            ? "Engine.Notice.ProxyHead.Intl"
+            : "Engine.Notice.ProxyHead";
 
     /// <summary>提示条中段开头（与链接、尾句同排；仅导入构建下还并入了首句，整条只占一行）。</summary>
     public string ProxyNoticeLead => L("Engine.Notice.ProxyLead");
