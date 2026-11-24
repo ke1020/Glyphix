@@ -91,4 +91,35 @@ public static class UiFormat
             : $"{duration.TotalMilliseconds:0} ms";
 
     public static string Percent(double value) => $"{Math.Clamp(value, 0, 1) * 100:0}%";
+
+    /// <summary>
+    /// 运行时后端展示名：<c>cpu</c> → <c>CPU</c>、<c>cuda-12.4</c> → <c>CUDA 12.4</c>。
+    /// 只在展示层做，清单与领域仍用原始标识（后端名是产品名，不参与本地化）。
+    /// </summary>
+    public static string BackendLabel(string? backend)
+    {
+        if (string.IsNullOrWhiteSpace(backend))
+        {
+            return "CPU";
+        }
+
+        var tokens = backend.Split(['-', '_'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return string.Join(' ', tokens.Select(BackendToken));
+    }
+
+    private static string BackendToken(string token) => token.ToLowerInvariant() switch
+    {
+        "cpu" => "CPU",
+        "cuda" => "CUDA",
+        "vulkan" => "Vulkan",
+        "rocm" => "ROCm",
+        "sycl" => "SYCL",
+        "openvino" => "OpenVINO",
+        "metal" => "Metal",
+        "hip" => "HIP",
+        "opencl" => "OpenCL",
+        "fp16" => "FP16",
+        "fp32" => "FP32",
+        _ => token
+    };
 }

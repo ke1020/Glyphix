@@ -120,6 +120,14 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     public bool HasRuntimes => SelectedRuntimes.Count > 0;
 
+    /// <summary>
+    /// 当前引擎依赖共享运行时，但本平台清单里没有可安装的包（例如 arm64 未发布）：
+    /// 卡片整体不出现，改为一条提示 + 导入入口，避免用户不知道缺什么。
+    /// </summary>
+    public bool ShowRuntimeMissingHint => !HasRuntimes && SelectedEngine?.RuntimeId is not null;
+
+    public string RuntimeMissingHint => L("Engine.Runtime.NoPackage");
+
     public string RuntimesHeader => L("Engine.Runtime.Section");
 
     public string RuntimesHint => L("Engine.Runtime.SectionHint");
@@ -181,6 +189,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(SelectedRuntimes));
                 OnPropertyChanged(nameof(HasRuntimes));
+        OnPropertyChanged(nameof(ShowRuntimeMissingHint));
                 UpdateStats();
                 _ = RefreshSelectedRuntimeStateAsync();
             }
@@ -488,11 +497,12 @@ public sealed class EngineCenterViewModel : ViewModelBase
                          ?? Engines.FirstOrDefault(engine => !engine.IsUnsupported)
                          ?? Engines.FirstOrDefault();
         OnPropertyChanged(nameof(HasRuntimes));
+        OnPropertyChanged(nameof(ShowRuntimeMissingHint));
     }
 
     /// <summary>
-    /// 按 <c>runtimeId</c> 汇总共享运行时：与引擎/模型分开成独立列表，
-    /// 每个运行时只出现一次，并记录引用它的引擎名（安装一次，全部生效）。
+    /// 按 <c>runtimeId</c> 汇总共享运行时：与引擎/模型分开成独立列表，每个运行时只出现一次，
+    /// 并记录引用它的引擎名（安装一次，全部生效）。后端变体由行内的下拉选择，不再拆行。
     /// </summary>
     private void BuildRuntimes(IReadOnlyList<EngineDescriptor> descriptors)
     {
@@ -515,11 +525,18 @@ public sealed class EngineCenterViewModel : ViewModelBase
                 .Select(descriptor => descriptor.DisplayNameKey)
                 .ToArray();
 
+            var runtimeDescriptor = group.First().Runtime!;
+            if (runtimeDescriptor.PackagesForRid(_platform.RuntimeIdentifier).Count == 0)
+            {
+                continue;   // 本平台清单里没有包：由页面提示引导导入
+            }
+
             var item = new RuntimeItemViewModel(
-                group.First().Runtime!,
+                runtimeDescriptor,
                 _platform.RuntimeIdentifier,
                 nameKeys,
                 _runtimeInstall,
+                _probe,
                 _dialogs,
                 _shell,
                 _toast,
@@ -797,6 +814,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
         OnPropertyChanged(nameof(OpenModelDirectoryLabel));
         OnPropertyChanged(nameof(RefreshLabel));
         OnPropertyChanged(nameof(ModelsHeader));
+        OnPropertyChanged(nameof(RuntimeMissingHint));
         OnPropertyChanged(nameof(ModelHeader_Name));
         OnPropertyChanged(nameof(ModelHeader_Language));
         OnPropertyChanged(nameof(ModelHeader_Size));
@@ -833,6 +851,7 @@ public sealed class EngineItemViewModel : ViewModelBase
     private bool _isSelected;
     private bool _isUnsupported;
     private ModelInstallState _runtimeState = ModelInstallState.NotInstalled;
+    private string? _runtimeVersion;
 
     public EngineItemViewModel(
         EngineDescriptor descriptor,
@@ -947,10 +966,11 @@ public sealed class EngineItemViewModel : ViewModelBase
     /// <summary>引用标签文本，如 <c>llama.cpp</c>。</summary>
     public string RuntimeTag => Descriptor.Runtime is null ? string.Empty : Descriptor.Runtime.Kind;
 
-    /// <summary>标签提示：运行时名称与版本（安装状态见运行时区块）。</summary>
+    /// <summary>标签提示：运行时名称与版本（已安装时用本地实际版本，而不是清单版本）。</summary>
     public string RuntimeTagTip => Descriptor.Runtime is null
         ? string.Empty
-        : F("Engine.Runtime.TagTip", Descriptor.Runtime.Kind, Descriptor.Runtime.Version);
+        : F("Engine.Runtime.TagTip", Descriptor.Runtime.Kind,
+            _runtimeVersion ?? Descriptor.Runtime.Version);
 
     /// <summary>引用的共享运行时 id（无依赖时为 null）。</summary>
     public string? RuntimeId => Descriptor.RuntimeId;
@@ -987,7 +1007,13 @@ public sealed class EngineItemViewModel : ViewModelBase
         try
         {
             var state = await _runtimeInstall.GetStateAsync(runtimeId, token).ConfigureAwait(true);
-            _dispatcher.Post(() => RuntimeState = state);
+            var installed = await _runtimeInstall.GetInstalledAsync(runtimeId, token).ConfigureAwait(true);
+            _dispatcher.Post(() =>
+            {
+                _runtimeVersion = string.IsNullOrWhiteSpace(installed?.Version) ? null : installed!.Version;
+                RuntimeState = state;
+                OnPropertyChanged(nameof(RuntimeTagTip));
+            });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

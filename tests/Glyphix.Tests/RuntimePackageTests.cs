@@ -56,6 +56,150 @@ public sealed class RuntimePackageTests
     }
 
     [Fact]
+    public void ForRid_SelectsBackendVariant()
+    {
+        var runtime = new RuntimeComponentDescriptor(
+            "llama-cpp",
+            "llama.cpp",
+            "b12675",
+            null,
+            [
+                new EngineRuntimePackage("win-x64", ["https://example.com/cpu.zip"], 1, Sha256, "zip"),
+                new EngineRuntimePackage(
+                    "win-x64", ["https://example.com/cuda.zip"], 2, Sha256, "zip", "cuda-12.4")
+            ]);
+
+        // 不指定后端时取清单里的第一个变体（默认 CPU）。
+        Assert.Equal("cpu", runtime.ForRid("win-x64")!.Backend);
+        Assert.Equal("cuda-12.4", runtime.ForRid("win-x64", "CUDA-12.4")!.Backend);
+        Assert.Null(runtime.ForRid("win-x64", "vulkan"));
+        Assert.Equal(2, runtime.PackagesForRid("win-x64").Count);
+        Assert.Null(runtime.ForRid("linux-x64"));
+    }
+
+    [Fact]
+    public async Task GetInstalledAsync_ReportsActualVersionAndBackend()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            using var service = NewService(paths, "win-x64");
+            var source = RuntimeDirectory(paths, "win-x64");
+            Directory.CreateDirectory(source);
+            await File.WriteAllTextAsync(Path.Combine(source, "llama-server.exe"), "binary");
+            await File.WriteAllTextAsync(
+                Path.Combine(source, "runtime.json"),
+                """
+                {
+                  "id": "llama-cpp",
+                  "kind": "llama.cpp",
+                  "version": "b99999",
+                  "rid": "win-x64",
+                  "sha256": "",
+                  "url": "imported",
+                  "installedAt": "2026-01-01T00:00:00+00:00",
+                  "backend": "cuda-12.4"
+                }
+                """);
+
+            var info = await service.GetInstalledAsync("llama-cpp", CancellationToken.None);
+
+            // 界面按本地 runtime.json 显示「实际导入的是哪个版本/后端」，不看清单版本。
+            Assert.NotNull(info);
+            Assert.Equal("b99999", info!.Version);
+            Assert.Equal("cuda-12.4", info.Backend);
+            // 目录里装的是 cuda-12.4：cpu 那一行应显示「未安装」，才能提供覆盖安装入口。
+            Assert.Equal(
+                ModelInstallState.NotInstalled,
+                await service.GetStateAsync("llama-cpp", "cpu", CancellationToken.None));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task InstallAsync_MergesCudartLibraryIntoRuntimeDirectory()
+    {
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            var main = CreateZipArchive(root, "main", "llama-b12675/llama-server.exe", "llama-b12675/ggml.dll");
+            var cudart = CreateZipArchive(root, "cudart", "cudart-llama/cudart64_12.dll", "cudart-llama/cublas64_12.dll");
+
+            var engine = new EngineDescriptor(
+                "demo-engine",
+                "Engine.Demo.Name",
+                "1.0.0",
+                EngineCapability.PrintedText,
+                [],
+                EngineRuntimeKind.QuantizedLlm,
+                ["win-x64"])
+            {
+                RuntimeId = "llama-cpp",
+                Runtime = new RuntimeComponentDescriptor(
+                    "llama-cpp",
+                    "llama.cpp",
+                    "b12675",
+                    null,
+                    [
+                        new EngineRuntimePackage(
+                            "win-x64", ["https://example.com/llama-cuda.zip"], 100, Sha256, "zip", "cuda-12.4")
+                        {
+                            Libraries =
+                            [
+                                new EngineRuntimeLibrary(
+                                    ["https://example.com/cudart.zip"], 50, Sha256, "zip")
+                            ]
+                        }
+                    ])
+            };
+
+            using var service = new RuntimeInstallService(
+                new FakeRegistry([engine]),
+                new FakeArchiveDownloads(main, cudart),
+                paths,
+                new FakePlatform("win-x64"),
+                NullLogger<RuntimeInstallService>.Instance);
+
+            await service.InstallAsync("llama-cpp", "cuda-12.4", null, CancellationToken.None);
+
+            var directory = RuntimeDirectory(paths, "win-x64");
+            // 主包摊平单层根目录后，cudart 的 DLL 与 llama-server 落在同一层（自动适配主包）。
+            Assert.True(File.Exists(Path.Combine(directory, "llama-server.exe")));
+            Assert.True(File.Exists(Path.Combine(directory, "cudart64_12.dll")));
+            Assert.True(File.Exists(Path.Combine(directory, "cublas64_12.dll")));
+
+            var info = await service.GetInstalledAsync("llama-cpp", CancellationToken.None);
+            Assert.NotNull(info);
+            Assert.Equal("cuda-12.4", info!.Backend);
+            Assert.Equal("b12675", info.Version);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    /// <summary>造一个带单层根目录的 zip（与 llama.cpp 官方发行包同构）。</summary>
+    private static string CreateZipArchive(string root, string name, params string[] entries)
+    {
+        var path = Path.Combine(root, name + ".zip");
+        using var archive = System.IO.Compression.ZipFile.Open(
+            path, System.IO.Compression.ZipArchiveMode.Create);
+        foreach (var entry in entries)
+        {
+            using var writer = new StreamWriter(archive.CreateEntry(entry).Open());
+            writer.Write("payload");
+        }
+
+        return path;
+    }
+
+    [Fact]
     public async Task ExportThenImport_NormalizesLayoutAndDropsInstallMetadata()
     {
         var root = NewTempRoot();
@@ -359,5 +503,36 @@ public sealed class RuntimePackageTests
             IProgress<DownloadProgress>? progress,
             CancellationToken token) =>
             throw new NotSupportedException("运行时包导入/导出不访问网络");
+    }
+
+    /// <summary>把预置的压缩包按 URL 关键字（cudart / main）拷到下载路径，模拟在线安装。</summary>
+    private sealed class FakeArchiveDownloads(params string[] archives) : IDownloadService
+    {
+        public Task<DownloadResult> DownloadAsync(
+            DownloadRequest request,
+            IProgress<DownloadProgress>? progress,
+            CancellationToken token)
+        {
+            var url = request.Url.ToString();
+            var source = url.Contains("cudart", StringComparison.OrdinalIgnoreCase)
+                ? archives.FirstOrDefault(item => item.Contains("cudart", StringComparison.Ordinal))
+                : archives.FirstOrDefault(item => item.Contains("main", StringComparison.Ordinal));
+
+            if (source is null || !File.Exists(source))
+            {
+                return Task.FromResult<DownloadResult>(
+                    new(false, null, null, 0, null, "Download.Error.Network"));
+            }
+
+            var directory = Path.GetDirectoryName(request.DestinationPath);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            File.Copy(source, request.DestinationPath, overwrite: true);
+            return Task.FromResult<DownloadResult>(
+                new(true, request.DestinationPath, request.ExpectedSha256, new FileInfo(source).Length, null, null));
+        }
     }
 }

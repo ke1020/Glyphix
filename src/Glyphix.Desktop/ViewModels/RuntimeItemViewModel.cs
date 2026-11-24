@@ -4,16 +4,20 @@ using Glyphix.Core.Domain;
 using Glyphix.Desktop.Services;
 using Glyphix.Desktop.Services.Feedback;
 using Glyphix.Desktop.Services.Localization;
+using Glyphix.Platform;
 
 namespace Glyphix.Desktop.ViewModels;
 
 /// <summary>
-/// 共享运行时行（如 llama.cpp）：来自 <c>runtimes.json</c>，独立于模型单独安装维护；
-/// 引擎只通过 <c>runtimeId</c> 引用它，因此同一运行时只装一份、升级一次。
+/// 共享运行时行（如 llama.cpp）：来自 <c>runtimes.json</c>，独立于模型单独安装维护。
+/// 安装前只露出一个版本下拉（选后端 → 安装，先不显示运行时名称）；
+/// 装好后显示实际安装的版本/后端，下拉收起，换成导出、卸载等操作。
+/// 同一 RID 只装一份，各变体解到同一个目录。
 /// </summary>
 public sealed class RuntimeItemViewModel : ViewModelBase
 {
     private readonly IRuntimeInstallService _install;
+    private readonly INativeDependencyProbe _capabilities;
     private readonly IDialogService _dialogs;
     private readonly IShellService _shell;
     private readonly IToastService _toast;
@@ -28,12 +32,19 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     private bool _isBusy;
     private bool _isExporting;
     private CancellationTokenSource? _cts;
+    private readonly IReadOnlyList<RuntimeVariantOption> _allVariants;
+    private IReadOnlyList<RuntimeVariantOption> _variants;
+    private RuntimeVariantOption? _selectedVariant;
+    private string? _installedVersion;
+    private string? _installedBackend;
+    private NativeCapabilities? _probed;
 
     public RuntimeItemViewModel(
         RuntimeComponentDescriptor descriptor,
         string rid,
         IReadOnlyList<string> engineNameKeys,
         IRuntimeInstallService install,
+        INativeDependencyProbe capabilities,
         IDialogService dialogs,
         IShellService shell,
         IToastService toast,
@@ -48,11 +59,17 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         _engineNameKeys = engineNameKeys;
         _installAllowed = installAllowed;
         _install = install;
+        _capabilities = capabilities;
         _dialogs = dialogs;
         _shell = shell;
         _toast = toast;
         _log = log;
         _dispatcher = dispatcher;
+
+        // 安装前的下拉选项：同一 RID 的所有后端变体；探测到驱动后再收敛（见 ApplyVariantFilter）。
+        _allVariants = [.. descriptor.PackagesForRid(rid).Select(package => new RuntimeVariantOption(package))];
+        _variants = _allVariants;
+        _selectedVariant = _variants.FirstOrDefault();
 
         InstallCommand = new AsyncRelayCommand(InstallAsync);
         UninstallCommand = new AsyncRelayCommand(UninstallAsync);
@@ -64,14 +81,52 @@ public sealed class RuntimeItemViewModel : ViewModelBase
 
     public string RuntimeId => Descriptor.Id;
 
-    /// <summary>展示名：<c>{kind} · {version}</c>，如 <c>llama.cpp · b11960</c>。</summary>
-    public string Name => F("Engine.Runtime.Name", Descriptor.Kind, Descriptor.Version);
+    /// <summary>
+    /// 已安装时显示的身份：<c>{kind} · {版本} · {后端}</c>，版本取本地 <c>runtime.json</c>
+    /// （导入的包可能是别的构建号）。未安装时由界面隐藏。
+    /// </summary>
+    public string Name
+    {
+        get
+        {
+            var version = _installedVersion ?? Descriptor.Version;
+            return string.IsNullOrWhiteSpace(_installedBackend)
+                ? F("Engine.Runtime.Name", Descriptor.Kind, version)
+                : F("Engine.Runtime.NameWithBackend", Descriptor.Kind, version,
+                    UiFormat.BackendLabel(_installedBackend));
+        }
+    }
 
-    /// <summary>当前平台是否有对应的运行时包。</summary>
-    public bool IsSupported => Descriptor.ForRid(_rid) is not null;
+    /// <summary>安装后显示名称/版本；安装前不要露运行时字样。</summary>
+    public bool ShowIdentity => IsInstalled;
 
-    /// <summary>当前平台包的下载大小（无包时显示占位符）。</summary>
-    public string SizeText => Descriptor.ForRid(_rid) is { } package ? UiFormat.Bytes(package.Size) : "—";
+    /// <summary>未安装且不在安装过程中时露出下拉：先选版本，再点安装。</summary>
+    public bool ShowSelector => !IsInstalled && !IsBusy;
+
+    public string SelectPlaceholder => L("Engine.Runtime.SelectVariant");
+
+    /// <summary>安装前可选的后端变体（已按本机驱动过滤）。</summary>
+    public IReadOnlyList<RuntimeVariantOption> Variants => _variants;
+
+    /// <summary>下拉选中的变体：安装按它取包。</summary>
+    public RuntimeVariantOption? SelectedVariant
+    {
+        get => _selectedVariant;
+        set
+        {
+            if (SetProperty(ref _selectedVariant, value))
+            {
+                OnPropertyChanged(nameof(InstallLabel));
+                OnPropertyChanged(nameof(CanInstall));
+            }
+        }
+    }
+
+    /// <summary>当前平台是否有可安装的包。</summary>
+    public bool IsSupported => _variants.Count > 0;
+
+    /// <summary>状态标签：安装前不显示「未安装」，只留下拉 + 安装按钮。</summary>
+    public bool ShowStatusChip => IsInstalled || IsBusy || IsFailed;
 
     /// <summary>引用该运行时的引擎（安装一次，全部生效）。</summary>
     public string UsedByText => F("Engine.Runtime.UsedBy", string.Join(", ", _engineNameKeys.Select(L)));
@@ -204,13 +259,112 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     {
         try
         {
+            var capabilities = await ProbeAsync(token).ConfigureAwait(true);
+
+            // 行级状态：同一 RID 的目录里有内容就算已安装（具体装的是哪个后端见 runtime.json）。
             var state = await _install.GetStateAsync(RuntimeId, token).ConfigureAwait(true);
-            _dispatcher.Post(() => State = state);
+            var installed = await _install.GetInstalledAsync(RuntimeId, token).ConfigureAwait(true);
+            _dispatcher.Post(() =>
+            {
+                ApplyInstalled(installed);
+                ApplyVariantFilter(capabilities);
+                State = state;
+            });
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _log.Write(TaskLogLevel.Warning, "Log.Runtime.StateFailed", RuntimeId);
         }
+    }
+
+    /// <summary>本机能力探测（只做一次，进程内缓存）；探测失败返回 null，此时不做过滤。</summary>
+    private async Task<NativeCapabilities?> ProbeAsync(CancellationToken token)
+    {
+        if (_probed is not null)
+        {
+            return _probed;
+        }
+
+        try
+        {
+            _probed = await _capabilities.ProbeAsync(token).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            _log.Write(TaskLogLevel.Warning, "Log.Runtime.StateFailed", RuntimeId);
+        }
+
+        return _probed;
+    }
+
+    /// <summary>
+    /// 下拉只保留本机装得上的后端（CPU 恒保留；已装的后端即使驱动没了也保留，便于查看/卸载）。
+    /// 探测未完成或判断不了的族一律保持可见。
+    /// </summary>
+    private void ApplyVariantFilter(NativeCapabilities? capabilities)
+    {
+        if (capabilities is null || _allVariants.Count <= 1)
+        {
+            return;
+        }
+
+        var visible = _allVariants
+            .Where(variant => RuntimeBackendFilter.IsSupported(variant.Backend, capabilities)
+                              || string.Equals(variant.Backend, _installedBackend, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
+        if (visible.Length == 0)
+        {
+            visible = [_allVariants[0]];
+        }
+
+        if (visible.Length == _variants.Count && visible.SequenceEqual(_variants))
+        {
+            return;
+        }
+
+        var previous = _selectedVariant?.Backend;
+        _variants = visible;
+
+        OnPropertyChanged(nameof(Variants));
+        OnPropertyChanged(nameof(IsSupported));
+        OnPropertyChanged(nameof(CanInstall));
+
+        var next = _variants.FirstOrDefault(variant =>
+                       string.Equals(variant.Backend, previous, StringComparison.OrdinalIgnoreCase))
+                   ?? _variants[0];
+        if (!ReferenceEquals(next, _selectedVariant))
+        {
+            _selectedVariant = next;
+            OnPropertyChanged(nameof(SelectedVariant));
+        }
+    }
+
+    /// <summary>记录本地实际安装的版本/后端：名称显示以它为准，而不是清单里的版本。</summary>
+    private void ApplyInstalled(RuntimeInstallInfo? installed)
+    {
+        _installedVersion = string.IsNullOrWhiteSpace(installed?.Version)
+            ? null
+            : installed!.Version;
+        _installedBackend = string.IsNullOrWhiteSpace(installed?.Backend)
+            ? null
+            : installed!.Backend;
+
+        // 已装的是哪个后端，下拉就默认选中它（安装前/重装时语义一致）。
+        if (_installedBackend is { Length: > 0 })
+        {
+            var match = _variants.FirstOrDefault(variant =>
+                string.Equals(variant.Backend, _installedBackend, StringComparison.OrdinalIgnoreCase));
+            if (match is not null && !ReferenceEquals(match, _selectedVariant))
+            {
+                _selectedVariant = match;
+                OnPropertyChanged(nameof(SelectedVariant));
+            }
+        }
+
+        OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(CanInstall));
+        OnPropertyChanged(nameof(InstallLabel));
     }
 
     private async Task InstallAsync()
@@ -233,7 +387,8 @@ public sealed class RuntimeItemViewModel : ViewModelBase
 
         try
         {
-            await _install.InstallAsync(RuntimeId, progress, _cts.Token).ConfigureAwait(true);
+            await _install.InstallAsync(RuntimeId, SelectedVariant?.Backend, progress, _cts.Token)
+                .ConfigureAwait(true);
             State = ModelInstallState.Installed;
             _toast.Show("Toast.InstallSucceeded", ToastLevel.Success, Name);
             _log.Write(TaskLogLevel.Success, "Log.Runtime.Installed", Name);
@@ -301,7 +456,8 @@ public sealed class RuntimeItemViewModel : ViewModelBase
             return;
         }
 
-        var suggested = $"{RuntimeId}-{Descriptor.Version}-{_rid}.zip";
+        var suggested =
+            $"{RuntimeId}-{_installedBackend ?? "runtime"}-{_installedVersion ?? Descriptor.Version}-{_rid}.zip";
         var destination = await _dialogs
             .PickSaveFileAsync(suggested, ".zip", L("Package.FileType.Runtime"), CancellationToken.None)
             .ConfigureAwait(true);
@@ -359,6 +515,10 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         OnPropertyChanged(nameof(IsInstalled));
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(IsMissing));
+        OnPropertyChanged(nameof(ShowIdentity));
+        OnPropertyChanged(nameof(ShowSelector));
+        OnPropertyChanged(nameof(ShowStatusChip));
+        OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(ShowProgress));
         OnPropertyChanged(nameof(CanInstall));
         OnPropertyChanged(nameof(CanUninstall));
@@ -373,7 +533,9 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     protected override void OnLanguageChanged()
     {
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(SelectPlaceholder));
         OnPropertyChanged(nameof(UsedByText));
+        OnPropertyChanged(nameof(InstallLabel));
         NotifyStateDependents();
     }
 
@@ -383,4 +545,26 @@ public sealed class RuntimeItemViewModel : ViewModelBase
         _cts?.Dispose();
         _cts = null;
     }
+}
+
+/// <summary>
+/// 安装前的版本下拉项：清单里同一 RID 的一个包（cpu / cuda-12.4 / vulkan …）。
+/// 展示名由后端标识推导（<see cref="UiFormat.BackendLabel"/>），体积含 CUDA 运行库等附属包。
+/// </summary>
+public sealed class RuntimeVariantOption
+{
+    public RuntimeVariantOption(EngineRuntimePackage package)
+    {
+        Package = package;
+    }
+
+    public EngineRuntimePackage Package { get; }
+
+    public string Backend => Package.Backend;
+
+    public string Label => UiFormat.BackendLabel(Package.Backend);
+
+    public string SizeText => UiFormat.Bytes(Package.TotalSize);
+
+    public override string ToString() => Label;
 }

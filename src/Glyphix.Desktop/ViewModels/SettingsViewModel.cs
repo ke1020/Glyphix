@@ -79,6 +79,7 @@ public sealed class SettingsViewModel : ViewModelBase
 
         OpenModelDirectoryCommand = new AsyncRelayCommand(() => OpenFolderAsync(_paths.ModelDirectory));
         OpenLogDirectoryCommand = new AsyncRelayCommand(() => OpenFolderAsync(_paths.LogDirectory));
+        OpenRuntimeDirectoryCommand = new AsyncRelayCommand(OpenRuntimeDirectoryAsync);
         CheckUpdateCommand = new AsyncRelayCommand(CheckUpdateAsync);
         ResetProxyCommand = new RelayCommand(ResetProxy);
 
@@ -115,6 +116,9 @@ public sealed class SettingsViewModel : ViewModelBase
     public IAsyncRelayCommand OpenModelDirectoryCommand { get; }
 
     public IAsyncRelayCommand OpenLogDirectoryCommand { get; }
+
+    /// <summary>打开共享运行时根目录（<c>{Data}/tools</c>，下面按 <c>{kind}/{rid}</c> 分）。</summary>
+    public IAsyncRelayCommand OpenRuntimeDirectoryCommand { get; }
 
     public IAsyncRelayCommand CheckUpdateCommand { get; }
 
@@ -175,6 +179,11 @@ public sealed class SettingsViewModel : ViewModelBase
     public string ModelDirectory => _paths.ModelDirectory;
 
     public string LogDirectory => _paths.LogDirectory;
+
+    public string RuntimeDirectoryLabel => L("Settings.Storage.RuntimeDirectory");
+
+    /// <summary>共享运行时根目录：<c>{Data}/tools/{kind}/{rid}</c>。</summary>
+    public string RuntimeDirectory => Path.Combine(_paths.DataDirectory, "tools");
 
     public LanguageOption? SelectedLanguageOption
     {
@@ -572,6 +581,25 @@ public sealed class SettingsViewModel : ViewModelBase
         {
             _toast.Show("Toast.OpenFolderFailed", ToastLevel.Error);
         }
+    }
+
+    /// <summary>
+    /// 打开运行时目录：从未装过运行时的话目录可能还不存在，先建出来再打开，
+    /// 用户才能看到 <c>tools/{kind}/{rid}</c> 的实际布局（也是导入/手工摆放运行时的落点）。
+    /// </summary>
+    private async Task OpenRuntimeDirectoryAsync()
+    {
+        var path = RuntimeDirectory;
+        try
+        {
+            Directory.CreateDirectory(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "创建运行时目录失败：{Path}", path);
+        }
+
+        await OpenFolderAsync(path).ConfigureAwait(true);
     }
 
     private void HandleRegistryChanged(object? sender, EventArgs e) => RebuildEngineOptions();

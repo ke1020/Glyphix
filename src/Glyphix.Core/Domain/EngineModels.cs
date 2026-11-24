@@ -83,9 +83,31 @@ public sealed record EngineDescriptor(
     public RuntimeComponentDescriptor? Runtime { get; init; }
 }
 
-/// <summary>运行时包（单个 RID 一个可执行包；<c>Urls</c> 为主地址与备用地址）。</summary>
+/// <summary>
+/// 运行时包：同一 RID 可按后端（cpu / cuda-12.4 / vulkan / rocm-10.0 / sycl …）提供多个变体，
+/// 装到同一个 <c>{kind}/{rid}</c> 目录，因此同一时刻只有一个后端生效。
+/// <c>Urls</c> 为主地址与备用地址。
+/// </summary>
 public sealed record EngineRuntimePackage(
     string Rid,
+    IReadOnlyList<string> Urls,
+    long Size,
+    string Sha256,
+    string Format,
+    string Backend = "cpu")
+{
+    /// <summary>
+    /// 附属包（如 CUDA 运行库 <c>cudart-llama-*</c>）：与主包一起下载、解压合并到同一目录，
+    /// 缺了它们 CUDA 版 llama-server 会因找不到 DLL/so 启动失败。
+    /// </summary>
+    public IReadOnlyList<EngineRuntimeLibrary> Libraries { get; init; } = [];
+
+    /// <summary>含附属包的下载总量（界面显示真实下载体积）。</summary>
+    public long TotalSize => Size + Libraries.Sum(library => library.Size);
+}
+
+/// <summary>运行时附属包：只有下载信息，装到主包可执行文件所在目录。</summary>
+public sealed record EngineRuntimeLibrary(
     IReadOnlyList<string> Urls,
     long Size,
     string Sha256,
@@ -102,9 +124,48 @@ public sealed record RuntimeComponentDescriptor(
     string? DisplayNameKey,
     IReadOnlyList<EngineRuntimePackage> Packages)
 {
-    /// <summary>取当前 RID 对应的包；没有匹配项表示该平台无运行时。</summary>
+    /// <summary>取当前 RID 的默认包（清单里该 RID 的第一个变体）；没有匹配项表示该平台无运行时。</summary>
     public EngineRuntimePackage? ForRid(string rid) =>
         Packages.FirstOrDefault(p => string.Equals(p.Rid, rid, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>取当前 RID + 指定后端的包；<paramref name="backend"/> 为空表示默认包。</summary>
+    public EngineRuntimePackage? ForRid(string rid, string? backend)
+    {
+        var candidates = PackagesForRid(rid);
+        if (candidates.Count == 0)
+        {
+            return null;
+        }
+
+        if (string.IsNullOrWhiteSpace(backend))
+        {
+            return candidates[0];
+        }
+
+        return candidates.FirstOrDefault(
+            p => string.Equals(p.Backend, backend.Trim(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>当前 RID 的全部后端变体（按清单顺序，第一个是默认）。</summary>
+    public IReadOnlyList<EngineRuntimePackage> PackagesForRid(string rid) =>
+        [.. Packages.Where(p => string.Equals(p.Rid, rid, StringComparison.OrdinalIgnoreCase))];
+}
+
+/// <summary>
+/// 本地已安装运行时的元数据（<c>{Data}/tools/{kind}/{rid}/runtime.json</c>）：
+/// UI 显示「实际装的是哪个版本 / 哪个后端」以它为准，而不是清单里声明的版本。
+/// </summary>
+public sealed record RuntimeInstallInfo(
+    string Id,
+    string Kind,
+    string Version,
+    string Rid,
+    string Sha256,
+    string Url,
+    DateTimeOffset InstalledAt)
+{
+    /// <summary>安装的后端变体；旧版本写下的 runtime.json 没有该字段时为 null。</summary>
+    public string? Backend { get; init; }
 }
 
 /// <summary>

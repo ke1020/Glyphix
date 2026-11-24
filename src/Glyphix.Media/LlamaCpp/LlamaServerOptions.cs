@@ -23,8 +23,16 @@ public sealed record LlamaServerOptions
     /// <summary>上下文长度；视觉 token 占比高，低于 4096 容易截断长表格。</summary>
     public int ContextSize { get; init; } = 8192;
 
-    /// <summary>GPU 卸载层数，0 表示纯 CPU。</summary>
+    /// <summary>
+    /// GPU 卸载层数，<c>0</c> 表示纯 CPU。仅在 <see cref="AutoGpuLayers"/> 为 <c>false</c> 时生效。
+    /// </summary>
     public int GpuLayers { get; init; }
+
+    /// <summary>
+    /// 由运行时探测决定是否启用 GPU：模型 meta 没写 <c>gpuLayers</c> 时为 <c>true</c>，
+    /// 探测到可用后端就把层全量卸载；只装了 CPU 版运行时或系统驱动缺失时回落 CPU。
+    /// </summary>
+    public bool AutoGpuLayers { get; init; } = true;
 
     /// <summary>生成线程数，0 表示交给 llama.cpp 自行决定。</summary>
     public int Threads { get; init; }
@@ -161,6 +169,8 @@ public sealed record LlamaServerOptions
                 DisableReasoning = dto.DisableReasoning ?? defaults.DisableReasoning,
                 ContextSize = Math.Clamp(dto.ContextSize ?? defaults.ContextSize, 2048, 131072),
                 GpuLayers = Math.Clamp(dto.GpuLayers ?? defaults.GpuLayers, 0, 1024),
+                // 显式写了 gpuLayers 就以文件为准（哪怕写的是 0），否则交给运行时探测。
+                AutoGpuLayers = dto.GpuLayers is null && defaults.AutoGpuLayers,
                 Threads = Math.Clamp(dto.Threads ?? defaults.Threads, 0, 256),
                 MaxImagePixels = Math.Clamp(dto.MaxImagePixels ?? defaults.MaxImagePixels, 65_536, 16_777_216),
                 MinImagePixels = Math.Clamp(dto.MinImagePixels ?? defaults.MinImagePixels, 0, 16_777_216),

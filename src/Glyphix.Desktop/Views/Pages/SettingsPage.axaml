@@ -166,6 +166,18 @@
               </StackPanel>
             </Grid>
 
+            <!-- 共享运行时：装到 tools/{kind}/{rid}，也可手工放入或导入运行时包 -->
+            <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
+              <TextBlock Text="{Binding RuntimeDirectoryLabel}" Classes="setting-label" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <TextBlock Text="{Binding RuntimeDirectory}" Classes="mono" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" MaxWidth="200"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           behaviors:OverflowToolTip.IsEnabled="True" />
+                <Button Classes="sm" Content="{Binding OpenLabel}" Command="{Binding OpenRuntimeDirectoryCommand}" />
+              </StackPanel>
+            </Grid>
+
             <!-- 调试模式：记录下载/校验/安装细节，排查完建议关闭 -->
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
               <TextBlock Text="{Binding DebugModeLabel}" Classes="setting-label" VerticalAlignment="Center" />

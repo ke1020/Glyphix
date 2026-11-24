@@ -220,6 +220,28 @@
       "additionalProperties": false,
       "properties": {
         "rid": { "type": "string", "minLength": 1 },
+        "backend": {
+          "title": "后端变体（同一 rid 只能装一个；省略视为 cpu）",
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.+_-]*$"
+        },
+        "urls": { "$ref": "#/$defs/urls" },
+        "size": { "type": "integer", "minimum": 0 },
+        "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "format": { "enum": ["zip", "tar.gz"] },
+        "libraries": {
+          "title": "附属包（CUDA 运行库等）：与主包解压合并到同一目录",
+          "type": "array",
+          "items": { "$ref": "#/$defs/runtimeLibrary" }
+        }
+      }
+    },
+    "runtimeLibrary": {
+      "title": "运行时附属包（如 cudart-llama-*）",
+      "type": "object",
+      "required": ["urls", "size", "sha256", "format"],
+      "additionalProperties": false,
+      "properties": {
         "urls": { "$ref": "#/$defs/urls" },
         "size": { "type": "integer", "minimum": 0 },
         "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },

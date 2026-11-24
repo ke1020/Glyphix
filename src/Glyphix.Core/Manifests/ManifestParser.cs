@@ -27,6 +27,10 @@ public static partial class ManifestParser
     [GeneratedRegex("^[a-fA-F0-9]{64}$")]
     private static partial Regex Sha256Pattern();
 
+    /// <summary>运行时后端标识：小写字母数字开头，允许 <c>. + _ -</c>（如 <c>cuda-12.4</c>、<c>rocm-10.0</c>）。</summary>
+    [GeneratedRegex("^[a-z0-9][a-z0-9.+_-]*$")]
+    private static partial Regex BackendPattern();
+
     public static ManifestResult<CatalogDocument> ParseCatalog(string json)
     {
         var dto = Deserialize<CatalogDto>(json, out var error);
@@ -305,6 +309,8 @@ public static partial class ManifestParser
     private static List<RuntimePackageManifest> ParseRuntimePackages(List<RuntimePackageDto?>? items)
     {
         var packages = new List<RuntimePackageManifest>();
+        // 同一 RID 可以有多个后端变体，但同一个 (rid, backend) 只能出现一次：后到的忽略，避免静默覆盖。
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items ?? [])
         {
             if (item is null
@@ -316,15 +322,56 @@ public static partial class ManifestParser
                 continue;
             }
 
+            var backend = string.IsNullOrWhiteSpace(item.Backend)
+                ? "cpu"
+                : item.Backend.Trim().ToLowerInvariant();
+            if (!BackendPattern().IsMatch(backend))
+            {
+                continue;
+            }
+
+            if (!seen.Add($"{item.Rid.Trim()}/{backend}"))
+            {
+                continue;
+            }
+
             packages.Add(new RuntimePackageManifest(
                 item.Rid.Trim(),
+                urls,
+                item.Size ?? 0,
+                item.Sha256!.ToLowerInvariant(),
+                NormalizeRuntimeFormat(item.Format),
+                backend)
+            {
+                Libraries = ParseRuntimeLibraries(item.Libraries)
+            });
+        }
+
+        return packages;
+    }
+
+    /// <summary>解析附属包（CUDA 运行库等）：与主包同一套校验，非法条目跳过。</summary>
+    private static List<RuntimePackageLibraryManifest> ParseRuntimeLibraries(List<RuntimePackageLibraryDto?>? items)
+    {
+        var libraries = new List<RuntimePackageLibraryManifest>();
+        foreach (var item in items ?? [])
+        {
+            if (item is null
+                || !TryNormalizeUrls(item.Urls, out var urls)
+                || !Sha256Pattern().IsMatch(item.Sha256 ?? string.Empty)
+                || item.Size is < 0)
+            {
+                continue;
+            }
+
+            libraries.Add(new RuntimePackageLibraryManifest(
                 urls,
                 item.Size ?? 0,
                 item.Sha256!.ToLowerInvariant(),
                 NormalizeRuntimeFormat(item.Format)));
         }
 
-        return packages;
+        return libraries;
     }
 
     private static string NormalizeRuntimeFormat(string? format) =>
@@ -542,7 +589,11 @@ public static partial class ManifestParser
                     runtimeManifest.Version,
                     runtimeManifest.DisplayNameKey,
                     [.. runtimeManifest.Packages.Select(static p =>
-                        new EngineRuntimePackage(p.Rid, p.Urls, p.Size, p.Sha256, p.Format))])
+                        new EngineRuntimePackage(p.Rid, p.Urls, p.Size, p.Sha256, p.Format, p.Backend)
+                        {
+                            Libraries = [.. p.Libraries.Select(static l =>
+                                new EngineRuntimeLibrary(l.Urls, l.Size, l.Sha256, l.Format))]
+                        })])
                 : null
         };
     }
@@ -720,6 +771,16 @@ public static partial class ManifestParser
     private sealed class RuntimePackageDto
     {
         public string? Rid { get; set; }
+        public string? Backend { get; set; }
+        public List<string>? Urls { get; set; }
+        public long? Size { get; set; }
+        public string? Sha256 { get; set; }
+        public string? Format { get; set; }
+        public List<RuntimePackageLibraryDto?>? Libraries { get; set; }
+    }
+
+    private sealed class RuntimePackageLibraryDto
+    {
         public List<string>? Urls { get; set; }
         public long? Size { get; set; }
         public string? Sha256 { get; set; }

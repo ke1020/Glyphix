@@ -217,14 +217,60 @@ public class LlamaCppOcrEngine : IOcrEngine, IDisposable
             files.ProjectorPath);
 
         var options = _options;
-        _host = await LlamaServerHost.StartAsync(
-            serverPath,
-            port => LlamaServerArguments.Build(files.ModelPath, files.ProjectorPath, port, options),
-            TimeSpan.FromSeconds(options.StartupTimeoutSeconds),
-            _logger,
-            token).ConfigureAwait(false);
+
+        // GPU 优先、CPU 兜底：运行时目录里有 GPU 后端库且系统驱动就绪才卸载层；
+        // 清单/模型 meta 显式写了 gpuLayers 时以它为准（AutoGpuLayers 为 false）。
+        var gpu = RuntimeGpuProbe.Detect(Path.GetDirectoryName(serverPath));
+        var gpuLayers = options.AutoGpuLayers
+            ? (gpu.Usable ? RuntimeGpuCapability.AllLayers : RuntimeGpuCapability.CpuLayers)
+            : options.GpuLayers;
+
+        _logger.LogInformation(
+            "运行时 GPU 探测：后端 {Backend}，后端库 {Libraries}，驱动 {Driver} → -ngl {Layers}",
+            gpu.Backend,
+            gpu.Libraries.Count == 0 ? "无（CPU 版运行时）" : string.Join(", ", gpu.Libraries),
+            gpu.DriverAvailable ? "就绪" : "缺失",
+            gpuLayers);
+
+        try
+        {
+            _host = await StartServerAsync(serverPath, files, options, gpuLayers, token).ConfigureAwait(false);
+        }
+        catch (OcrEngineException ex) when (gpuLayers > RuntimeGpuCapability.CpuLayers && IsStartupFailure(ex))
+        {
+            // GPU 版运行时的常见失败：驱动版本不匹配、显存不足、后端库缺依赖。
+            // 这些情况下同一个二进制仍能纯 CPU 跑，所以原地回落，而不是让用户去换包。
+            _logger.LogWarning(ex, "GPU 卸载启动失败，回落 CPU 重试（-ngl 0）");
+            _host = await StartServerAsync(serverPath, files, options, RuntimeGpuCapability.CpuLayers, token)
+                .ConfigureAwait(false);
+        }
+
         _files = files;
     }
+
+    /// <summary>
+    /// 以指定卸载层数启动 llama-server。<see cref="LlamaServerOptions"/> 是 record，
+    /// 用 <c>with</c> 派生一份只改层数的参数，不污染引擎持有的设置。
+    /// </summary>
+    private Task<LlamaServerHost> StartServerAsync(
+        string serverPath,
+        PaddleOcrVlModelFiles files,
+        LlamaServerOptions options,
+        int gpuLayers,
+        CancellationToken token)
+    {
+        var launch = options with { GpuLayers = gpuLayers, AutoGpuLayers = false };
+        return LlamaServerHost.StartAsync(
+            serverPath,
+            port => LlamaServerArguments.Build(files.ModelPath, files.ProjectorPath, port, launch),
+            TimeSpan.FromSeconds(options.StartupTimeoutSeconds),
+            _logger,
+            token);
+    }
+
+    /// <summary>进程起不来或迟迟不 ready，都可能是 GPU 后端引起的问题，值得用 CPU 再试一次。</summary>
+    private static bool IsStartupFailure(OcrEngineException exception) =>
+        exception.MessageKey is "Engine.Error.LlamaServerStart" or "Engine.Error.LlamaServerTimeout";
 
     private async Task<string> RequestAsync(
         byte[] png,

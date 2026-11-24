@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Glyphix.Core.Domain;
+using Glyphix.Media.LlamaCpp;
 using Glyphix.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -124,42 +125,139 @@ public sealed class ThemeService : IThemeService
     }
 }
 
-/// <summary>原生依赖探测（Q-10：GPU 后端待确认，当前只报告 CPU 与已探测到的后端）。</summary>
+/// <summary>
+/// 原生依赖探测：CPU 是否可用，以及 GPU 推理能不能真的跑起来。
+/// <para>
+/// GPU 版 llama.cpp 运行时由用户自行导入，所以这里两件事都要看：运行时目录里有没有后端库
+/// （<c>libggml-cuda.so</c> 之类），以及系统驱动是否就绪。只看驱动会把「有显卡但装的是 CPU 版」
+/// 误报成可用，届时 <c>-ngl</c> 不生效，用户只会觉得「开了 GPU 还是慢」。
+/// </para>
+/// </summary>
 public sealed class NativeDependencyProbe : INativeDependencyProbe
 {
     private readonly ILogger<NativeDependencyProbe> _logger;
+    private readonly IAppPaths _paths;
+    private readonly IPlatformService _platform;
     private NativeCapabilities? _cached;
 
-    public NativeDependencyProbe(ILogger<NativeDependencyProbe> logger) => _logger = logger;
+    public NativeDependencyProbe(
+        ILogger<NativeDependencyProbe> logger,
+        IAppPaths paths,
+        IPlatformService platform)
+    {
+        _logger = logger;
+        _paths = paths;
+        _platform = platform;
+    }
 
-    public Task<NativeCapabilities> ProbeAsync(CancellationToken token)
+    public async Task<NativeCapabilities> ProbeAsync(CancellationToken token)
     {
         if (_cached is { } cached)
         {
-            return Task.FromResult(cached);
+            return cached;
         }
 
-        var backend = "None";
-        var gpu = false;
+        var runtime = RuntimeGpuProbe.Detect(
+            Path.Combine(_paths.DataDirectory, "tools", "llama.cpp", _platform.RuntimeIdentifier));
 
-        if (PlatformRuntime.Kind == PlatformKind.Windows && NativeLibrary.TryLoad("DirectML.dll", out _))
+        // 运行时带后端库就以它为准；否则报告系统支持的后端，让用户知道「差的是运行时包」。
+        var backend = runtime.Backend != RuntimeGpuBackend.None
+            ? runtime.Backend.ToString()
+            : RuntimeGpuProbe.DetectSystemBackend().ToString();
+
+        // 驱动层面能跑哪些后端：调用方据此只列出本机可安装的运行时变体。
+        var drivers = RuntimeGpuProbe.DetectAvailableDrivers();
+        var families = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "cpu" };
+        foreach (var driver in drivers)
         {
-            backend = "DirectML";
-            gpu = true;
-        }
-        else if (PlatformRuntime.Kind == PlatformKind.MacOS)
-        {
-            backend = "CoreML";
-        }
-        else if (PlatformRuntime.Kind == PlatformKind.Linux && NativeLibrary.TryLoad("libcuda.so.1", out _))
-        {
-            backend = "CUDA";
-            gpu = true;
+            switch (driver)
+            {
+                case RuntimeGpuBackend.Cuda:
+                    families.Add("cuda");
+                    break;
+                case RuntimeGpuBackend.Vulkan:
+                    families.Add("vulkan");
+                    break;
+                case RuntimeGpuBackend.Metal:
+                    families.Add("metal");
+                    break;
+                case RuntimeGpuBackend.Hip:
+                    families.Add("rocm");
+                    break;
+            }
         }
 
-        _cached = new NativeCapabilities(true, gpu, backend, []);
-        _logger.LogInformation("平台探测完成：CPU 正常，GPU 后端 {Backend}", backend);
-        return Task.FromResult(_cached);
+        // CUDA 13 运行时要求 580+ 驱动：读 nvidia-smi 的主版本号，用来筛掉 cuda-13.x 变体。
+        var cudaDriverMajor = drivers.Contains(RuntimeGpuBackend.Cuda)
+            ? ParseDriverMajor(await TryReadNvidiaDriverAsync(token).ConfigureAwait(false))
+            : null;
+
+        _cached = new NativeCapabilities(true, runtime.Usable, backend, [])
+        {
+            AvailableBackends = families,
+            CudaDriverMajor = cudaDriverMajor
+        };
+        _logger.LogInformation(
+            "平台探测完成：CPU 正常，运行时后端 {Backend}（后端库 {Libraries}，驱动 {Driver}），GPU 推理 {State}；可安装后端 {Families}，NVIDIA 驱动 {CudaDriver}",
+            backend,
+            runtime.Libraries.Count == 0 ? "无" : string.Join(", ", runtime.Libraries),
+            runtime.DriverAvailable ? "就绪" : "缺失",
+            runtime.Usable ? "启用" : "未启用",
+            string.Join(", ", families),
+            cudaDriverMajor?.ToString() ?? "未知");
+        return _cached;
+    }
+
+    /// <summary>读 NVIDIA 驱动版本（<c>nvidia-smi --query-gpu=driver_version</c>）；没装或超时返回 null。</summary>
+    private static async Task<string?> TryReadNvidiaDriverAsync(CancellationToken token)
+    {
+        var info = new ProcessStartInfo
+        {
+            FileName = "nvidia-smi",
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            CreateNoWindow = true,
+            UseShellExecute = false
+        };
+        info.ArgumentList.Add("--query-gpu=driver_version");
+        info.ArgumentList.Add("--format=csv,noheader");
+
+        try
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            using var process = Process.Start(info);
+            if (process is null)
+            {
+                return null;
+            }
+
+            var output = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            return output
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception
+            or IOException
+            or InvalidOperationException
+            or OperationCanceledException)
+        {
+            // 没有 nvidia-smi / 超时：当作驱动版本未知，不因此隐藏 CUDA 变体。
+            return null;
+        }
+    }
+
+    /// <summary>驱动版本字符串（<c>551.61</c> / <c>550.54.14</c>）→ 主版本号。</summary>
+    internal static int? ParseDriverMajor(string? version)
+    {
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            return null;
+        }
+
+        var first = version.Split('-', ' ')[0].Trim();
+        return Version.TryParse(first, out var parsed) ? parsed.Major : null;
     }
 }
 

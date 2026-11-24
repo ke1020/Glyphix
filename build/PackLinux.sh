@@ -29,6 +29,10 @@ FORMATS=(tar)
 # 用来标识「这一个包装了哪些模型」。debian 要求全小写，rpm 也用同一套字符集，避免两边名字不一致。
 PKG_NAME="glyphix"
 
+# 版本标识（cpu / gpu，留空表示不声明）：只影响产物命名与一致性检查。
+# 推理走哪条路径由应用启动时探测决定（GPU 优先、CPU 兜底），这里只保证分发物不标错。
+VARIANT=""
+
 usage() {
   cat <<'EOF'
 打包 Linux 版本，可选 tar.gz / AppImage / deb / rpm。
@@ -45,6 +49,7 @@ usage() {
   ./build/PackLinux.sh -m "Name <mail>"       # deb/rpm 的维护者信息
   ./build/PackLinux.sh -f rpm -n glyphix-minicpm -M 'minicpm-ocr-1-0-q4km'
                                               # 自定义包名（只改包的身份与产物名）
+  ./build/PackLinux.sh -f rpm --variant gpu    # 标识 GPU 版：包名与产物名带 gpu
 
 随包资源（可选，默认全部随包；素材不进版本库）：
   -b, --bundled-models DIR     随包模型素材目录（默认 <仓库>/.res/bundled-models）
@@ -59,11 +64,17 @@ usage() {
 
 格式：tar | appimage | deb | rpm
 产物：.tmp/out/linux/
-  Glyphix_<版本>_<rid>.tar.gz              （国际版：Glyphix_<版本>_<rid>_intl.tar.gz）
-  Glyphix-<版本>-<arch>.AppImage           （国际版：Glyphix-<版本>-intl-<arch>.AppImage）
+  Glyphix_<版本>_<rid>[_标识].tar.gz       （国际版：再加上 _intl）
+  Glyphix-<版本>[-标识]-<arch>.AppImage    （国际版：Glyphix-<版本>-intl[-标识]-<arch>）
   <包名>_<版本>_<arch>.deb                 （国际版：<包名>_<版本>-intl_<arch>.deb）
   <包名>-<版本>-1.<arch>.rpm               （国际版：<包名>-<版本>-1-intl.<arch>.rpm）
   包名默认 glyphix，用 -n 指定；tar / AppImage 沿用 Glyphix。
+
+版本标识（--variant cpu|gpu，可省略）：
+  标识进包名（glyphix → glyphix-gpu，已带同后缀则不重复加）与产物名，仅用于区分分发物。
+  声明 gpu 时要求随包的运行时确实含 GPU 后端库（libggml-cuda / libggml-vulkan 等），
+  否则直接失败——避免标了 GPU 却装着 CPU 版运行时；未随包运行时只提示（由用户自行导入）。
+  推理实际走 GPU 还是 CPU 由应用启动时探测决定，与标识无关。
 
 注意：-n 只改包名（rpm Name / deb Package）与产物文件名，安装路径仍是 /opt/glyphix。
       同名文件装不进两个不同包名的变体，换包名前请先卸载旧包。
@@ -114,6 +125,11 @@ while [[ $# -gt 0 ]]; do
       FORMATS+=("$ADD_FORMAT") ;;
     -m|--maintainer) MAINTAINER="${2:-}"; shift 2 ;;
     -n|--package-name) PKG_NAME="${2:-}"; shift 2 ;;
+    --variant) VARIANT="${2:-}"; shift 2
+      case "$VARIANT" in
+        cpu|gpu) ;;
+        *) fail "不支持的版本标识：$VARIANT（cpu | gpu）" ;;
+      esac ;;
     --skip-publish) SKIP_PUBLISH=1; shift ;;
     --keep-symbols) KEEP_SYMBOLS=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -146,7 +162,19 @@ else
   DASH_SUFFIX=""
 fi
 
-echo "== 目标格式：${FORMATS[*]}（版本 $EDITION，包名 $PKG_NAME）=="
+# 版本标识进包名与产物名；包名已经带同后缀时不重复加（-n glyphix-gpu --variant gpu）。
+VARIANT_DASH=""
+VARIANT_UNDERSCORE=""
+if [[ -n "$VARIANT" ]]; then
+  VARIANT_DASH="-$VARIANT"
+  VARIANT_UNDERSCORE="_$VARIANT"
+  case "$PKG_NAME" in
+    *-"$VARIANT") ;;
+    *) PKG_NAME="$PKG_NAME-$VARIANT" ;;
+  esac
+fi
+
+echo "== 目标格式：${FORMATS[*]}（版本 $EDITION，包名 $PKG_NAME，标识 ${VARIANT:-未声明}）=="
 
 echo "== 发布 $RID（$CONFIGURATION，自包含，版本 $EDITION）=="
 if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
@@ -211,6 +239,33 @@ if [[ "${BUNDLED_SOURCE_EMPTY:-1}" -eq 1 ]]; then
 else
   echo "  已附带 ${BUNDLED_RUNTIME_COUNT:-0} 个运行时（$(find "$STAGING/bundled-runtimes" -type f 2>/dev/null | wc -l) 个文件，$(du -sh "$STAGING/bundled-runtimes" 2>/dev/null | cut -f1)）"
   bundled_report_missing_runtimes
+fi
+
+# 标识与内容一致：声明 gpu 就要求随包的运行时真带 GPU 后端库，否则分发包会误导用户
+# （应用启动时会探测出 CPU 版运行时，-ngl 不生效，用户只会觉得「标了 GPU 还是慢」）。
+if [[ -n "$VARIANT" ]]; then
+  gpu_libs=""
+  if [[ -d "$STAGING/bundled-runtimes" ]]; then
+    # 末尾的 || true：目录为空时 find 返回非零，配合 set -o pipefail 会把脚本静默中断。
+    gpu_libs="$(find "$STAGING/bundled-runtimes" -type f \
+      \( -name 'libggml-cuda*' -o -name 'ggml-cuda.dll' \
+         -o -name 'libggml-vulkan*' -o -name 'ggml-vulkan.dll' \
+         -o -name 'libggml-metal.dylib' -o -name 'libggml-hip*' \) \
+      2>/dev/null | head -n 3 || true)"
+  fi
+  if [[ "$VARIANT" == "gpu" ]]; then
+    if [[ "${BUNDLED_RUNTIME_COUNT:-0}" -eq 0 ]]; then
+      echo "  提示：标识为 gpu 但未随包运行时；GPU 版需用户自行导入，导入后启动即启用"
+    elif [[ -z "$gpu_libs" ]]; then
+      fail "标识为 gpu，但随包的运行时是 CPU 版（找不到 libggml-cuda / libggml-vulkan 等后端库）
+  随包目录：$(find "$STAGING/bundled-runtimes" -maxdepth 3 -type d 2>/dev/null | tr '\n' ' ')
+  改用 GPU 版运行时素材，或去掉 --variant gpu。"
+    else
+      echo "  标识 gpu：随包运行时含 GPU 后端库（$(echo "$gpu_libs" | tr '\n' ' ')）"
+    fi
+  elif [[ -n "$gpu_libs" ]]; then
+    echo "  提示：标识为 cpu，但随包运行时含 GPU 后端库；应用启动时仍会探测并优先用 GPU"
+  fi
 fi
 
 echo "== 校验原生库 =="
@@ -333,7 +388,7 @@ report() {
 
 pack_tar() {
   echo "== 打包 tar.gz =="
-  local archive="$OUTPUT_DIR/Glyphix_${VERSION}_${RID}${UNDERSCORE_SUFFIX}.tar.gz"
+  local archive="$OUTPUT_DIR/Glyphix_${VERSION}_${RID}${UNDERSCORE_SUFFIX}${VARIANT_UNDERSCORE}.tar.gz"
   rm -f "$archive"
   # --mode 让权限写进归档本身：Windows 的 Git Bash 里 chmod 不生效（NTFS 无权限位），
   # 但到 Linux 解压后必须能直接执行 ./Glyphix。
@@ -485,7 +540,7 @@ pack_appimage() {
   echo "== 打包 AppImage =="
   need_tool appimagetool "https://github.com/AppImage/appimagetool/releases（需手动获取）"
   local appdir="$WORK_DIR/Glyphix.AppDir"
-  local out="$OUTPUT_DIR/Glyphix-${VERSION}${DASH_SUFFIX}-${APPI_ARCH}.AppImage"
+  local out="$OUTPUT_DIR/Glyphix-${VERSION}${DASH_SUFFIX}${VARIANT_DASH}-${APPI_ARCH}.AppImage"
 
   rm -rf "$appdir"
   install -d "$appdir/usr/lib/glyphix"

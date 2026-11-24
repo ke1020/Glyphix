@@ -68,24 +68,93 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             logger);
     }
 
-    public Task<ModelInstallState> GetStateAsync(string runtimeId, CancellationToken token)
+    public Task<ModelInstallState> GetStateAsync(string runtimeId, CancellationToken token) =>
+        GetStateAsync(runtimeId, null, token);
+
+    /// <summary>
+    /// 指定后端变体的安装状态：目录里装的必须是这个后端才算「已安装」
+    /// （同一 RID 只装一份，其它变体行应显示「安装」而不是「已安装」）。
+    /// </summary>
+    public async Task<ModelInstallState> GetStateAsync(string runtimeId, string? backend, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+
+        var resolved = Resolve(runtimeId, backend);
+        if (resolved.Package is null || resolved.Runtime is null)
+        {
+            return ModelInstallState.Unsupported;
+        }
+
+        var directory = TargetDirectory(resolved.Runtime.Kind, resolved.Package.Rid);
+        if (!Directory.Exists(directory) || !Directory.EnumerateFileSystemEntries(directory).Any())
+        {
+            return ModelInstallState.NotInstalled;
+        }
+
+        if (string.IsNullOrWhiteSpace(backend))
+        {
+            return ModelInstallState.Installed;
+        }
+
+        var installed = await GetInstalledAsync(runtimeId, token).ConfigureAwait(false);
+        var installedBackend = installed?.Backend;
+        if (string.IsNullOrWhiteSpace(installedBackend))
+        {
+            // 旧版 runtime.json / 随包目录没记后端：只有清单默认变体算「已安装」，
+            // 免得同一份内容让所有变体行都显示「已安装」。
+            var defaultBackend = Resolve(runtimeId).Package?.Backend;
+            return string.Equals(backend, defaultBackend, StringComparison.OrdinalIgnoreCase)
+                ? ModelInstallState.Installed
+                : ModelInstallState.NotInstalled;
+        }
+
+        return string.Equals(installedBackend, backend, StringComparison.OrdinalIgnoreCase)
+            ? ModelInstallState.Installed
+            : ModelInstallState.NotInstalled;
+    }
+
+    /// <summary>
+    /// 读取本地 <c>runtime.json</c>：UI 上显示的版本/后端以实际安装内容为准，
+    /// 而不是清单里声明的版本（导入的包可能是别的构建号）。目录不存在或没有元数据时返回 null。
+    /// </summary>
+    public Task<RuntimeInstallInfo?> GetInstalledAsync(string runtimeId, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
 
         var resolved = Resolve(runtimeId);
-        if (resolved.Package is null || resolved.Runtime is null)
+        if (resolved.Runtime is null || resolved.Package is null)
         {
-            return Task.FromResult(ModelInstallState.Unsupported);
+            return Task.FromResult<RuntimeInstallInfo?>(null);
         }
 
-        var directory = TargetDirectory(resolved.Runtime.Kind, resolved.Package.Rid);
-        var installed = Directory.Exists(directory)
-                        && Directory.EnumerateFileSystemEntries(directory).Any();
-        return Task.FromResult(installed ? ModelInstallState.Installed : ModelInstallState.NotInstalled);
+        var path = Path.Combine(
+            TargetDirectory(resolved.Runtime.Kind, resolved.Package.Rid), InstallMetadataFileName);
+        if (!File.Exists(path))
+        {
+            return Task.FromResult<RuntimeInstallInfo?>(null);
+        }
+
+        try
+        {
+            return Task.FromResult(
+                JsonSerializer.Deserialize<RuntimeInstallInfo>(File.ReadAllText(path), JsonOptions));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            _logger.LogDebug(ex, "读取运行时装元数据失败：{Path}", path);
+            return Task.FromResult<RuntimeInstallInfo?>(null);
+        }
     }
+
+    public Task InstallAsync(
+        string runtimeId,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token) =>
+        InstallAsync(runtimeId, null, progress, token);
 
     public async Task InstallAsync(
         string runtimeId,
+        string? backend,
         IProgress<ModelInstallProgress>? progress,
         CancellationToken token)
     {
@@ -93,7 +162,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         await _gate.WaitAsync(token).ConfigureAwait(false);
         try
         {
-            var resolved = Resolve(runtimeId);
+            var resolved = Resolve(runtimeId, backend);
             if (resolved.Runtime is null)
             {
                 throw new ModelInstallException("Runtime.Error.NotFound", detail: runtimeId);
@@ -189,17 +258,24 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                     throw new ModelInstallException("Runtime.Error.ExtractFailed", detail: package.Rid);
                 }
 
+                // 附属包（CUDA 运行库 cudart 等）：解压后合并进主包目录，
+                // llama.cpp 的 CUDA 构建要求 cudart/cublas 等 DLL 与 llama-server 同目录。
+                await InstallLibrariesAsync(runtime, package, staging, progress, token).ConfigureAwait(false);
+
                 await File.WriteAllTextAsync(
                     Path.Combine(staging, InstallMetadataFileName),
                     JsonSerializer.Serialize(
-                        new RuntimeInstallMetadata(
+                        new RuntimeInstallInfo(
                             runtime.Id,
                             runtime.Kind,
                             runtime.Version,
                             package.Rid,
                             downloaded.Sha256 ?? package.Sha256,
                             attempt.SuccessfulUrl ?? package.Urls[0],
-                            DateTimeOffset.UtcNow),
+                            DateTimeOffset.UtcNow)
+                        {
+                            Backend = package.Backend
+                        },
                         JsonOptions),
                     new UTF8Encoding(false),
                     token).ConfigureAwait(false);
@@ -243,6 +319,105 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>
+    /// 下载并解压附属包（CUDA 运行库 <c>cudart-llama-*</c> 等），把文件合并进主包目录。
+    /// 主包已由 <see cref="Extract"/> 摊平单层根目录，因此暂存目录就是 llama-server 所在目录，
+    /// 附属包合到同一层即「自动适配主包」：不用用户手工把 DLL 拖到 exe 旁边。
+    /// </summary>
+    private async Task InstallLibrariesAsync(
+        RuntimeComponentDescriptor runtime,
+        EngineRuntimePackage package,
+        string staging,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token)
+    {
+        if (package.Libraries.Count == 0)
+        {
+            return;
+        }
+
+        for (var index = 0; index < package.Libraries.Count; index++)
+        {
+            var library = package.Libraries[index];
+            var extension = string.Equals(library.Format, "tar.gz", StringComparison.OrdinalIgnoreCase)
+                ? ".tar.gz"
+                : ".zip";
+            var libraryPath = Path.Combine(
+                _paths.DownloadDirectory,
+                $"{runtime.Id}-{runtime.Version}-{package.Rid}-lib{index}{extension}");
+            var libraryStaging = Path.Combine(
+                _paths.DataDirectory,
+                "tools",
+                ".staging",
+                runtime.Kind,
+                $"{package.Rid}-lib{index}-{Guid.NewGuid():N}");
+
+            try
+            {
+                // 附属包可能与主包同量级（cudart ≈ 400 MB），进度条在 0.85→0.90 之间单独走一段。
+                var libraryProgress = new Progress<DownloadProgress>(value =>
+                    progress?.Report(new ModelInstallProgress(
+                        ModelInstallState.Downloading,
+                        0.85 + 0.05 * (index + value.Progress) / package.Libraries.Count,
+                        null)));
+
+                var attempt = await MultiUrlDownloader.DownloadAsync(
+                    _download,
+                    library.Urls,
+                    libraryPath,
+                    library.Sha256,
+                    libraryProgress,
+                    token,
+                    package.Rid,
+                    (url, result) => _logger.LogWarning(
+                        "运行时附属包下载地址失败，尝试下一个：{Url}（{RuntimeId} / {Rid}，{Error}）",
+                        url,
+                        runtime.Id,
+                        package.Rid,
+                        result.ErrorMessageKey)).ConfigureAwait(false);
+
+                if (!attempt.Result.Success)
+                {
+                    throw new ModelInstallException(attempt.Result.ErrorMessageKey ?? "Install.Error.DownloadFailed");
+                }
+
+                TryDeleteDirectory(libraryStaging);
+                Directory.CreateDirectory(libraryStaging);
+                Extract(libraryPath, library.Format, libraryStaging);
+                MergeDirectory(libraryStaging, staging);
+                // 附属包里的 libX.so.N 同样需要补 SONAME 链接。
+                EnsureLibrarySonameLinks(staging);
+
+                _logger.LogDebug(
+                    "运行时附属包已合并：{Library}（{Bytes} 字节）→ {Staging}",
+                    Path.GetFileName(libraryPath),
+                    attempt.Result.BytesWritten,
+                    staging);
+            }
+            finally
+            {
+                TryDeleteDirectory(libraryStaging);
+                TryDelete(libraryPath);
+            }
+        }
+    }
+
+    /// <summary>把解压出来的文件并入主包目录（保留相对路径，重名覆盖）。</summary>
+    private static void MergeDirectory(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+
+        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
+        {
+            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
+        }
+
+        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+        {
+            File.Move(file, Path.Combine(destination, Path.GetRelativePath(source, file)), overwrite: true);
         }
     }
 
@@ -352,7 +527,8 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                     await File.WriteAllTextAsync(
                         Path.Combine(staging, InstallMetadataFileName),
                         JsonSerializer.Serialize(
-                            new RuntimeInstallMetadata(
+                            // 随包目录不带后端信息：Backend 留空，避免把打包者放进去的 GPU 版谎报成 catalog 的默认后端。
+                            new RuntimeInstallInfo(
                                 runtime.Id,
                                 runtime.Kind,
                                 runtime.Version,
@@ -429,6 +605,11 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             return RuntimePackageResult.Fail("Runtime.Error.NotInstalled", runtimeId);
         }
 
+        // 导出以本地实际安装为准：用户导入的可能是别的构建号/后端，不能按清单重写。
+        var installed = await GetInstalledAsync(runtimeId, token).ConfigureAwait(false);
+        var version = string.IsNullOrWhiteSpace(installed?.Version) ? runtime.Version : installed!.Version;
+        var backend = string.IsNullOrWhiteSpace(installed?.Backend) ? null : installed!.Backend;
+
         var tempPath = destinationPath + ".tmp";
         var watch = Stopwatch.StartNew();
         try
@@ -467,10 +648,13 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 PackageFormatVersion,
                 runtime.Id,
                 runtime.Kind,
-                runtime.Version,
+                version,
                 package.Rid,
                 DateTimeOffset.UtcNow,
-                files);
+                files)
+            {
+                Backend = backend
+            };
 
             var directory = Path.GetDirectoryName(destinationPath);
             if (!string.IsNullOrEmpty(directory))
@@ -523,12 +707,12 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             _logger.LogInformation(
                 "运行时包已导出：{RuntimeId} v{Version}（{Rid}）→ {Path}（{Elapsed} ms）",
                 runtime.Id,
-                runtime.Version,
+                version,
                 package.Rid,
                 destinationPath,
                 watch.ElapsedMilliseconds);
 
-            return RuntimePackageResult.Ok(runtime.Id, runtime.Version, new FileInfo(destinationPath).Length);
+            return RuntimePackageResult.Ok(runtime.Id, version, new FileInfo(destinationPath).Length);
         }
         catch (OperationCanceledException)
         {
@@ -730,7 +914,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                         ModelInstallState.Verifying, 0.7 + 0.25 * verified / Math.Max(manifest.Files.Count, 1), null));
                 }
 
-                // 与在线安装、随包复制对齐：发行包常带一层根目录（llama-b11960/），这里上移一层，
+                // 与在线安装、随包复制对齐：发行包常带一层根目录（llama-b12675/），这里上移一层，
                 // 保证「在线安装 / 导入 / 随包」三种来源装出来的目录结构一致。
                 // 旧包会把上一台机器的 runtime.json 一起带过来，先删掉：既避免来源串味，
                 // 也不让这个多余文件挡掉下面的单层根目录判断。
@@ -743,14 +927,17 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 await File.WriteAllTextAsync(
                     Path.Combine(staging, InstallMetadataFileName),
                     JsonSerializer.Serialize(
-                        new RuntimeInstallMetadata(
+                        new RuntimeInstallInfo(
                             manifest.RuntimeId,
                             manifest.Kind,
                             manifest.Version,
                             manifest.Rid,
                             string.Empty,
                             "imported",
-                            DateTimeOffset.UtcNow),
+                            DateTimeOffset.UtcNow)
+                        {
+                            Backend = string.IsNullOrWhiteSpace(manifest.Backend) ? null : manifest.Backend
+                        },
                         JsonOptions),
                     new UTF8Encoding(false),
                     token).ConfigureAwait(false);
@@ -809,7 +996,8 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     /// 运行时不在独立注册表里：从任一引用它的引擎描述中取回共享运行时条目
     /// （同一 runtimeId 的各引擎持有的实例内容一致）。
     /// </summary>
-    private (RuntimeComponentDescriptor? Runtime, EngineRuntimePackage? Package) Resolve(string runtimeId)
+    private (RuntimeComponentDescriptor? Runtime, EngineRuntimePackage? Package) Resolve(
+        string runtimeId, string? backend = null)
     {
         if (string.IsNullOrWhiteSpace(runtimeId))
         {
@@ -819,7 +1007,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         var runtime = _registry.GetEngines()
             .Select(engine => engine.Runtime)
             .FirstOrDefault(item => item is not null && string.Equals(item.Id, runtimeId, StringComparison.Ordinal));
-        return (runtime, runtime?.ForRid(_platform.RuntimeIdentifier));
+        return (runtime, runtime?.ForRid(_platform.RuntimeIdentifier, backend));
     }
 
     private string TargetDirectory(string kind, string rid) =>
@@ -1188,15 +1376,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     private static string ToRelative(string root, string path) =>
         Path.GetRelativePath(root, path).Replace(Path.DirectorySeparatorChar, '/');
 
-    private sealed record RuntimeInstallMetadata(
-        string Id,
-        string Kind,
-        string Version,
-        string Rid,
-        string Sha256,
-        string Url,
-        DateTimeOffset InstalledAt);
-
     /// <summary>运行时包清单（<c>glyphix-runtime.json</c>）：rid 决定目标目录，也用于跨平台校验。</summary>
     private sealed record RuntimePackageManifest(
         string Format,
@@ -1206,7 +1385,11 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         string Version,
         string Rid,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<RuntimePackageFile> Files);
+        IReadOnlyList<RuntimePackageFile> Files)
+    {
+        /// <summary>后端变体（旧版本导出的包没有该字段，导入后不做后端比对）。</summary>
+        public string? Backend { get; init; }
+    }
 
     private sealed record RuntimePackageFile(string Path, long Size, string Sha256);
 }

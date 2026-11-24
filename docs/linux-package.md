@@ -50,6 +50,7 @@ ln -s appimagetool-x86_64.AppImage ~/.local/bin/appimagetool
 | `-R, --runtimes <list>` | 只随包指定运行时，逗号分隔：`llama.cpp` 或 `llama.cpp/linux-x64` |
 | `-m "Name <mail>"` | deb/rpm 维护者字段 |
 | `-n, --package-name <name>` | 包名（rpm `Name` / deb `Package`），默认 `glyphix`；用来标识这一包装了哪些模型 |
+| `--variant cpu\|gpu` | 版本标识：进包名（`glyphix` → `glyphix-gpu`）与产物名；声明 `gpu` 会校验随包运行时确实含 GPU 后端库 |
 | `--skip-publish` | 复用 `.tmp/linux/Glyphix`，只重新出包（调包格式时省时间） |
 | `--keep-symbols` | 保留 pdb 与调试器组件（排障用） |
 
@@ -69,6 +70,18 @@ ln -s appimagetool-x86_64.AppImage ~/.local/bin/appimagetool
   -M 'minicpm-ocr-1-0-q4km' -R llama.cpp
 # → .tmp/out/linux/glyphix-minicpm-0.1.0-1.x86_64.rpm
 ```
+
+CPU / GPU 版本标识用 `--variant`：
+
+```bash
+./build/PackLinux.sh -f rpm -f tar --variant gpu \
+  -t /path/to/bundled-runtimes -R llama.cpp
+# → glyphix-gpu-0.1.0-1.x86_64.rpm、Glyphix_0.1.0_linux-x64_gpu.tar.gz
+```
+
+- 标识进**包名**（`glyphix` → `glyphix-gpu`，已带同后缀不重复加）与 **tar / AppImage 文件名**；deb/rpm 文件名由包名派生，不再重复。
+- 声明 `gpu` 时脚本会检查随包运行时里有没有 GPU 后端库（`libggml-cuda*` / `libggml-vulkan*` / `ggml-vulkan.dll` 等）。**随包了 CPU 版运行时却标 gpu 会直接失败**，避免发出去误导用户；没随包运行时只提示（GPU 版由用户自行导入）。
+- 标识只影响分发命名。推理实际走 GPU 还是 CPU 由应用启动时探测决定（GPU 优先、CPU 兜底），与标识无关。
 
 > `-n` 只改包的身份与产物文件名，`/opt/glyphix`、`/usr/bin/glyphix`、desktop 与图标都不变。
 > 因此**不同包名的变体装不进同一台机器**（文件冲突），换包名之前先卸载旧包；也让 `dnf` / `apt` 认得出这是不同的包，不会互相当作升级。
@@ -155,16 +168,16 @@ GLYPHIX_HOME=/data/glyphix /opt/glyphix/Glyphix
 
 ## 二·肆、随包运行时（免下载）
 
-清单里声明的共享运行时（当前只有 llama.cpp）也可以随包分发，用户装完即可用，不联网。只放**本平台**的包（`win-x64` / `osx-arm64` / `linux-x64` 各放各的）。
+清单里声明的共享运行时（当前只有 llama.cpp）也可以随包分发，用户装完即可用，不联网。只放**本平台**的包（`win-x64` / `osx-x64` / `linux-x64` 各放各的；清单目前只发 x64）。
 
 **素材目录**（不进版本库，已加入 `.gitignore`），两种摆法都认：
 
 ```
 <仓库>/.res/bundled-runtimes/
 ├── llama.cpp/linux-x64/{llama-server, llama-cli, *.so}       # 手写布局
-└── llama-cpp-b11960-linux-x64/                              # 应用里「导出运行时包」解开的目录
+└── llama-cpp-b12675-linux-x64/                              # 应用里「导出运行时包」解开的目录
     ├── glyphix-runtime.json
-    └── payload/llama-b11960/{llama-server, *.so}
+    └── payload/llama-b12675/{llama-server, *.so}
 ```
 
 后者按清单里的 `kind` / `rid` 自动落到 `{kind}/{rid}/`，并上移 `payload` 里的单层根目录，无需手工摊平；只取本平台的包，其它平台的目录留在素材里不会被打进产物。`.zip` 形式的导出包要先手工解压（脚本不自动解压）。
@@ -184,8 +197,9 @@ GLYPHIX_HOME=/data/glyphix /opt/glyphix/Glyphix
 5. 用户点「移除」后在 `{Data}/tools/.state/uninstalled-bundled.json` 记一条 `{runtimeId: version}`，之后启动不再复制；重新「安装」或导入同平台的运行时包即可恢复；
 6. 素材缺失只告警：该运行时显示「未安装」，可联网安装或导入运行时包。
 7. 导出的运行时包不含 `runtime.json`（本机安装记录：来源地址、安装时间），导入与随包复制时按实际来源重新生成；导入后的目录结构与在线安装一致（单层根目录会被上移）。
+8. 随包与清单里的运行时都是 **CPU 版**。GPU 版由用户自行导入：把 GPU 版 llama.cpp 作为运行时包导入，或直接放进 `~/.local/share/Glyphix/tools/llama.cpp/linux-x64/`。应用启动时探测该目录里的后端库（`libggml-cuda.so` / `libggml-vulkan.so`）与系统驱动，两者都就绪才传 `-ngl 999`；否则 `-ngl 0`，GPU 启动失败还会原地回落 CPU 重试。
 
-校验：断网启动，引擎中心「共享运行时」应显示「已安装」，选中依赖 llama.cpp 的引擎能正常识别。
+校验：断网启动，引擎中心「共享运行时」应显示「已安装」，选中依赖 llama.cpp 的引擎能正常识别。装了 GPU 版运行时的话，日志里应出现 `运行时 GPU 探测：后端 CUDA，... → -ngl 999`。
 
 ---
 

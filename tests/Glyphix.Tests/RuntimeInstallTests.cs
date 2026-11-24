@@ -93,6 +93,78 @@ public sealed class RuntimeInstallTests
     }
 
     [Fact]
+    public void ParseRuntimes_KeepsBackendVariantsAndDropsDuplicate()
+    {
+        var json = $$"""
+        {
+          "schemaVersion": 1,
+          "runtimes": [
+            {
+              "id": "llama-cpp",
+              "kind": "llama.cpp",
+              "version": "b12675",
+              "packages": [
+                { "rid": "win-x64", "urls": ["https://example.com/cpu.zip"], "size": 1, "sha256": "{{Sha256}}", "format": "zip" },
+                { "rid": "win-x64", "backend": "cuda-12.4", "urls": ["https://example.com/cuda.zip"], "size": 2, "sha256": "{{Sha256}}", "format": "zip" },
+                { "rid": "win-x64", "backend": "CUDA-12.4", "urls": ["https://example.com/dup.zip"], "size": 3, "sha256": "{{Sha256}}", "format": "zip" },
+                { "rid": "win-x64", "backend": "bad backend", "urls": ["https://example.com/bad.zip"], "size": 4, "sha256": "{{Sha256}}", "format": "zip" }
+              ]
+            }
+          ]
+        }
+        """;
+
+        var result = ManifestParser.ParseRuntimes(json);
+
+        Assert.True(result.IsSuccess);
+        var packages = Assert.Single(result.Value!).Packages;
+        // 同一 (rid, backend) 只保留第一个；非法后端直接丢弃。
+        Assert.Equal(["cpu", "cuda-12.4"], packages.Select(package => package.Backend));
+        Assert.Equal(
+            ["https://example.com/cpu.zip", "https://example.com/cuda.zip"],
+            packages.Select(package => package.Urls[0]));
+    }
+
+    [Fact]
+    public void ParseRuntimes_ReadsCompanionLibraries()
+    {
+        var json = $$"""
+        {
+          "schemaVersion": 1,
+          "runtimes": [
+            {
+              "id": "llama-cpp",
+              "kind": "llama.cpp",
+              "version": "b12675",
+              "packages": [
+                {
+                  "rid": "win-x64",
+                  "backend": "cuda-12.4",
+                  "urls": ["https://example.com/llama-cuda.zip"],
+                  "size": 10,
+                  "sha256": "{{Sha256}}",
+                  "format": "zip",
+                  "libraries": [
+                    { "urls": ["https://example.com/cudart.zip"], "size": 5, "sha256": "{{Sha256}}", "format": "zip" },
+                    { "urls": ["https://example.com/broken.zip"], "size": 7, "sha256": "nope", "format": "zip" }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        var result = ManifestParser.ParseRuntimes(json);
+
+        Assert.True(result.IsSuccess);
+        var package = Assert.Single(Assert.Single(result.Value!).Packages);
+        var library = Assert.Single(package.Libraries);
+        Assert.Equal(["https://example.com/cudart.zip"], library.Urls);
+        Assert.Equal(15, package.TotalSize);
+    }
+
+    [Fact]
     public void ParseRuntimes_WithoutInstallablePackages_Fails()
     {
         var json = """
@@ -217,7 +289,28 @@ public sealed class RuntimeInstallTests
         Assert.True(runtimes.IsSuccess);
         var runtime = Assert.Single(runtimes.Value!);
         Assert.Equal("llama-cpp", runtime.Id);
-        Assert.Equal(6, runtime.Packages.Count);
+        Assert.Equal("b12675", runtime.Version);
+
+        // 只分发 x64：同一 RID 可以有多个后端变体（cpu / cuda / vulkan / rocm / sycl / openvino）。
+        Assert.All(runtime.Packages, package =>
+            Assert.True(package.Rid.EndsWith("-x64", StringComparison.Ordinal), package.Rid));
+        Assert.Equal(16, runtime.Packages.Count);
+        Assert.Equal(7, runtime.Packages.Count(package => package.Rid == "win-x64"));
+        Assert.Equal(8, runtime.Packages.Count(package => package.Rid == "linux-x64"));
+        Assert.Equal(16, runtime.Packages.Select(package => $"{package.Rid}/{package.Backend}").Distinct().Count());
+
+        // 每个 RID 的第一个是默认变体：Windows/Linux 是 CPU，macOS 官方构建自带 Metal。
+        Assert.Equal("cpu", runtime.Packages.First(package => package.Rid == "win-x64").Backend);
+        Assert.Equal("metal", runtime.Packages.Single(package => package.Rid == "osx-x64").Backend);
+
+        // CUDA 变体自带 cudart 运行库，安装时与主包合并到同一目录。
+        var cuda = runtime.Packages.First(package => package.Rid == "win-x64" && package.Backend == "cuda-12.4");
+        var cudart = Assert.Single(cuda.Libraries);
+        Assert.Contains("cudart-llama-", cudart.Urls[0], StringComparison.Ordinal);
+        Assert.Equal(cuda.Size + cudart.Size, cuda.TotalSize);
+        Assert.All(
+            runtime.Packages.Where(package => package.Backend.StartsWith("cuda", StringComparison.Ordinal)),
+            package => Assert.NotEmpty(package.Libraries));
 
         var engines = ManifestParser.ParseEngines(File.ReadAllText(Path.Combine(root, "catalog", "engines.json")));
         Assert.True(engines.IsSuccess);

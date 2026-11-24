@@ -412,12 +412,13 @@ public interface INativeDependencyProbe
 public sealed record NativeCapabilities(
     bool CpuOk,
     bool GpuAvailable,
-    string GpuBackend,          // DirectML / CoreML / CUDA / None
+    string GpuBackend,          // CUDA / Vulkan / Metal / Hip / None
     IReadOnlyList<string> MissingLibraries);
 ```
 
 - 引擎中心在启动后探测一次，结果缓存；GPU 不可用时引擎仍以 CPU 运行，并在引擎详情中标注“CPU 模式”。
 - 缺失原生库时，对应引擎显示“不可用”并给出安装提示（Linux 常见为 `libssl`、`libgomp`）。
+- `GpuAvailable` 的含义是「GPU 推理真的能跑」，要同时满足两件事：**运行时目录里有后端库**（`libggml-cuda.so` / `ggml-vulkan.dll` / `libggml-metal.dylib`）与**系统驱动就绪**。只看驱动会把「有显卡但装的是 CPU 版运行时」误报为可用——那种情况下 `-ngl` 不生效，用户只会觉得“开了 GPU 还是慢”。`GpuBackend` 在只有驱动、没有后端库时仍报告系统支持的后端，便于区分「差一个运行时包」与「没有显卡」。
 
 ### 6.11 `IUpdateService`
 
@@ -516,7 +517,7 @@ catalog/
 }
 ```
 
-`runtimes.json` 示例（`runtimes` 数组内含全部共享运行时，按 RID 分发）：
+`runtimes.json` 示例（`runtimes` 数组内含全部共享运行时，按 RID 分发；同一 RID 可用 `backend` 列出多个后端变体，装到同一目录，只保留一个）：
 
 ```json
 {
@@ -525,23 +526,48 @@ catalog/
     {
       "id": "llama-cpp",
       "kind": "llama.cpp",
-      "version": "b11960",
+      "version": "b12675",
       "packages": [
         {
           "rid": "win-x64",
+          "backend": "cpu",
           "urls": [
-            "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-win-cpu-x64.zip",
-            "https://mirror.example.com/llama.cpp/b11960/llama-b11960-bin-win-cpu-x64.zip"
+            "https://github.com/ggml-org/llama.cpp/releases/download/b12675/llama-b12675-bin-win-cpu-x64.zip",
+            "https://mirror.example.com/llama.cpp/b12675/llama-b12675-bin-win-cpu-x64.zip"
           ],
-          "size": 24407745,
-          "sha256": "73f9...",
+          "size": 25196352,
+          "sha256": "...",
           "format": "zip"
+        },
+        {
+          "rid": "win-x64",
+          "backend": "cuda-12.4",
+          "urls": [
+            "https://github.com/ggml-org/llama.cpp/releases/download/b12675/llama-b12675-bin-win-cuda-12.4-x64.zip"
+          ],
+          "size": 358131652,
+          "sha256": "...",
+          "format": "zip",
+          "libraries": [
+            {
+              "urls": [
+                "https://github.com/ggml-org/llama.cpp/releases/download/b12675/cudart-llama-bin-win-cuda-12.4-x64.zip"
+              ],
+              "size": 391443627,
+              "sha256": "...",
+              "format": "zip"
+            }
+          ]
         }
       ]
     }
   ]
 }
 ```
+
+> 当前清单只发 x64（`win-x64` / `linux-x64` / `osx-x64`）；`backend` 省略即 `cpu`，Windows/Linux 默认第一个变体是 CPU，macOS 官方构建自带 Metal（记作 `metal`）。同一 `(rid, backend)` 重复的条目只保留第一个。装哪个后端由「共享运行时」区块的下拉框决定，换后端即覆盖重装；界面显示的版本取自本地 `runtime.json`（实际安装/导入的构建号），而不是清单里的 `version`。
+>
+> `libraries` 是主包的附属包（目前是 CUDA 运行库 `cudart-llama-*`）：安装时按顺序下载、校验、解压并合并到主包目录，因此 `llama-server` 与 `cudart64_*.dll` / `libcudart.so.*` 始终同目录，无需用户手工摆放。导出包会把合并后的目录整体打包，导入端还原后同样自带运行库；界面上的体积是主包加附属包的合计。
 
 运行时包也可离线分发：「共享运行时」区块可把当前平台已安装的运行时导出为单个 zip（`glyphix-runtime.json` + `payload/...`，包内记录 `runtimeId / kind / version / rid` 与逐文件 `sha256`），对方拖入窗口或点「导入运行时包」即可还原。运行时按平台区分（各平台只是包名不同），导入时要求包内 `rid` 与当前平台一致，跨平台的包直接拒绝（`Runtime.Error.RidMismatch`）；导入与在线安装走同一条 staging → 校验 → 原子切换路径，不写下载缓存，`hideInstall` 构建下同样可用。
 
@@ -642,6 +668,9 @@ catalog/
 ### 7.5 平台可用性与降级
 
 - 引擎在某个 RID 上缺少运行时包时，引擎中心显示“当前平台不可用”，并给出“查看支持平台”链接。
+- **GPU 优先、CPU 兜底**：启动 llama-server 前探测运行时目录里的后端库与系统驱动，两者都就绪才把层全量卸载（`-ngl 999`）；否则用 `-ngl 0`。若 GPU 启动失败（驱动版本不匹配、显存不足、后端库缺依赖），同一个进程原地以 `-ngl 0` 重试一次，并把这个回退写进日志。
+- **GPU 版运行时由用户自行导入**：官方清单只提供 CPU 版运行时的下载地址，应用不下载、不安装 GPU 后端。用户把 GPU 版 llama.cpp 作为运行时包导入（或直接放进 `{数据目录}/tools/llama.cpp/{rid}/`）后，下次启动即被探测到。
+- `gpuLayers` 的优先级：模型 meta 显式写了就以它为准（写 `0` 即强制 CPU）；没写才走自动探测。
 - macOS 上 GPU 加速优先 CoreML/Metal；不可用时自动回退 CPU，并在引擎详情标注。
 - Linux 上 CUDA 需要用户自行安装驱动；应用只探测，不自动安装。
 - Windows arm64 上部分引擎可能只有 CPU 版本，需在清单中标注 `runtimeKinds` 或包级 `runtime`。

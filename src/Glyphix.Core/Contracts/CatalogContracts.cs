@@ -48,7 +48,20 @@ public interface IRuntimeInstallService
 {
     Task<ModelInstallState> GetStateAsync(string runtimeId, CancellationToken token);
 
+    /// <summary>按后端变体查询安装状态（<paramref name="backend"/> 为空表示清单里的默认变体）。</summary>
+    Task<ModelInstallState> GetStateAsync(string runtimeId, string? backend, CancellationToken token);
+
+    /// <summary>读取本地 runtime.json：真实安装的版本/后端以它为准，未安装返回 null。</summary>
+    Task<RuntimeInstallInfo?> GetInstalledAsync(string runtimeId, CancellationToken token);
+
     Task InstallAsync(string runtimeId, IProgress<ModelInstallProgress>? progress, CancellationToken token);
+
+    /// <summary>安装指定后端变体（同一 RID 只保留一份，换变体即覆盖重装）。</summary>
+    Task InstallAsync(
+        string runtimeId,
+        string? backend,
+        IProgress<ModelInstallProgress>? progress,
+        CancellationToken token);
 
     Task UninstallAsync(string runtimeId, CancellationToken token);
 

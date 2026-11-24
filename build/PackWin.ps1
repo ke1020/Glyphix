@@ -16,6 +16,10 @@
 .PARAMETER Version
   覆盖版本号，默认取 Directory.Build.props 的 <Version>。只用于产物文件名。
 
+.PARAMETER Name
+  产物文件名前缀，默认 Glyphix（可简写 -n）。只改 zip 名字，zip 内的顶层目录仍是
+  Glyphix\，可执行文件仍是 Glyphix.exe。
+
 .PARAMETER Edition
   cn（默认，清单里的国内镜像优先）/ intl（国际版，去掉 hf-mirror.com 镜像，文件名带 _intl）。
 
@@ -39,6 +43,11 @@
     llama.cpp/win-x64          显式 rid，必须与 -Runtime 一致
   * 或不传表示全部。
 
+.PARAMETER Variant
+  cpu / gpu 版本标识，只影响产物文件名与一致性检查。声明 gpu 时要求随包运行时确实含
+  GPU 后端库（ggml-cuda.dll / ggml-vulkan.dll 等），否则直接失败。
+  推理实际走 GPU 还是 CPU 由应用启动时探测决定，与标识无关。
+
 .PARAMETER SkipPublish
   复用已有暂存目录，只重新压缩（换素材/调文案时省一次 publish）。
 
@@ -60,6 +69,10 @@
 .EXAMPLE
   # ARM64 国际版
   pwsh build/PackWin.ps1 -Runtime win-arm64 -Edition intl
+
+.EXAMPLE
+  # 自定义产物文件名前缀（zip 名字变，解压后仍是 Glyphix\Glyphix.exe）
+  pwsh build/PackWin.ps1 -n Glyphix-Nightly
 #>
 [CmdletBinding()]
 param(
@@ -69,6 +82,10 @@ param(
     [string]$Configuration = 'Release',
 
     [string]$Version,
+
+    [Alias('n')]
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9._-]*$')]
+    [string]$Name = 'Glyphix',
 
     [ValidateSet('cn', 'intl')]
     [string]$Edition = 'cn',
@@ -80,6 +97,9 @@ param(
     [string[]]$Models,
 
     [string[]]$Runtimes,
+
+    [ValidateSet('cpu', 'gpu')]
+    [string]$Variant,
 
     [switch]$SkipPublish,
 
@@ -169,6 +189,35 @@ try {
         }
     }
 
+    # 3.1) 标识与内容一致：标了 gpu 就必须真的带 GPU 版运行时，否则发出去会误导用户
+    #      （应用启动时会探测出 CPU 版，-ngl 不生效，用户只会觉得「标了 GPU 还是慢」）。
+    if ($Variant) {
+        $gpuLibs = @()
+        if (Test-Path $runtimeTarget) {
+            $gpuLibs = @(Get-ChildItem -Path $runtimeTarget -Recurse -File -ErrorAction SilentlyContinue |
+                Where-Object {
+                    $_.Name -like 'libggml-cuda*' -or $_.Name -eq 'ggml-cuda.dll' -or
+                    $_.Name -like 'libggml-vulkan*' -or $_.Name -eq 'ggml-vulkan.dll' -or
+                    $_.Name -eq 'ggml-metal.metal' -or $_.Name -like 'libggml-hip*'
+                })
+        }
+
+        if ($Variant -eq 'gpu') {
+            if ($runtimeResult.Count -eq 0) {
+                Write-Warning '标识为 gpu 但未随包运行时；GPU 版需用户自行导入，导入后启动即启用'
+            }
+            elseif ($gpuLibs.Count -eq 0) {
+                throw "标识为 gpu，但随包的运行时是 CPU 版（找不到 ggml-cuda.dll / ggml-vulkan.dll 等后端库）：$runtimeTarget`n改用 GPU 版运行时素材，或去掉 -Variant gpu。"
+            }
+            else {
+                Write-Host "  标识 gpu：随包运行时含 GPU 后端库（$($gpuLibs[0].Name)）" -ForegroundColor DarkGray
+            }
+        }
+        elseif ($gpuLibs.Count -gt 0) {
+            Write-Warning "标识为 cpu，但随包运行时含 GPU 后端库（$($gpuLibs[0].Name)）；应用启动时仍会探测并优先用 GPU"
+        }
+    }
+
     # 4) 精简：调试符号与调试器组件不进绿色包（libSkiaSharp.pdb 等合计上百 MB）
     if ($KeepDebugSymbols) {
         Write-Host '== 精简：已跳过（-KeepDebugSymbols）==' -ForegroundColor Yellow
@@ -190,15 +239,20 @@ try {
     }
 
     # 5) 压缩：zip 内只保留顶层 Glyphix/ 目录，解压不会散一地
-    Write-Host '== 打包绿色版 zip ==' -ForegroundColor Cyan
+    $variantLabel = if ($Variant) { $Variant } else { '未声明' }
+    Write-Host "== 打包绿色版 zip（标识 $variantLabel，名称 $Name）==" -ForegroundColor Cyan
     if (-not ('System.IO.Compression.ZipFile' -as [type])) {
         Add-Type -AssemblyName System.IO.Compression.FileSystem
     }
 
     New-Item -ItemType Directory -Path $outputDir -Force | Out-Null
     $editionSuffix = if ($Edition -eq 'intl') { '_intl' } else { '' }
-    $zipPath = Join-Path $outputDir ("Glyphix_{0}_{1}_portable{2}.zip" -f $Version, $Runtime, $editionSuffix)
+    $variantSuffix = if ($Variant) { "_$Variant" } else { '' }
+    $zipPath = Join-Path $outputDir ("{0}_{1}_{2}_portable{3}{4}.zip" -f $Name, $Version, $Runtime, $editionSuffix, $variantSuffix)
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+    if ($Name -ne 'Glyphix') {
+        Write-Host '  提示：-n 只改 zip 文件名，解压后仍是 Glyphix\Glyphix.exe' -ForegroundColor DarkGray
+    }
 
     [System.IO.Compression.ZipFile]::CreateFromDirectory(
         $pkgRoot,

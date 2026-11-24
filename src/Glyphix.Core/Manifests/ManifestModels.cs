@@ -75,9 +75,25 @@ public sealed record RuntimeComponentManifest(
 /// <summary>
 /// 运行时包清单项：<c>format</c> 支持 <c>zip</c> / <c>tar.gz</c>；
 /// <c>urls</c> 按顺序给出同一包的主地址与备用地址。
+/// 同一 <c>rid</c> 可以有多个 <c>backend</c> 变体，安装时只保留一个。
 /// </summary>
 public sealed record RuntimePackageManifest(
     string Rid,
+    IReadOnlyList<string> Urls,
+    long Size,
+    string Sha256,
+    string Format,
+    string Backend = "cpu")
+{
+    /// <summary>附属包（如 CUDA 运行库 cudart）：与主包解压合并到同一目录。</summary>
+    public IReadOnlyList<RuntimePackageLibraryManifest> Libraries { get; init; } = [];
+
+    /// <summary>含附属包的下载总量。</summary>
+    public long TotalSize => Size + Libraries.Sum(library => library.Size);
+}
+
+/// <summary>运行时附属包清单项：<c>libraries</c> 数组里的一个下载源（与主包同样支持 zip / tar.gz）。</summary>
+public sealed record RuntimePackageLibraryManifest(
     IReadOnlyList<string> Urls,
     long Size,
     string Sha256,
