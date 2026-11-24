@@ -904,10 +904,43 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         if (string.Equals(format, "tar.gz", StringComparison.OrdinalIgnoreCase))
         {
             ExtractTarGz(packagePath, destination);
+        }
+        else
+        {
+            ZipFile.ExtractToDirectory(packagePath, destination, overwriteFiles: true);
+        }
+
+        FlattenSingleRoot(destination);
+    }
+
+    /// <summary>
+    /// 去掉发行包自带的一层根目录：llama.cpp 官方包都是 <c>llama-bXXXX/{llama-server, *.so}</c>，
+    /// 直接解压会让运行时目录多一层，二进制与服务端库彼此分离，启动时报找不到 .so。
+    /// 仅在「解压结果恰好只有一个子目录、没有其他文件」时上移，正常布局不受影响。
+    /// </summary>
+    private static void FlattenSingleRoot(string destination)
+    {
+        var entries = Directory.EnumerateFileSystemEntries(destination).ToList();
+        if (entries.Count != 1 || !Directory.Exists(entries[0]))
+        {
             return;
         }
 
-        ZipFile.ExtractToDirectory(packagePath, destination, overwriteFiles: true);
+        var root = entries[0];
+        foreach (var entry in Directory.EnumerateFileSystemEntries(root).ToList())
+        {
+            var target = Path.Combine(destination, Path.GetFileName(entry));
+            if (Directory.Exists(entry))
+            {
+                Directory.Move(entry, target);
+            }
+            else
+            {
+                File.Move(entry, target);
+            }
+        }
+
+        Directory.Delete(root, recursive: true);
     }
 
     /// <summary>

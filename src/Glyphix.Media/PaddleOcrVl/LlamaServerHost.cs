@@ -63,6 +63,18 @@ internal sealed class LlamaServerHost : IAsyncDisposable
             startInfo.WorkingDirectory = workingDirectory;
         }
 
+        // Linux：llama.cpp 的发行包没写 $ORIGIN 的 RPATH，.so 放在二进制旁边（或 lib/ 子目录）也加载不到，
+        // 报 “error while loading shared libraries”。这里把二进制目录与含 .so 的子目录前置进 LD_LIBRARY_PATH，
+        // 用户装完就能直接用，不需要 patchelf 或手工设环境变量。
+        if (OperatingSystem.IsLinux() && !string.IsNullOrEmpty(workingDirectory))
+        {
+            var libraryPath = string.Join(':', CollectLibraryDirectories(workingDirectory));
+            var existing = startInfo.Environment.TryGetValue("LD_LIBRARY_PATH", out var value) ? value : null;
+            startInfo.Environment["LD_LIBRARY_PATH"] = string.IsNullOrEmpty(existing)
+                ? libraryPath
+                : $"{libraryPath}:{existing}";
+        }
+
         foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
@@ -71,11 +83,17 @@ internal sealed class LlamaServerHost : IAsyncDisposable
         Process process;
         try
         {
+            logger.LogInformation(
+                "启动 llama-server：{Path}（端口 {Port}，工作目录 {WorkingDirectory}）",
+                executablePath,
+                port,
+                workingDirectory ?? "—");
             process = Process.Start(startInfo)
                       ?? throw new OcrEngineException("Engine.Error.LlamaServerStart", detail: executablePath);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
         {
+            logger.LogError(ex, "llama-server 启动失败：{Path}", executablePath);
             throw new OcrEngineException("Engine.Error.LlamaServerStart", detail: $"{executablePath}: {ex.Message}");
         }
 
@@ -95,8 +113,15 @@ internal sealed class LlamaServerHost : IAsyncDisposable
 
             if (_process.HasExited)
             {
+                var exitCode = TryGetExitCode();
+                var tail = ErrorTail();
+
+                // stderr 平时只在 Debug 级，出问题必须落到默认日志里，否则用户只能看到「启动失败」。
+                _logger.LogError(
+                    "llama-server 启动后立即退出（退出码 {ExitCode}）：{Detail}", exitCode, tail);
+
                 await DisposeAsync().ConfigureAwait(false);
-                throw new OcrEngineException("Engine.Error.LlamaServerStart", detail: ErrorTail());
+                throw new OcrEngineException("Engine.Error.LlamaServerStart", detail: tail);
             }
 
             try
@@ -122,8 +147,11 @@ internal sealed class LlamaServerHost : IAsyncDisposable
             await Task.Delay(ProbeIntervalMilliseconds, token).ConfigureAwait(false);
         }
 
+        var timeoutTail = ErrorTail();
+        _logger.LogWarning("llama-server 未在 {Timeout} 内就绪：{Detail}", timeout, timeoutTail);
+
         await DisposeAsync().ConfigureAwait(false);
-        throw new OcrEngineException("Engine.Error.LlamaServerTimeout", detail: ErrorTail());
+        throw new OcrEngineException("Engine.Error.LlamaServerTimeout", detail: timeoutTail);
     }
 
     private void Pump(StreamReader reader, bool logAsError, CancellationToken token)
@@ -167,6 +195,18 @@ internal sealed class LlamaServerHost : IAsyncDisposable
     private string ErrorTail() =>
         _errorTail.IsEmpty ? "llama-server 未输出错误信息" : string.Join(" | ", _errorTail);
 
+    private int TryGetExitCode()
+    {
+        try
+        {
+            return _process.ExitCode;
+        }
+        catch (InvalidOperationException)
+        {
+            return -1;
+        }
+    }
+
     private static int FindFreePort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
@@ -174,6 +214,46 @@ internal sealed class LlamaServerHost : IAsyncDisposable
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
         return port;
+    }
+
+    /// <summary>
+    /// Linux 下的库搜索路径：二进制所在目录 + 其下直接包含 <c>*.so*</c> 的子目录
+    /// （不同发行包把库和可执行文件放一起或放在 <c>lib/</c>，两种都要能跑）。
+    /// </summary>
+    private static IEnumerable<string> CollectLibraryDirectories(string executableDirectory)
+    {
+        yield return executableDirectory;
+
+        List<string> subdirectories;
+        try
+        {
+            subdirectories = Directory
+                .EnumerateDirectories(executableDirectory, "*", SearchOption.AllDirectories)
+                .Take(16)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            yield break;
+        }
+
+        foreach (var directory in subdirectories)
+        {
+            bool hasLibrary;
+            try
+            {
+                hasLibrary = Directory.EnumerateFiles(directory, "*.so*").Any();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                continue;
+            }
+
+            if (hasLibrary)
+            {
+                yield return directory;
+            }
+        }
     }
 
     public async ValueTask DisposeAsync()

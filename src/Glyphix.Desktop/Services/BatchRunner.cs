@@ -153,7 +153,16 @@ public sealed class BatchRunner : IBatchRunner
         }
         catch (OcrEngineException ex)
         {
-            _logger.LogWarning("识别失败：{Path} 原因 {Key}", input.SourcePath, ex.MessageKey);
+            // MessageKey 之外还带着排障细节（比如 llama-server 的 stderr 末尾），别丢。
+            var detail = string.Equals(ex.Message, ex.MessageKey, StringComparison.Ordinal) ? null : ex.Message;
+            if (detail is null)
+            {
+                _logger.LogWarning("识别失败：{Path} 原因 {Key}", input.SourcePath, ex.MessageKey);
+            }
+            else
+            {
+                _logger.LogWarning("识别失败：{Path} 原因 {Key}：{Detail}", input.SourcePath, ex.MessageKey, detail);
+            }
             progress?.Report(new BatchProgress(
                 taskId, BatchItemState.Failed, 0, null, ex.ErrorCode, ex.MessageKey));
         }
