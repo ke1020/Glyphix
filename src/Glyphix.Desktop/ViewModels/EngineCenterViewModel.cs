@@ -139,7 +139,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
     /// <summary>导入他人分发的模型包或运行时包（zip），按包内清单自动分流。</summary>
     public IAsyncRelayCommand ImportPackageCommand { get; }
 
-    /// <summary>只导入运行时包（共享运行时区块的入口，不受 hideInstall 影响）。</summary>
+    /// <summary>只导入运行时包（共享运行时区块的入口，不受 enableInstall 影响）。</summary>
     public IAsyncRelayCommand ImportRuntimeCommand { get; }
 
     /// <summary>在系统浏览器打开全局配置里指定的模型包下载地址列表。</summary>
@@ -250,7 +250,7 @@ public sealed class EngineCenterViewModel : ViewModelBase
 
     /// <summary>
     /// 下载源提示首段：允许在线安装时说明模型与运行时的实际来源（国内版镜像优先、国际版官方源）、
-    /// 也可导入离线包；部署方关闭在线安装（<c>hideInstall</c>）时只提示按需导入离线包，
+    /// 也可导入离线包；部署方关闭在线安装（<c>enableInstall: false</c>）时只提示按需导入离线包，
     /// 且作为整句的开头与链接同排。
     /// </summary>
     public string ProxyNoticeHead => L(NoticeHeadKey);
@@ -285,13 +285,13 @@ public sealed class EngineCenterViewModel : ViewModelBase
     public bool HasNoModelPackagesLink => !HasModelPackagesLink;
 
     /// <summary>
-    /// 是否允许在线安装：<c>features.hideInstall</c> 为 true 时隐藏安装/更新入口
+    /// 是否允许在线安装：<c>features.enableInstall</c> 为 false 时隐藏安装/更新入口
     /// 与代理设置跳转，只保留导入离线包（模型包 / 运行时包）与导出。
     /// </summary>
-    public bool InstallAllowed => !_appConfig.Current.Features.HideInstall;
+    public bool InstallAllowed => _appConfig.Current.Features.EnableInstall;
 
     /// <summary>
-    /// 仅导入模式（<c>hideInstall</c>）：提示条首句并进链接所在的一行，
+    /// 仅导入模式（<c>enableInstall: false</c>）：提示条首句并进链接所在的一行，
     /// 整条提示按单行展示；XAML 里用显式属性，避免依赖绑定取反。
     /// </summary>
     public bool ImportOnly => !InstallAllowed;

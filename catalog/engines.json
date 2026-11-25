@@ -24,7 +24,6 @@
       ],
       "models": [
         "minicpm-ocr-1-0-q4km",
-        "minicpm-ocr-1-0-q5km",
         "minicpm-ocr-1-0-q6k",
         "minicpm-ocr-1-0-q8",
         "minicpm-ocr-1-0-f16"
@@ -61,10 +60,8 @@
       ],
       "models": [
         "paddleocr-vl-16-gguf-q4km",
-        "paddleocr-vl-16-gguf-q5km",
         "paddleocr-vl-16-gguf-q6k",
         "paddleocr-vl-16-gguf-q8",
-        "paddleocr-vl-16-gguf-iq4xs",
         "paddleocr-vl-16-gguf"
       ],
       "defaults": {
@@ -129,7 +126,6 @@
       ],
       "models": [
         "xiaomi-ocr-0-gguf-q4km",
-        "xiaomi-ocr-0-gguf-q5km",
         "xiaomi-ocr-0-gguf-q6k",
         "xiaomi-ocr-0-gguf-bf16"
       ],

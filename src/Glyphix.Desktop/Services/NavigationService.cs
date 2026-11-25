@@ -7,6 +7,7 @@ public static class NavigationPages
     public const string AiModels = "ai-models";
     public const string Log = "log";
     public const string Settings = "settings";
+    public const string About = "about";
 }
 
 /// <summary>

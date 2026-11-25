@@ -40,6 +40,9 @@
     <DataTemplate DataType="vm:SettingsViewModel">
       <pages:SettingsPage />
     </DataTemplate>
+    <DataTemplate DataType="vm:AboutViewModel">
+      <pages:AboutPage />
+    </DataTemplate>
     <DataTemplate DataType="vm:OverrideDialogViewModel">
       <pages:OverrideDialogView />
     </DataTemplate>

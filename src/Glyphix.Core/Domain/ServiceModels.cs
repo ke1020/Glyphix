@@ -46,7 +46,7 @@ public sealed record ExportResult(
     string? ErrorCode,
     string? ErrorMessageKey);
 
-/// <summary>更新检查结果；不可用平台返回 NotSupported 而不是抛异常。</summary>
+/// <summary>更新检查结果；未配置清单或请求失败用 <c>MessageKey</c> 表达，不抛异常。</summary>
 public sealed record UpdateCheckResult(
     bool IsSupported,
     string? LatestVersion,

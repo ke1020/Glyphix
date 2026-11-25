@@ -12,7 +12,17 @@ public enum ToastLevel
     Error
 }
 
-public sealed record ToastMessage(Guid Id, string Text, ToastLevel Level);
+/// <summary>一条待显示的提示；级别只用于选择配色（成功绿 / 错误红 / 警告黄 / 提示蓝）。</summary>
+public sealed record ToastMessage(Guid Id, string Text, ToastLevel Level)
+{
+    public bool IsInfo => Level == ToastLevel.Info;
+
+    public bool IsSuccess => Level == ToastLevel.Success;
+
+    public bool IsWarning => Level == ToastLevel.Warning;
+
+    public bool IsError => Level == ToastLevel.Error;
+}
 
 /// <summary>
 /// 一条瞬时反馈通道。<see cref="IToastService"/> 自身是主窗口通道，

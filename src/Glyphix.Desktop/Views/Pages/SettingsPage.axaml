@@ -110,6 +110,14 @@
               </StackPanel>
             </Grid>
 
+            <!-- 说明紧贴输入项：先讲怎么填，出错时再显示错误 -->
+            <Border Classes="notice">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding ProxyNotice}" TextWrapping="Wrap" />
+              </Grid>
+            </Border>
+
             <!-- 图标 + 文本用 Grid 而不是横向 StackPanel：StackPanel 给子项无限宽，长文本不会换行 -->
             <Border Classes="notice danger" IsVisible="{Binding HasProxyError}">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -125,13 +133,6 @@
                 <Button Classes="sm" Content="{Binding ResetProxyLabel}" Command="{Binding ResetProxyCommand}" />
               </StackPanel>
             </Grid>
-
-            <Border Classes="notice">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
-                <TextBlock Grid.Column="1" Text="{Binding ProxyNotice}" TextWrapping="Wrap" />
-              </Grid>
-            </Border>
           </StackPanel>
         </Border>
 
@@ -227,11 +228,16 @@
             </Grid>
 
             <Grid ColumnDefinitions="96,*" ColumnSpacing="12" MinHeight="32">
-              <Button Grid.Column="1" Classes="sm" Content="{Binding CheckNowLabel}"
-                      Command="{Binding CheckUpdateCommand}" HorizontalAlignment="Right" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                <!-- 清单里有新版本下载地址时才出现：直接打开安装包 / 下载页 -->
+                <Button Classes="primary sm" Content="{Binding DownloadUpdateLabel}"
+                        Command="{Binding OpenDownloadCommand}" IsVisible="{Binding HasUpdateDownload}" />
+                <Button Classes="sm" Content="{Binding CheckNowLabel}"
+                        Command="{Binding CheckUpdateCommand}" />
+              </StackPanel>
             </Grid>
 
-            <Border Classes="notice">
+            <Border Classes="notice" IsVisible="{Binding HasUpdateStatus}">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                 <icons:SymbolIcon Symbol="Info" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0" />
                 <TextBlock Grid.Column="1" Text="{Binding UpdateStatus}" TextWrapping="Wrap" />

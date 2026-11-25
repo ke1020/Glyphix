@@ -140,7 +140,7 @@
                   <TextBlock Text="{Binding RuntimesHeader}" Classes="card-title" />
                   <TextBlock Text="{Binding RuntimesHint}" Classes="stat-caption" TextWrapping="Wrap" />
                 </StackPanel>
-                <!-- 运行时包导入：与在线安装解耦，hideInstall 构建下也能用 -->
+                <!-- 运行时包导入：与在线安装解耦，enableInstall=false 时也能用 -->
                 <Button Grid.Column="1" Classes="link" Content="{Binding ImportRuntimeLabel}"
                         Command="{Binding ImportRuntimeCommand}" ToolTip.Tip="{Binding ImportRuntimeTooltip}"
                         VerticalAlignment="Top" />
@@ -301,7 +301,7 @@
           </Border>
 
           <!--
-            下载源提示：仅导入（hideInstall）构建下，首句与「[模型包下载地址列表] + 获取……」同排，整体单行显示；
+            下载源提示：仅导入（enableInstall=false）构建下，首句与「[模型包下载地址列表] + 获取……」同排，整体单行显示；
             在线安装构建的首句较长（还带代理说明），独占一行并自动换行。
             地址来自全局配置 appconfig.json：配置了就渲染成链接，没配置则同一短语按普通文案展示。
           -->
@@ -317,10 +317,15 @@
                   <TextBlock Text="{Binding ProxyNoticeLead}" Classes="hint" VerticalAlignment="Center" />
                   <TextBlock Text="{Binding ModelPackagesLinkText}" Classes="hint" VerticalAlignment="Center"
                              Margin="4,0" IsVisible="{Binding HasNoModelPackagesLink}" />
-                  <Button Classes="link" Content="{Binding ModelPackagesLinkText}"
+                  <Button Classes="link"
                           VerticalAlignment="Center" Margin="4,0"
                           IsVisible="{Binding HasModelPackagesLink}"
-                          Command="{Binding OpenModelPackagesCommand}" />
+                          Command="{Binding OpenModelPackagesCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <TextBlock Text="{Binding ModelPackagesLinkText}" VerticalAlignment="Center" />
+                      <icons:SymbolIcon Symbol="Open" FontSize="10.5" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
                   <TextBlock Text="{Binding ProxyNoticeTail}" Classes="hint" VerticalAlignment="Center" />
                 </WrapPanel>
               </StackPanel>

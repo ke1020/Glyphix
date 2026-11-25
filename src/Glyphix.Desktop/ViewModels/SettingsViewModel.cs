@@ -48,6 +48,7 @@ public sealed class SettingsViewModel : ViewModelBase
     private bool _checkUpdatesOnStartup = true;
     private bool _debugMode;
     private string _updateStatus = string.Empty;
+    private string? _updateDownloadUrl;
 
     public SettingsViewModel(
         ISettingsStore settings,
@@ -80,7 +81,8 @@ public sealed class SettingsViewModel : ViewModelBase
         OpenModelDirectoryCommand = new AsyncRelayCommand(() => OpenFolderAsync(_paths.ModelDirectory));
         OpenLogDirectoryCommand = new AsyncRelayCommand(() => OpenFolderAsync(_paths.LogDirectory));
         OpenRuntimeDirectoryCommand = new AsyncRelayCommand(OpenRuntimeDirectoryAsync);
-        CheckUpdateCommand = new AsyncRelayCommand(CheckUpdateAsync);
+        CheckUpdateCommand = new AsyncRelayCommand(() => CheckUpdateAsync(force: true));
+        OpenDownloadCommand = new AsyncRelayCommand(OpenDownloadAsync);
         ResetProxyCommand = new RelayCommand(ResetProxy);
 
         BuildOptions();
@@ -121,6 +123,9 @@ public sealed class SettingsViewModel : ViewModelBase
     public IAsyncRelayCommand OpenRuntimeDirectoryCommand { get; }
 
     public IAsyncRelayCommand CheckUpdateCommand { get; }
+
+    /// <summary>打开清单里给出的新版本下载地址；没有地址时按钮不显示。</summary>
+    public IAsyncRelayCommand OpenDownloadCommand { get; }
 
     public IRelayCommand ResetProxyCommand { get; }
 
@@ -167,6 +172,8 @@ public sealed class SettingsViewModel : ViewModelBase
     public string ResetProxyLabel => L("Settings.Proxy.Reset");
 
     public string CheckNowLabel => L("Settings.Update.CheckNow");
+
+    public string DownloadUpdateLabel => L("Settings.Update.Download");
 
     public string ProxyHostPlaceholder => L("Settings.Proxy.HostPlaceholder");
 
@@ -424,8 +431,31 @@ public sealed class SettingsViewModel : ViewModelBase
     public string UpdateStatus
     {
         get => _updateStatus;
-        private set => SetProperty(ref _updateStatus, value);
+        private set
+        {
+            if (SetProperty(ref _updateStatus, value))
+            {
+                OnPropertyChanged(nameof(HasUpdateStatus));
+            }
+        }
     }
+
+    public bool HasUpdateStatus => _updateStatus.Length > 0;
+
+    /// <summary>清单里的新版本下载地址；检查失败或已是最新时为空。</summary>
+    public string? UpdateDownloadUrl
+    {
+        get => _updateDownloadUrl;
+        private set
+        {
+            if (SetProperty(ref _updateDownloadUrl, value))
+            {
+                OnPropertyChanged(nameof(HasUpdateDownload));
+            }
+        }
+    }
+
+    public bool HasUpdateDownload => !string.IsNullOrEmpty(_updateDownloadUrl);
 
     public async Task InitializeAsync(CancellationToken token)
     {
@@ -436,7 +466,8 @@ public sealed class SettingsViewModel : ViewModelBase
 
         if (Settings.CheckUpdatesOnStartup)
         {
-            await CheckUpdateAsync().ConfigureAwait(true);
+            // 后台静默检查：清单不可达（未部署 / 断网）不能拖慢启动与「就绪」日志。
+            _ = CheckUpdateAsync(force: false);
         }
     }
 
@@ -555,13 +586,24 @@ public sealed class SettingsViewModel : ViewModelBase
         }
     }
 
-    private async Task CheckUpdateAsync()
+    private async Task CheckUpdateAsync(bool force)
     {
         try
         {
-            var result = await _update.CheckAsync(CancellationToken.None).ConfigureAwait(true);
-            UpdateStatus = result.IsNewer && result.LatestVersion is { Length: > 0 }
-                ? F("Settings.Update.Available", result.LatestVersion)
+            var result = await _update.CheckAsync(force, CancellationToken.None).ConfigureAwait(true);
+
+            // 静默检查失败（未部署、断网、清单损坏）只记日志，不在启动时弹「检查失败」。
+            if (!force && result.MessageKey is { Length: > 0 })
+            {
+                _logger.LogInformation("静默更新检查未完成：{Key}", result.MessageKey);
+                return;
+            }
+
+            // 只有「确实有新版本」才暴露下载入口：失败/已是最新时旧地址必须清掉。
+            var isAvailable = result.IsNewer && result.LatestVersion is { Length: > 0 };
+            UpdateDownloadUrl = isAvailable ? result.DownloadUrl : null;
+            UpdateStatus = isAvailable
+                ? F("Settings.Update.Available", result.LatestVersion!)
                 : result.MessageKey is { Length: > 0 }
                     ? L(result.MessageKey)
                     : L("Settings.Update.UpToDate");
@@ -571,7 +613,26 @@ public sealed class SettingsViewModel : ViewModelBase
         catch (Exception ex) when (ex is InvalidOperationException or IOException)
         {
             _logger.LogWarning(ex, "检查更新失败");
+            if (!force)
+            {
+                return;
+            }
+
             UpdateStatus = L("Settings.Update.Failed");
+            UpdateDownloadUrl = null;
+        }
+    }
+
+    private async Task OpenDownloadAsync()
+    {
+        if (UpdateDownloadUrl is not { Length: > 0 } url)
+        {
+            return;
+        }
+
+        if (!await _shell.OpenUrlAsync(url).ConfigureAwait(true))
+        {
+            _toast.Show("Toast.OpenLinkFailed", ToastLevel.Error);
         }
     }
 

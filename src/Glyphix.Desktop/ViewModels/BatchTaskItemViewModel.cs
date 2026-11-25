@@ -22,6 +22,7 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     private bool _isOverrideEnabled = true;
     private bool _aiEnabled;
     private bool _aiToggleEnabled = true;
+    private bool _isAiAvailable = true;
     private OcrResult? _result;
     private ResultRecord? _record;
     private OcrParameterOverride? _parameterOverride;
@@ -234,6 +235,13 @@ public sealed class BatchTaskItemViewModel : ViewModelBase
     {
         get => _aiToggleEnabled;
         set => SetProperty(ref _aiToggleEnabled, value);
+    }
+
+    /// <summary>全局配置关闭校对（<c>features.enableAi</c>）时整列隐藏，界面不可见。</summary>
+    public bool IsAiAvailable
+    {
+        get => _isAiAvailable;
+        set => SetProperty(ref _isAiAvailable, value);
     }
 
     public string AiTip => L("Batch.Ai.Toggle");

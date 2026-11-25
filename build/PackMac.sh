@@ -262,7 +262,9 @@ rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources"
 cp -a "$PUBLISH_DIR/." "$APP_DIR/Contents/MacOS/"
 
+COPYRIGHT="Copyright © $(date +%Y) koudingke"
 sed -e "s|__VERSION__|$VERSION|g" -e "s|__BUNDLE_ID__|$BUNDLE_ID|g" \
+  -e "s|__COPYRIGHT__|$COPYRIGHT|g" \
   "$INFO_PLIST" > "$APP_DIR/Contents/Info.plist"
 printf 'APPL????' > "$APP_DIR/Contents/PkgInfo"
 
@@ -273,6 +275,19 @@ else
   echo "  警告：缺少 $ICNS"
   echo "        先在任意平台运行 dotnet run build/IconGen.cs 生成并入库（macOS 出包不依赖 SkiaSharp）"
 fi
+
+# 许可与第三方声明按 Apple 约定放 Contents/Resources（可执行目录只放程序与其依赖）
+mkdir -p "$APP_DIR/Contents/Resources/licenses"
+for doc in LICENSE NOTICE THIRD-PARTY-NOTICES.md; do
+  if [[ -f "$APP_DIR/Contents/MacOS/$doc" ]]; then
+    mv "$APP_DIR/Contents/MacOS/$doc" "$APP_DIR/Contents/Resources/"
+  fi
+done
+if [[ -d "$APP_DIR/Contents/MacOS/licenses" ]]; then
+  cp -a "$APP_DIR/Contents/MacOS/licenses/." "$APP_DIR/Contents/Resources/licenses/"
+  rm -rf "$APP_DIR/Contents/MacOS/licenses"
+fi
+echo "  已附带许可文件：Contents/Resources/{LICENSE,NOTICE,THIRD-PARTY-NOTICES.md,licenses/}"
 
 chmod +x "$APP_DIR/Contents/MacOS/Glyphix"
 # 让 Finder/LaunchServices 重新读取新图标（只影响本机）。

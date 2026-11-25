@@ -14,6 +14,7 @@ namespace Glyphix.Desktop.ViewModels;
 public sealed class MainViewModel : ViewModelBase
 {
     private readonly IToastService _toast;
+    private readonly IAppConfigStore _appConfig;
     private readonly Dictionary<string, ViewModelBase> _pages;
     private NavItemViewModel? _selectedNav;
     private ViewModelBase? _currentPage;
@@ -27,13 +28,16 @@ public sealed class MainViewModel : ViewModelBase
         AiModelsViewModel aiModels,
         TaskLogViewModel taskLog,
         SettingsViewModel settings,
+        AboutViewModel about,
         NavigationService navigation,
         IResultWindowService resultWindows,
         IToastService toast,
+        IAppConfigStore appConfig,
         ILocalizer localizer)
         : base(localizer)
     {
         _toast = toast;
+        _appConfig = appConfig;
         Toasts = toast.Messages;
         DismissToastCommand = new RelayCommand<ToastMessage>(message =>
         {
@@ -51,19 +55,28 @@ public sealed class MainViewModel : ViewModelBase
         {
             [NavigationPages.Engine] = engineCenter,
             [NavigationPages.Batch] = batch,
-            [NavigationPages.AiModels] = aiModels,
             [NavigationPages.Log] = taskLog,
-            [NavigationPages.Settings] = settings
+            [NavigationPages.Settings] = settings,
+            [NavigationPages.About] = about
         };
 
         NavItems =
         [
             new NavItemViewModel(NavigationPages.Batch, "Nav.Batch", FluentIcons.Common.Symbol.TaskListSquare, localizer, () => NavigateTo(NavigationPages.Batch)),
             new NavItemViewModel(NavigationPages.Engine, "Nav.Engine", FluentIcons.Common.Symbol.Engine, localizer, () => NavigateTo(NavigationPages.Engine)),
-            new NavItemViewModel(NavigationPages.AiModels, "Nav.AiModels", FluentIcons.Common.Symbol.BoxMultiple, localizer, () => NavigateTo(NavigationPages.AiModels)),
             new NavItemViewModel(NavigationPages.Log, "Nav.Log", FluentIcons.Common.Symbol.TextBulletListSquare, localizer, () => NavigateTo(NavigationPages.Log)),
-            new NavItemViewModel(NavigationPages.Settings, "Nav.Settings", FluentIcons.Common.Symbol.Settings, localizer, () => NavigateTo(NavigationPages.Settings))
+            new NavItemViewModel(NavigationPages.Settings, "Nav.Settings", FluentIcons.Common.Symbol.Settings, localizer, () => NavigateTo(NavigationPages.Settings)),
+            new NavItemViewModel(NavigationPages.About, "Nav.About", FluentIcons.Common.Symbol.Info, localizer, () => NavigateTo(NavigationPages.About))
         ];
+
+        // 校对关闭（appconfig features.enableAi）：在线模型页连入口一起不出现。
+        if (AiFeaturesEnabled)
+        {
+            _pages[NavigationPages.AiModels] = aiModels;
+            NavItems.Insert(
+                2,
+                new NavItemViewModel(NavigationPages.AiModels, "Nav.AiModels", FluentIcons.Common.Symbol.BoxMultiple, localizer, () => NavigateTo(NavigationPages.AiModels)));
+        }
 
         navigation.NavigateHandler = NavigateTo;
 
@@ -81,6 +94,9 @@ public sealed class MainViewModel : ViewModelBase
         // 默认页跟随导航首项（批量任务），启动即可直接投放文件。
         NavigateTo(NavigationPages.Batch);
     }
+
+    /// <summary>全局配置是否启用校对（在线模型接入 + AI 校对），默认关闭。</summary>
+    public bool AiFeaturesEnabled => _appConfig.Current.Features.EnableAi;
 
     public string AppName => L("App.Name");
 
@@ -157,6 +173,13 @@ public sealed class MainViewModel : ViewModelBase
         }
 
         CurrentPage = target;
+
+        // 页面级刷新（如批次页重算已安装档位）：不等待，失败由页面自己记日志。
+        if (target is IPageActivation activation)
+        {
+            _ = activation.OnNavigatedToAsync();
+        }
+
         SelectedNav = NavItems.FirstOrDefault(item => string.Equals(item.Key, page, StringComparison.Ordinal));
 
         foreach (var item in NavItems)

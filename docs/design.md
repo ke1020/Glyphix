@@ -422,15 +422,38 @@ public sealed record NativeCapabilities(
 
 ### 6.11 `IUpdateService`
 
+当前实现：清单检查（桌面层 `HttpUpdateService`，三平台共用）。
+
+- 清单地址：`links.updateManifest`（构建期嵌入的 appconfig）；为空或非法时只提示「未配置更新地址」，不发起任何请求。
+- 请求：GET 纯静态 JSON，走设置里的手动代理（`IProxyEndpointProvider`），超时 8 秒，UA 为 `Glyphix/{版本}`。
+- 缓存：清单必须反映最新版本，请求带 `Cache-Control: no-cache` 并追加一次性参数 `t=<unix 秒>`，每次检查都拿到回源内容；托管方应显式声明 `max-age=0, s-maxage=60, must-revalidate`（Cloudflare Pages 用 `_headers`，不要用长 TTL / `immutable` / jsDelivr 默认 12 小时缓存）。
+- 节流：启动检查（`force=false`）10 分钟内复用结果；设置页「立即检查」（`force=true`）总是发请求。
+- 比较：`VersionComparer`（支持 `v` 前缀与 `-beta` 预发布），只认清单里的 `version`；非 200、超时、解析失败一律「检查失败」，**绝不当作已是最新**（避免缓存旧清单时静默漏报）。
+- 结果：有新版本时显示版本号与「下载新版本」按钮（打开清单 `downloadUrl`）；检查失败/已是最新时隐藏该按钮，失败不阻塞任何功能。
+- 更新检查可关闭（设置页开关），默认开启。
+
+清单格式（`update.json`，UTF-8，允许注释与尾逗号，上限 64 KB）：
+
+```json
+{
+  "version": "0.2.0",
+  "downloadUrl": "https://www.xkpro.top/apps/glyphix/downloads/Glyphix-0.2.0-win-x64.zip",
+  "notes": "修复若干问题",
+  "publishedAt": "2026-12-01"
+}
+```
+
+- `version`：必填；不可解析时整份清单无效。
+- `downloadUrl`：可选，按外部链接规则收敛（http/https，可省略 `https://`）；非法时只丢弃地址，版本提示仍有效。
+- `notes` / `publishedAt`：可选，当前仅写日志，供排查「读到的是不是旧缓存」。
+
+后续安装方式（自动替换目录 / Sparkle / 包管理器）仍按平台区分：
+
 | 平台 | 方案 | 说明 |
 |---|---|---|
 | Windows | 自更新（下载新绿色包替换目录） | 免安装、无需证书；失败回退手动下载 |
 | macOS | Sparkle 2 / 自建 appcast | 必须签名 + 公证；更新失败给下载页链接 |
 | Linux | AppImage 自更新 / 包管理器 | deb 由用户通过包管理器更新；应用内只提示新版本 |
-
-- 更新检查必须可关闭（设置页开关），默认开启。
-- 更新下载走同一代理设置。
-- 更新失败不阻塞使用，提示“前往下载页”或“使用包管理器更新”。
 
 ---
 
@@ -448,7 +471,7 @@ public sealed record NativeCapabilities(
 | **PaddleOCR-VL 1.6** | 1.6.0 | 0.9B | 端到端文档解析：表格/公式/图表/印章 | `PrintedText, Table, Formula, KeyValue, MultiLanguage` | x64/arm64 | AS/Intel | x64/arm64 |
 
 > 说明：所有引擎默认按需下载模型包，安装后即可用。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
-> Xiaomi-OCR-0、MiniCPM-OCR、PaddleOCR-VL 均提供 GGUF 量化系列（Xiaomi：Q4_K_M / Q5_K_M / Q6_K / BF16；MiniCPM：Q4_K_M / Q5_K_M / Q6_K / Q8_0 / F16；PaddleOCR-VL：Q4_K_M / Q5_K_M / Q6_K / Q8_0 / IQ4_XS / F16），共用 `llama-cpp` 运行时；每个量化包 = 一个主模型 GGUF + 视觉投影 mmproj，批参数 `model` 可指定使用哪个量化。引擎清单 `models` 的顺序即优先级，默认量化（Q4_K_M）排首位。
+> Xiaomi-OCR-0、MiniCPM-OCR、PaddleOCR-VL 均提供 GGUF 量化系列（Xiaomi：Q4_K_M / Q6_K / BF16；MiniCPM：Q4_K_M / Q6_K / Q8_0 / F16；PaddleOCR-VL：Q4_K_M / Q6_K / Q8_0 / F16），共用 `llama-cpp` 运行时；每个量化包 = 一个主模型 GGUF + 视觉投影 mmproj，批参数 `model` 可指定使用哪个量化。引擎清单 `models` 的顺序即优先级，默认量化（Q4_K_M）排首位。
 > `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。发布包可带 `{App}/bundled-runtimes/{kind}/{rid}/`：清单就绪后自动复制到 `{Data}/tools/{kind}/{rid}/`（应用目录在 deb/rpm、AppImage 与签名后的 .app 里对普通用户只读，因此只读取、不原地运行）；复制后兜底补齐可执行位（macOS / Linux 必需）；用户移除后写 `{Data}/tools/.state/uninstalled-bundled.json` 标记跳过，重新安装/导入后清除。
 
 ### 7.2 JSON 清单设计
@@ -569,7 +592,7 @@ catalog/
 >
 > `libraries` 是主包的附属包（目前是 CUDA 运行库 `cudart-llama-*`）：安装时按顺序下载、校验、解压并合并到主包目录，因此 `llama-server` 与 `cudart64_*.dll` / `libcudart.so.*` 始终同目录，无需用户手工摆放。导出包会把合并后的目录整体打包，导入端还原后同样自带运行库；界面上的体积是主包加附属包的合计。
 
-运行时包也可离线分发：「共享运行时」区块可把当前平台已安装的运行时导出为单个 zip（`glyphix-runtime.json` + `payload/...`，包内记录 `runtimeId / kind / version / rid` 与逐文件 `sha256`），对方拖入窗口或点「导入运行时包」即可还原。运行时按平台区分（各平台只是包名不同），导入时要求包内 `rid` 与当前平台一致，跨平台的包直接拒绝（`Runtime.Error.RidMismatch`）；导入与在线安装走同一条 staging → 校验 → 原子切换路径，不写下载缓存，`hideInstall` 构建下同样可用。
+运行时包也可离线分发：「共享运行时」区块可把当前平台已安装的运行时导出为单个 zip（`glyphix-runtime.json` + `payload/...`，包内记录 `runtimeId / kind / version / rid` 与逐文件 `sha256`），对方拖入窗口或点「导入运行时包」即可还原。运行时按平台区分（各平台只是包名不同），导入时要求包内 `rid` 与当前平台一致，跨平台的包直接拒绝（`Runtime.Error.RidMismatch`）；导入与在线安装走同一条 staging → 校验 → 原子切换路径，不写下载缓存，`enableInstall: false` 构建下同样可用。
 
 `models.json` 示例（节选：`models` 数组内含全部模型）：
 
@@ -637,19 +660,15 @@ catalog/
 | `ppocr-v6-medium` | 中 / 英 / 日 | 139 MB | 可下载 | 高精度，适合低质量扫描件 |
 | `xiaomi-ocr-0-base` | 中 / 英 | 1.3 GB | 可下载 | 轻量全能：版面与键值 |
 | `xiaomi-ocr-0-gguf-q4km` | 中 / 英 | 702 MB | 可下载 | GGUF Q4_K_M，默认量化 |
-| `xiaomi-ocr-0-gguf-q5km` | 中 / 英 | 749 MB | 可下载 | GGUF Q5_K_M |
 | `xiaomi-ocr-0-gguf-q6k` | 中 / 英 | 798 MB | 可下载 | GGUF Q6_K |
 | `xiaomi-ocr-0-gguf-bf16` | 中 / 英 | 1.6 GB | 可下载 | GGUF BF16 参考精度 |
 | `minicpm-ocr-1-0-q4km` | 中 / 英 | 1.4 GB | 可下载 | GGUF Q4_K_M，默认量化 |
-| `minicpm-ocr-1-0-q5km` | 中 / 英 | 1.4 GB | 可下载 | GGUF Q5_K_M |
 | `minicpm-ocr-1-0-q6k` | 中 / 英 | 1.5 GB | 可下载 | GGUF Q6_K |
 | `minicpm-ocr-1-0-q8` | 中 / 英 | 1.6 GB | 可下载 | GGUF Q8_0 |
 | `minicpm-ocr-1-0-f16` | 中 / 英 | 2.3 GB | 可下载 | GGUF F16 参考精度 |
 | `paddleocr-vl-16-gguf-q4km` | 中 / 英 / 日 / 韩 | 1.1 GB | 可下载 | GGUF Q4_K_M，默认量化 |
-| `paddleocr-vl-16-gguf-q5km` | 中 / 英 / 日 / 韩 | 1.1 GB | 可下载 | GGUF Q5_K_M |
 | `paddleocr-vl-16-gguf-q6k` | 中 / 英 / 日 / 韩 | 1.2 GB | 可下载 | GGUF Q6_K |
 | `paddleocr-vl-16-gguf-q8` | 中 / 英 / 日 / 韩 | 1.3 GB | 可下载 | GGUF Q8_0 |
-| `paddleocr-vl-16-gguf-iq4xs` | 中 / 英 / 日 / 韩 | 1.1 GB | 可下载 | GGUF IQ4_XS，最省内存 |
 | `paddleocr-vl-16-gguf` | 中 / 英 / 日 / 韩 | 1.7 GB | 可下载 | 端到端文档解析，官方 F16 |
 
 其他引擎的模型包结构相同：每个模型包包含版本号、大小、SHA-256、下载地址、支持语言、运行要求、支持 RID 列表。
@@ -1426,18 +1445,51 @@ public sealed class AppSettings
 - `CatalogSource` 为空时使用内置默认清单源；填写本地路径时支持离线部署。
 - 新增配置项按规范 §12 清单执行：模型字段 → VM 属性 → 钩子写回 → 启动逻辑 → 设置页映射 → 文案 → 迁移策略。
 
-**全局应用配置（`appconfig.json`）**：与可执行文件同目录随程序分发，由部署方维护，应用只读不写，与用户级 `settings.json` 分离。
+**全局应用配置（`appconfig.json`）**：源码里按版本分成 `appconfig.cn.json` / `appconfig.intl.json`，构建时由 csproj 二选一嵌入程序集（LogicalName 固定为 `Glyphix.Desktop.appconfig.json`），产物中不再有独立配置文件。它与用户级 `settings.json` 分离：只读、不含用户偏好，改链接需改源码后重新构建。
 
 ```json
 {
-  // 「模型包下载地址列表」页面地址
-  "links": { "modelPackages": "https://example.com/models" }
+  // 外部链接：留空则界面不显示对应入口
+  "links": {
+    "officialWebsite": "https://example.com",
+    "github": "https://github.com/example/project",
+    "updateManifest": "https://example.com/apps/glyphix/update.json",
+    "modelPackages": "https://example.com/models",
+    "usageDocs": "https://example.com/docs",
+    "videoTutorial": "https://example.com/video",
+    "devTutorial": "https://example.com/dev",
+    "donation": "https://example.com/donate",
+    "kofi": "https://ko-fi.com/example",
+    "buyMeACoffee": "https://www.buymeacoffee.com/example"
+  },
+  // 界面功能开关
+  "features": {
+    "enableInstall": true,
+    "enableAi": false
+  }
 }
 ```
 
-- `links.modelPackages`：引擎中心提示条里「模型包下载地址列表」短语点击后打开的页面；只接受绝对 http/https 地址，为空或非法时同一短语按普通文案展示（不可点）。
-- 文件缺失、JSON 损坏、权限不足一律整份回退空配置并记一条警告日志，不阻断启动；解析允许 `//` 注释与尾逗号，方便手改。
-- 视觉与交互：提示条正文自动换行，第二行由「前导文案 + 链接 + 尾句」在同一 `WrapPanel` 内排布，窗口变窄时整体换行；点击用系统默认浏览器打开，失败给轻提示（`Toast.OpenLinkFailed`）。
+- `links.officialWebsite`：关于页品牌卡右侧的「官方网站」地球图标；国内版与国际版各写各的域名。
+- `links.github`：关于页品牌卡右侧的 GitHub 图标（实心 mark 路径），指向源码仓库；为空则不显示图标。
+- `links.updateManifest`：设置页「立即检查」与启动检查读取的版本清单地址（见 §6.11）；为空时提示「未配置更新地址」，不发起请求。国内版暂用 `https://www.xkpro.top/apps/glyphix/update.json`，国际版可在部署后换成自己的域名。
+- `links.modelPackages`：引擎中心提示条里「模型包下载地址列表」短语点击后打开的页面；只接受 http/https 地址（可省略 `https://`），为空或非法时同一短语按普通文案展示（不可点）。
+- `links.usageDocs` / `links.videoTutorial` / `links.devTutorial`：关于页「资源链接」卡片里的使用文档、视频教程、开发教程；每项只在配置了合法地址时出现，三项全空则整块卡片隐藏。
+- `links.donation` / `links.kofi` / `links.buyMeACoffee`：关于页「赞赏」卡片里的捐助项目、Ko-fi、Buy Me a Coffee 入口，同样按「配置了才显示」。国际版的 Ko-fi / Buy Me a Coffee 用官方品牌按钮图（`.res/ko-fi-w500.png`、`.res/bmc-button-w500.png`，仅 intl 构建嵌入）展示，整图可点、右上角带「打开」角标；图片缺失时退化为文本链接。
+- 国内版的微信 / 支付宝赞赏码不在此配置——它们是 cn 构建内嵌的图片资源（见本节末「构建版本差异」），intl 构建里不存在。
+- `features.enableInstall`：启用安装与下载，**默认 true**；置为 false 时隐藏安装/更新/取消下载入口，只保留导入离线包与导出。
+- `features.enableAi`：启用校对（在线模型接入 + AI 校对），**默认 false**。关闭时不显示「在线模型」导航页与任务级 AI 开关、不出现 AI 未配置提示条，运行时注册 `NullAiPostProcessor` 且批次选项强制 `Enabled=false`，全链路不发起在线请求。
+- 嵌入资源缺失、JSON 损坏、解析失败一律整份回退空配置并记一条警告日志，不阻断启动；解析允许 `//` 注释与尾逗号。
+- 关于页「赞赏」：国内版显示微信 / 支付宝赞赏码（图片仅 cn 构建内嵌），码下方用品牌色标注渠道（微信 `#07C160`、支付宝 `#1677FF`）；国际版显示 Ko-fi / Buy Me a Coffee 官方品牌按钮图（整图可点）。
+- 视觉与交互：提示条正文自动换行，第二行由「前导文案 + 链接 + 尾句」在同一 `WrapPanel` 内排布，窗口变窄时整体换行；点击用系统默认浏览器打开，失败给轻提示（`Toast.OpenLinkFailed`）。所有外链按钮统一带「打开」图标。
+
+**构建版本差异（cn / intl）**：`-p:GlyphixEdition=cn|intl` 只决定编译期常量与打包内容，运行期逻辑同一套。
+
+- `AppEdition` 暴露 `Name` / `StripMirrorSources` / `IsChina` / `DefaultLanguage`，界面文案与分支（下载源提示、镜像过滤、默认语言）按它决定。
+- 地区专属资源用「条件打包」而非运行时判断：cn 构建把 `.res/wxpay.png`、`.res/alipay.png` 以 `EmbeddedResource` + `LogicalName=Glyphix.Desktop.Assets.Donate.*` 嵌入；intl 构建不含这两个文件，`AboutViewModel` 读取不到资源即返回 null，赞赏码区域自动隐藏。
+- 地址类差异走「按版本命名的配置文件」：源码里维护 `appconfig.cn.json` / `appconfig.intl.json`，csproj 按 `$(GlyphixEdition)` 只嵌入其中一份（`LogicalName=Glyphix.Desktop.appconfig.json`）。两个版本的链接互不串味，产物里也不会混入另一版本的地址；改链接 = 改对应文件后重新构建。
+- 界面开关（`features.enableInstall` / `features.enableAi`）同样放在这两个文件里，可以按版本单独收敛。
+- 新增地区差异时按同一模式处理：**图片/文件走条件打包，地址/开关走按版本命名的 appconfig**。
 
 ---
 
@@ -1669,7 +1721,7 @@ public sealed class AppSettings
 - 引擎卡片：名称、状态徽章（已安装 / 可更新 / 未安装 / 平台不支持）、版本与来源、能力 chips；卡片圆角 `RadiusCard`。
 - 详情区：引擎概览卡片（推理后端 / 平均耗时 / 支持语言 / 磁盘占用 四宫格）+ 共享运行时区块 + 模型包表格（模型 / 语言 / 大小 / 状态 / 进度 / 操作）+ 下载源提示条。
 - 共享运行时区块：标题右侧“导入运行时包”；行内操作 = 安装运行时（下载，仅允许在线安装时显示）、取消、导出运行时包（上传图标，仅已安装）、移除。
-- 提示条文案按构建版本与部署开关区分：允许在线安装时说明模型与运行时的实际来源——国内版「优先从国内镜像（`hf-mirror.com`）下载、不可用时回落 Hugging Face / GitHub」，国际版「从 Hugging Face / GitHub 下载」，两者都提离线包导入；`hideInstall` 时只说明导入离线包，不提供安装与下载入口。
+- 提示条文案按构建版本与部署开关区分：允许在线安装时说明模型与运行时的实际来源——国内版「优先从国内镜像（`hf-mirror.com`）下载、不可用时回落 Hugging Face / GitHub」，国际版「从 Hugging Face / GitHub 下载」，两者都提离线包导入；`enableInstall: false` 时只说明导入离线包，不提供安装与下载入口。
 - 模型包表格：4 行，分别为已安装、已安装、下载中（62%）、未安装。
 - 操作按钮：卸载（垃圾桶图标，随包模型可卸载，提示“下次启动不会再自动安装”）、取消下载（停止图标）、安装（下载图标）、导出模型包（上传图标，仅已安装）。
 - 平台不支持时：状态徽章为“平台不支持”，操作按钮禁用并附 ToolTip。
@@ -1704,10 +1756,11 @@ public sealed class AppSettings
 - 页头：标题 + 描述。
 - 四张卡片：常规 / 代理 / 存储 / 更新；卡片圆角 `RadiusCard`。
 - 常规：界面语言（简体中文/English/日本語分段）、主题（跟随系统/浅色/深色）、默认引擎（下拉）、默认识别语言（下拉）、并发任务数（下拉）。
-- 代理：代理模式（不使用/系统代理/手动分段，默认不使用即直连）、手动代理地址（主机+端口，系统代理模式下禁用）、不走代理的地址（禁用）、代理认证开关。
+- 语言默认：没选过时跟随构建默认（cn 中文 / intl 英文）；`settings.json` 记录 `buildEdition`，换发行包后首次启动把 `language` 置空、回到新版本默认，同一版本内的选择保留。
+- 代理：只有手动 HTTP 代理一种模式（「使用代理」开关，默认关闭即直连）。主机与端口分两栏填写：主机可填 IP、域名，也兼容直接粘贴 `http://host:port` 或 `host:port`（端口始终以端口栏为准），无需 `http://` 前缀；不读取系统代理与环境变量。说明文字（`Settings.Proxy.Notice`）紧贴输入项，中文原文为「仅对填写的 HTTP 代理生效。请分别在左侧填 IP 地址（如 127.0.0.1），右侧填端口号（如 7890），无需输入 http://。」；开关打开但主机/端口缺失或非法时本次直连，并在说明下方给出校验错误。代理作用于模型清单/权重下载与在线校对请求。
 - 存储：模型目录、日志目录（打开按钮）、默认导出格式（下拉）。
 - 清单源：界面不再提供输入框与“恢复默认”按钮，当前源仅通过顶部横幅状态与任务日志反映。
-- 更新：启动时检查更新开关、立即检查按钮。
+- 更新：启动时检查更新开关、当前版本、立即检查按钮；发现新版本时多一个「下载新版本」按钮（打开清单 `downloadUrl`）。状态条只在有结果时出现（未配置清单 / 失败 / 已是最新 / 发现新版本），不再显示「更新机制尚未接入」。
 
 ### A.7 页面 5：任务日志
 

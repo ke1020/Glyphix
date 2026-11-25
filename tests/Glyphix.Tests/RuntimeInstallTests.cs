@@ -362,7 +362,7 @@ public sealed class RuntimeInstallTests
         var series = xiaomi.Models
             .Where(id => id.StartsWith("xiaomi-ocr-0-gguf-", StringComparison.Ordinal))
             .ToArray();
-        Assert.Equal(4, series.Length);
+        Assert.Equal(3, series.Length);
 
         foreach (var modelId in series)
         {
@@ -394,8 +394,8 @@ public sealed class RuntimeInstallTests
         // 每个量化包 = 主模型 GGUF + 视觉投影 mmproj，两个地址（镜像 + 官方）齐全
         foreach (var (engineId, expectedCount, defaultModelId) in new[]
         {
-            ("minicpm-ocr", 5, "minicpm-ocr-1-0-q4km"),
-            ("paddleocr-vl-16", 6, "paddleocr-vl-16-gguf-q4km")
+            ("minicpm-ocr", 4, "minicpm-ocr-1-0-q4km"),
+            ("paddleocr-vl-16", 4, "paddleocr-vl-16-gguf-q4km")
         })
         {
             var engine = engines.Value!.First(item => item.Id == engineId);

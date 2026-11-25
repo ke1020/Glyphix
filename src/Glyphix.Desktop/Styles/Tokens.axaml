@@ -40,6 +40,12 @@
       <SolidColorBrush x:Key="DangerSoft" Color="#24F0616D" />
       <SolidColorBrush x:Key="DangerHover" Color="#E5484D" />
 
+      <!-- 瞬时反馈底色：不透明（提示浮在页面之上，半透明会透出正文），仅按级别染色 -->
+      <SolidColorBrush x:Key="BgToastInfo" Color="#1E2A3B" />
+      <SolidColorBrush x:Key="BgToastSuccess" Color="#1B2A20" />
+      <SolidColorBrush x:Key="BgToastWarn" Color="#2B2618" />
+      <SolidColorBrush x:Key="BgToastDanger" Color="#2C1E21" />
+
       <SolidColorBrush x:Key="OverlayScrim" Color="#B3050608" />
       <SolidColorBrush x:Key="Shadow" Color="#40000000" />
 
@@ -82,6 +88,12 @@
       <SolidColorBrush x:Key="Danger" Color="#C8404B" />
       <SolidColorBrush x:Key="DangerSoft" Color="#1AC8404B" />
       <SolidColorBrush x:Key="DangerHover" Color="#B4383F" />
+
+      <!-- 瞬时反馈底色：不透明（提示浮在页面之上，半透明会透出正文），仅按级别染色 -->
+      <SolidColorBrush x:Key="BgToastInfo" Color="#EAF0FC" />
+      <SolidColorBrush x:Key="BgToastSuccess" Color="#EAF6EC" />
+      <SolidColorBrush x:Key="BgToastWarn" Color="#FBF3E3" />
+      <SolidColorBrush x:Key="BgToastDanger" Color="#FDECEE" />
 
       <SolidColorBrush x:Key="OverlayScrim" Color="#59000000" />
       <SolidColorBrush x:Key="Shadow" Color="#26000000" />

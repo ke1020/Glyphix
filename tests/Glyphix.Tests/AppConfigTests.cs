@@ -20,6 +20,12 @@ public sealed class AppConfigTests
 
         Assert.Null(store.Current.Links.ModelPackages);
         Assert.Null(AppLinks.ParseUrl(store.Current.Links.ModelPackages));
+
+        // 资源链接缺省为空：界面据此不显示对应入口。
+        Assert.Null(store.Current.Links.UsageDocs);
+        Assert.Null(store.Current.Links.VideoTutorial);
+        Assert.Null(store.Current.Links.Donation);
+        Assert.Null(store.Current.Links.DevTutorial);
     }
 
     [Fact]
@@ -44,13 +50,54 @@ public sealed class AppConfigTests
     }
 
     [Fact]
+    public void ResourceLinks_AreReadAndValidated()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write(
+            "appconfig.json",
+            """
+            {
+              "links": {
+                "usageDocs": "https://example.com/docs",
+                "videoTutorial": "https://example.com/video",
+                "donation": "https://example.com/donate",
+                "kofi": "https://ko-fi.com/example",
+                "buyMeACoffee": "https://www.buymeacoffee.com/example",
+                "officialWebsite": "https://www.example.com",
+                "github": "github.com/example/glyphix",
+                // 非法协议：界面按未配置处理
+                "devTutorial": "file:///etc/passwd",
+              }
+            }
+            """);
+
+        var store = CreateStore(path);
+
+        Assert.Equal(new Uri("https://example.com/docs"), AppLinks.ParseUrl(store.Current.Links.UsageDocs));
+        Assert.Equal(new Uri("https://example.com/video"), AppLinks.ParseUrl(store.Current.Links.VideoTutorial));
+        Assert.Equal(new Uri("https://example.com/donate"), AppLinks.ParseUrl(store.Current.Links.Donation));
+        Assert.Equal(new Uri("https://ko-fi.com/example"), AppLinks.ParseUrl(store.Current.Links.Kofi));
+        Assert.Equal(
+            new Uri("https://www.buymeacoffee.com/example"),
+            AppLinks.ParseUrl(store.Current.Links.BuyMeACoffee));
+        Assert.Equal(
+            new Uri("https://www.example.com"),
+            AppLinks.ParseUrl(store.Current.Links.OfficialWebsite));
+        // 省略协议的仓库地址同样规范化
+        Assert.Equal(
+            new Uri("https://github.com/example/glyphix"),
+            AppLinks.ParseUrl(store.Current.Links.Github));
+        Assert.Null(AppLinks.ParseUrl(store.Current.Links.DevTutorial));
+    }
+
+    [Fact]
     public void MissingFile_KeepsInstallVisible()
     {
         using var directory = new TempDirectory();
         var store = CreateStore(Path.Combine(directory.Path, "appconfig.json"));
 
         Assert.NotNull(store.Current.Features);
-        Assert.False(store.Current.Features.HideInstall);
+        Assert.True(store.Current.Features.EnableInstall);
     }
 
     [Fact]
@@ -67,11 +114,11 @@ public sealed class AppConfigTests
 
         var store = CreateStore(path);
 
-        Assert.False(store.Current.Features.HideInstall);
+        Assert.True(store.Current.Features.EnableInstall);
     }
 
     [Fact]
-    public void HideInstall_IsReadFromFile()
+    public void EnableInstall_IsReadFromFile()
     {
         using var directory = new TempDirectory();
         var path = directory.Write(
@@ -79,15 +126,61 @@ public sealed class AppConfigTests
             """
             {
               "features": {
-                // 部署方锁定模型来源
-                "hideInstall": true,
+                // 部署方锁定模型来源：只允许导入离线包
+                "enableInstall": false,
               }
             }
             """);
 
         var store = CreateStore(path);
 
-        Assert.True(store.Current.Features.HideInstall);
+        Assert.False(store.Current.Features.EnableInstall);
+    }
+
+    [Fact]
+    public void MissingFile_DisablesAiByDefault()
+    {
+        using var directory = new TempDirectory();
+        var store = CreateStore(Path.Combine(directory.Path, "appconfig.json"));
+
+        Assert.False(store.Current.Features.EnableAi);
+    }
+
+    [Fact]
+    public void FileWithoutFeatures_DisablesAi()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write(
+            "appconfig.json",
+            """
+            {
+              "links": { "modelPackages": "https://example.com/models" }
+            }
+            """);
+
+        var store = CreateStore(path);
+
+        Assert.False(store.Current.Features.EnableAi);
+    }
+
+    [Fact]
+    public void EnableAi_IsReadFromFile()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write(
+            "appconfig.json",
+            """
+            {
+              "features": {
+                // 部署方开放在线模型接入与 AI 校对
+                "enableAi": true,
+              }
+            }
+            """);
+
+        var store = CreateStore(path);
+
+        Assert.True(store.Current.Features.EnableAi);
     }
 
     [Fact]
@@ -105,22 +198,37 @@ public sealed class AppConfigTests
     [InlineData("https://example.com/list", true)]
     [InlineData("http://example.com/list", true)]
     [InlineData("  https://example.com/list  ", true)]
+    // 允许省略协议：配置里直接写域名即可
+    [InlineData("example.com/list", true)]
+    [InlineData("ko-fi.com/xkpro", true)]
     [InlineData("", false)]
     [InlineData(null, false)]
-    [InlineData("example.com/list", false)]
+    [InlineData("/docs/page", false)]
     [InlineData("file:///etc/passwd", false)]
     [InlineData("javascript:alert(1)", false)]
-    public void ParseUrl_OnlyAcceptsAbsoluteHttpUrls(string? value, bool expected)
+    public void ParseUrl_AcceptsHttpAndBareHosts(string? value, bool expected)
     {
         Assert.Equal(expected, AppLinks.ParseUrl(value) is not null);
     }
 
     [Fact]
-    public void DefaultPath_PointsToApplicationDirectory()
+    public void ParseUrl_BareHost_GetsHttpsScheme()
     {
-        Assert.Equal(
-            Path.Combine(AppContext.BaseDirectory, "appconfig.json"),
-            JsonAppConfigStore.DefaultPath);
+        Assert.Equal(new Uri("https://ko-fi.com/xkpro"), AppLinks.ParseUrl("ko-fi.com/xkpro"));
+    }
+
+    [Fact]
+    public void EmbeddedConfig_IsAvailableAndParses()
+    {
+        var assembly = typeof(JsonAppConfigStore).Assembly;
+
+        Assert.NotNull(assembly.GetManifestResourceStream(JsonAppConfigStore.ResourceName));
+
+        var store = JsonAppConfigStore.FromEmbeddedResource(NullLogger<JsonAppConfigStore>.Instance);
+
+        Assert.Equal(JsonAppConfigStore.ResourceName, store.ConfigPath);
+        Assert.NotNull(store.Current.Links);
+        Assert.NotNull(store.Current.Features);
     }
 
     private static JsonAppConfigStore CreateStore(string path) =>

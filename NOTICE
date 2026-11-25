@@ -1,0 +1,8 @@
+文眸 Glyphix
+Copyright 2026 Zhang Xiangke (https://www.xkpro.top/)
+
+本产品包含第三方开源组件，各组件的版权声明与许可条款见
+THIRD-PARTY-NOTICES.md 与 licenses/ 目录。
+
+本产品可安装、运行由第三方发布的 OCR 模型（PaddleOCR、MiniCPM、Xiaomi OCR 等），
+模型权重不随本产品分发；其许可条款由各模型发布方提供，可在应用的「关于」页查看。

@@ -34,9 +34,10 @@ public static class CompositionRoot
         services.AddGlyphixCore();
         services.AddGlyphixPlatform();
 
-        // 全局配置随应用分发（appconfig.json）：部署方指定外部链接等只读设置，与用户级 settings.json 分离。
-        var appConfigStore = new JsonAppConfigStore(
-            JsonAppConfigStore.DefaultPath, loggerFactory.CreateLogger<JsonAppConfigStore>());
+        // 全局配置在构建时按版本嵌入程序集（cn → appconfig.cn.json，intl → appconfig.intl.json）：
+        // 部署方指定外部链接等只读设置，与用户级 settings.json 分离，运行期不可改。
+        var appConfigStore = JsonAppConfigStore.FromEmbeddedResource(
+            loggerFactory.CreateLogger<JsonAppConfigStore>());
         services.AddSingleton<IAppConfigStore>(appConfigStore);
 
         var settingsStore = new JsonSettingsStore(paths, loggerFactory.CreateLogger<JsonSettingsStore>());
@@ -56,6 +57,13 @@ public static class CompositionRoot
             // 国际版：清单里的 hf-mirror.com 地址在解析后统一剔除。
             StripMirrorSources = AppEdition.StripMirrorSources
         });
+
+        // 部署方关闭校对（appconfig features.enableAi）：换成空实现，全链路零网络。
+        // 后注册覆盖 AddGlyphixAi 的默认实现（单服务解析取最后一次注册）。
+        if (!appConfigStore.Current.Features.EnableAi)
+        {
+            services.AddSingleton<IAiPostProcessor, NullAiPostProcessor>();
+        }
 
         services.AddGlyphixMedia(new MediaOptions
         {
@@ -95,6 +103,8 @@ public static class CompositionRoot
         services.AddSingleton<IClipboardService, ClipboardService>();
         services.AddSingleton<IToastService, ToastService>();
         services.AddSingleton<ITaskLogService, TaskLogService>();
+        // 更新检查：读构建期配置的 update.json，请求复用设置里的手动代理。
+        services.AddSingleton<IUpdateService, HttpUpdateService>();
         services.AddSingleton<IResultStore, ResultStore>();
         services.AddSingleton<IBatchRunner, BatchRunner>();
         services.AddSingleton<IModelInstallService, ModelInstallService>();
@@ -117,6 +127,7 @@ public static class CompositionRoot
         services.AddSingleton<AiModelsViewModel>();
         services.AddSingleton<TaskLogViewModel>();
         services.AddSingleton<SettingsViewModel>();
+        services.AddSingleton<AboutViewModel>();
         services.AddSingleton<MainViewModel>();
     }
 }

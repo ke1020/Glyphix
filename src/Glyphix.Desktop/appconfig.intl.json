@@ -1,0 +1,29 @@
+{
+  // 国际版全局配置：构建时（-p:GlyphixEdition=intl）直接嵌入程序集，产物中没有独立的配置文件。
+  // 与 appconfig.cn.json 字段完全一致，只是链接不同；留空的项在界面上不显示。
+  "links": {
+    "officialWebsite": "https://www.xkpro.dev",
+    // 「模型包下载地址列表」页面地址：填写后引擎中心提示条里的该短语变为可点击链接。
+    // 只接受 http/https 绝对地址，留空则按普通文案展示。
+    "modelPackages": "https://www.xkpro.dev/apps/glyphix/docs/downloads",
+    // 关于页「资源链接」：只接受 http/https 绝对地址，留空则界面不显示该入口。
+    "usageDocs": "https://www.xkpro.dev/apps/glyphix/docs/downloads",
+    "videoTutorial": "https://www.xkpro.dev/apps/glyphix/docs/downloads",
+    "devTutorial": "https://www.xkpro.dev/apps/glyphix/docs/downloads",
+    "kofi": "ko-fi.com/xkpro",
+    "buyMeACoffee": "buymeacoffee.com/xkpro",
+    // 版本清单：设置页「立即检查」与启动检查都 GET 这个 JSON（格式见 docs/design.md）。
+    // 暂与国际版站点共用同一份清单；切换到 xkpro.dev 时改这一行即可。
+    "updateManifest": "https://www.xkpro.top/apps/glyphix/update.json",
+    // 关于页品牌卡的 GitHub 图标：填仓库地址（可省略 https://），留空则不显示。
+    "github": "https://github.com/xkpro/glyphix"
+  },
+  "features": {
+    // 启用安装与下载：为 false 时界面不显示「安装 / 更新 / 取消下载」入口，
+    // 只保留「导入离线包（模型包 / 运行时包）」与「导出」。默认 true。
+    "enableInstall": true,
+    // 启用校对：为 true 时才显示「在线模型」页与任务级 AI 校对开关。
+    // 默认 false：关闭后界面不显示相关入口，也不会发起任何在线请求。
+    "enableAi": false
+  }
+}

@@ -48,8 +48,9 @@
     <string>12.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <!-- 版权行由 PackMac.sh 用 __COPYRIGHT__ 替换（含年份与主体），不要写死产品名 -->
     <key>NSHumanReadableCopyright</key>
-    <string>Glyphix</string>
+    <string>__COPYRIGHT__</string>
     <key>NSRequiresAquaSystemAppearance</key>
     <false/>
 </dict>

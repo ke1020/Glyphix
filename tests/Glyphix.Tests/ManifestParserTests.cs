@@ -273,6 +273,70 @@ public sealed class ManifestParserTests
     }
 
     [Fact]
+    public void ParseModels_ReadsLicenseFieldsAndKeepsThemOnDescriptor()
+    {
+        const string engines = """
+        {
+          "schemaVersion": 1,
+          "engines": [
+            {
+              "schemaVersion": 1,
+              "id": "ppocr-v6",
+              "displayNameKey": "Engine.Test.Name",
+              "version": "6.0.0",
+              "runtimeKind": "Onnx",
+              "capabilities": ["PrintedText"],
+              "supportedRids": ["win-x64"],
+              "models": ["ppocr-v6-tiny"],
+              "adapter": "paddle-ocr"
+            }
+          ]
+        }
+        """;
+
+        const string models = """
+        {
+          "schemaVersion": 1,
+          "models": [
+            {
+              "schemaVersion": 1,
+              "modelId": "ppocr-v6-tiny",
+              "engineId": "ppocr-v6",
+              "version": "6.0.0",
+              "license": "Apache-2.0",
+              "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx",
+              "languages": ["zh-CN"],
+              "requirements": { "minimumRamBytes": 536870912 },
+              "files": [
+                {
+                  "path": "det.onnx",
+                  "urls": ["https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx/resolve/main/inference.onnx?download=true"],
+                  "size": 1866465
+                }
+              ]
+            }
+          ]
+        }
+        """;
+
+        var modelResult = ManifestParser.ParseModels(models);
+        Assert.True(modelResult.IsSuccess, Describe(modelResult));
+        var manifest = Assert.Single(modelResult.Value!);
+        Assert.Equal("Apache-2.0", manifest.License);
+        Assert.Equal("https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx", manifest.LicenseUrl);
+
+        var descriptor = ManifestParser.ToDescriptor(
+            Assert.Single(ManifestParser.ParseEngines(engines).Value!),
+            modelResult.Value!,
+            "win-x64",
+            new Dictionary<string, RuntimeComponentManifest>(StringComparer.Ordinal));
+
+        var model = Assert.Single(descriptor.Models);
+        Assert.Equal("Apache-2.0", model.License);
+        Assert.Equal("https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx", model.LicenseUrl);
+    }
+
+    [Fact]
     public void ParseModels_RejectsTraversalPathInFileList()
     {
         const string json = """

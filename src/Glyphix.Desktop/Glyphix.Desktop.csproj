@@ -71,8 +71,26 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- 全局配置随应用分发：部署方可直接编辑 appconfig.json 指定外部链接。 -->
-    <None Update="appconfig.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!--
+      全局配置按构建版本二选一，直接嵌入程序集（产物里不再有 appconfig.json 文件）：
+      国内版用 appconfig.cn.json，国际版用 appconfig.intl.json，
+      LogicalName 固定为 Glyphix.Desktop.appconfig.json，运行期由 JsonAppConfigStore 读取。
+    -->
+    <EmbeddedResource Include="appconfig.cn.json" Condition="'$(GlyphixEdition)' == 'cn'"
+                      LogicalName="Glyphix.Desktop.appconfig.json" />
+    <EmbeddedResource Include="appconfig.intl.json" Condition="'$(GlyphixEdition)' == 'intl'"
+                      LogicalName="Glyphix.Desktop.appconfig.json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      分发合规：项目许可与第三方声明必须随产物走。
+      Mac 打包脚本会把这三个文件与 licenses/ 挪到 Contents/Resources，deb/rpm 另装一份到 /usr/share。
+    -->
+    <None Include="..\..\LICENSE" Link="LICENSE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\NOTICE" Link="NOTICE" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\licenses\**" Link="licenses\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
@@ -85,6 +103,27 @@
     <EmbeddedResource Include="Localization\Strings.*.json" LogicalName="Glyphix.Desktop.Localization.%(Filename)%(Extension)">
       <WithCulture>false</WithCulture>
     </EmbeddedResource>
+  </ItemGroup>
+
+  <!--
+    国内版赞赏码（微信 / 支付宝）：只在 cn 产物里嵌入，国际版（intl）不含这些图片。
+    素材统一放在仓库 .res/ 下，LogicalName 与 AboutViewModel 的读取路径一一对应；
+    读取不到时 AboutViewModel 返回 null，关于页的赞赏码区域自动隐藏。
+  -->
+  <ItemGroup Condition="'$(GlyphixEdition)' == 'cn'">
+    <EmbeddedResource Include="..\..\.res\wxpay.png" LogicalName="Glyphix.Desktop.Assets.Donate.wxpay.png" />
+    <EmbeddedResource Include="..\..\.res\alipay.png" LogicalName="Glyphix.Desktop.Assets.Donate.alipay.png" />
+  </ItemGroup>
+
+  <!--
+    国际版赞助入口：Ko-fi / Buy Me a Coffee 官方按钮图（整图可点），只打进 intl 产物。
+    地址仍由 appconfig.intl.json 的 links.kofi / links.buyMeACoffee 决定，留空则不显示。
+  -->
+  <ItemGroup Condition="'$(GlyphixEdition)' == 'intl'">
+    <EmbeddedResource Include="..\..\.res\ko-fi-w500.png" Condition="Exists('..\..\.res\ko-fi-w500.png')"
+                      LogicalName="Glyphix.Desktop.Assets.Donate.kofi.png" />
+    <EmbeddedResource Include="..\..\.res\bmc-button-w500.png" Condition="Exists('..\..\.res\bmc-button-w500.png')"
+                      LogicalName="Glyphix.Desktop.Assets.Donate.bmc.png" />
   </ItemGroup>
 
 </Project>

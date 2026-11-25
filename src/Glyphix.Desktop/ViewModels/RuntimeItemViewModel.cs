@@ -213,7 +213,7 @@ public sealed class RuntimeItemViewModel : ViewModelBase
     /// <summary>未安装或上次安装失败：状态标签用危险色，提示需要处理。</summary>
     public bool IsMissing => State is ModelInstallState.NotInstalled or ModelInstallState.Failed;
 
-    /// <summary>导入也要显示进度：不受 hideInstall 影响。</summary>
+    /// <summary>导入也要显示进度：与是否允许在线安装无关。</summary>
     public bool ShowProgress => IsBusy && Progress > 0 && Progress < 1;
 
     public string StateText => IsExporting ? L("Model.State.Exporting") : State switch
@@ -234,7 +234,7 @@ public sealed class RuntimeItemViewModel : ViewModelBase
 
     public bool CanUninstall => !IsBusy && IsInstalled;
 
-    /// <summary>只有已安装的运行时能导出（导入/导出不受 hideInstall 限制）。</summary>
+    /// <summary>只有已安装的运行时能导出（导入/导出不受 enableInstall 限制）。</summary>
     public bool CanExport => !IsBusy && IsInstalled;
 
     public bool CanCancel => IsBusy;

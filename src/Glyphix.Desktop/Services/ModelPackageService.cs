@@ -128,7 +128,9 @@ public sealed class ModelPackageService : IModelPackageService
                 model.ModelId,
                 version,
                 DateTimeOffset.UtcNow,
-                files);
+                files,
+                model.License,
+                model.LicenseUrl);
 
             var directory = Path.GetDirectoryName(destinationPath);
             if (!string.IsNullOrEmpty(directory))
@@ -603,6 +605,10 @@ public sealed class ModelPackageService : IModelPackageService
         }
     }
 
+    /// <summary>
+    /// 模型包清单（<c>glyphix-model.json</c>）：导入时据此校验每个文件的长度与哈希。
+    /// <c>license</c> / <c>licenseUrl</c> 随包带上模型许可，避免离线分发后丢失授权信息。
+    /// </summary>
     private sealed record PackageManifest(
         string Format,
         int FormatVersion,
@@ -610,7 +616,9 @@ public sealed class ModelPackageService : IModelPackageService
         string ModelId,
         string Version,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<PackageFile> Files);
+        IReadOnlyList<PackageFile> Files,
+        string? License = null,
+        string? LicenseUrl = null);
 
     private sealed record PackageFile(string Path, long Size, string Sha256);
 

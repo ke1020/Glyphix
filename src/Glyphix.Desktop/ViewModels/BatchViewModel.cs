@@ -18,7 +18,7 @@ namespace Glyphix.Desktop.ViewModels;
 /// <summary>
 /// 批量任务页：批次参数只影响未开始任务；执行/取消/失败重试都可观察（设计文档 §14）。
 /// </summary>
-public sealed class BatchViewModel : ViewModelBase
+public sealed class BatchViewModel : ViewModelBase, IPageActivation
 {
     private static readonly string[] BatchLanguages = ["auto", "zh-CN", "en-US", "ja-JP", "ko-KR"];
 
@@ -37,12 +37,21 @@ public sealed class BatchViewModel : ViewModelBase
     private readonly IUiDispatcher _dispatcher;
     private readonly INavigationService _navigation;
     private readonly IModelInstallService _install;
+    private readonly IAppConfigStore _appConfig;
     private readonly ILogger<BatchViewModel> _logger;
+
+    /// <summary>已安装的模型 id：批次引擎下拉只列这些档位（未安装的引擎不出现）。</summary>
+    private readonly HashSet<string> _installedModelIds = new(StringComparer.OrdinalIgnoreCase);
 
     private EngineOption? _selectedEngineOption;
     private LanguageOption? _selectedLanguage;
     private int _selectedConcurrency = 1;
-    private bool _preserveLayout = true;
+    private bool _preserveLayout;
+    private bool _installedStatesLoaded;
+    private bool _layoutModelInstalled;
+
+    /// <summary>用户本人在本页改过版面开关：之后刷新安装状态不再自动把它拨回默认。</summary>
+    private bool _preserveLayoutUserSet;
     private bool _isRunning;
     private bool _showInferenceOptions;
     private bool _showRegionOptions = true;
@@ -65,6 +74,7 @@ public sealed class BatchViewModel : ViewModelBase
         INavigationService navigation,
         IParameterMergeService merge,
         IModelInstallService install,
+        IAppConfigStore appConfig,
         ILocalizer localizer,
         ILogger<BatchViewModel> logger)
         : base(localizer)
@@ -81,6 +91,7 @@ public sealed class BatchViewModel : ViewModelBase
         _dispatcher = dispatcher;
         _navigation = navigation;
         _install = install;
+        _appConfig = appConfig;
         _logger = logger;
 
         Override = new OverrideDialogViewModel(merge, EngineOptions, LanguageOptions, ApplyOverride, localizer);
@@ -92,7 +103,14 @@ public sealed class BatchViewModel : ViewModelBase
         RetryFailedCommand = new AsyncRelayCommand(RetryFailedAsync);
         ToggleInferenceCommand = new RelayCommand(ToggleInference);
         ApplyRecommendedInferenceCommand = new RelayCommand(ApplyRecommendedInference);
-        OpenAiModelsCommand = new RelayCommand(() => _navigation.NavigateTo(NavigationPages.AiModels));
+        NotifyPreserveLayoutUnavailableCommand = new RelayCommand(NotifyPreserveLayoutUnavailable);
+        OpenAiModelsCommand = new RelayCommand(() =>
+        {
+            if (AiFeaturesEnabled)
+            {
+                _navigation.NavigateTo(NavigationPages.AiModels);
+            }
+        });
 
         Tasks.CollectionChanged += HandleTasksChanged;
         _updater.Changed += HandleRegistryChanged;
@@ -100,6 +118,9 @@ public sealed class BatchViewModel : ViewModelBase
 
         RebuildOptions();
         ApplyDefaults();
+
+        // 引擎下拉只列已安装档位、版面开关按安装情况决定初始状态：先探一次，避免首次选择才等待。
+        _ = RefreshInstalledStatesAsync();
 
         // 打开任务开关前要知道「配置是否齐全」：先探一次，避免首次点击才等待。
         _ = RefreshAiConfiguredAsync();
@@ -141,6 +162,12 @@ public sealed class BatchViewModel : ViewModelBase
     /// <summary>跳转「在线模型」：AI 开关打开但没配置时给用户一条出路。</summary>
     public IRelayCommand OpenAiModelsCommand { get; }
 
+    /// <summary>
+    /// 全局配置是否启用校对（<c>appconfig.json</c> 的 <c>features.enableAi</c>，默认关闭）：
+    /// 关闭时 AI 列（表头 + 每行开关）与未配置提示条都不显示，任务也不会带 AI 开关。
+    /// </summary>
+    public bool AiFeaturesEnabled => _appConfig.Current.Features.EnableAi;
+
     /// <summary>任务级 AI 开关的列标题。</summary>
     public string AiHeader => L("Batch.Table.Ai");
 
@@ -153,7 +180,8 @@ public sealed class BatchViewModel : ViewModelBase
     public bool IsAiConfigured => _isAiConfigured;
 
     /// <summary>有任务开了 AI 但配置不全时，在队列上方常驻一条提示。</summary>
-    public bool ShowAiConfigNotice => !_isAiConfigured && Tasks.Any(task => task.AiEnabled);
+    public bool ShowAiConfigNotice =>
+        AiFeaturesEnabled && !_isAiConfigured && Tasks.Any(task => task.AiEnabled);
 
     public EngineOption? SelectedEngineOption
     {
@@ -186,11 +214,43 @@ public sealed class BatchViewModel : ViewModelBase
         set => SetProperty(ref _selectedConcurrency, Math.Clamp(value, 1, 3));
     }
 
+    /// <summary>
+    /// 保留版面结构：没有安装版面模型（PP-DocLayoutV3）时不允许开启，
+    /// 否则引擎会静默回落到文本行输出，用户以为开了其实没生效。
+    /// 界面层同时用 <see cref="CanPreserveLayout"/> 把开关置灰，并用透明按钮接管点击给提示。
+    /// </summary>
     public bool PreserveLayout
     {
         get => _preserveLayout;
-        set => SetProperty(ref _preserveLayout, value);
+        set
+        {
+            if (value && !CanPreserveLayout)
+            {
+                NotifyPreserveLayoutUnavailable();
+
+                // 控件已把自己置为打开：补一次通知让绑定回写到关闭值（正常情况下开关已被置灰，走不到这里）。
+                OnPropertyChanged(nameof(PreserveLayout));
+                return;
+            }
+
+            if (SetProperty(ref _preserveLayout, value))
+            {
+                _preserveLayoutUserSet = true;
+            }
+        }
     }
+
+    /// <summary>
+    /// 版面开关是否可用：未安装版面模型时置灰，保证永远不会显示成打开状态。
+    /// 安装状态还没探到时先按可用处理，避免启动瞬间闪一下禁用态。
+    /// </summary>
+    public bool CanPreserveLayout => !_installedStatesLoaded || _layoutModelInstalled;
+
+    /// <summary>置灰时鼠标悬停的说明（点击由透明层接管并弹 toast）。</summary>
+    public string PreserveLayoutUnavailableHint => L("Batch.Params.PreserveLayoutUnavailable");
+
+    /// <summary>置灰状态下点击：说明为什么开不了，并指向引擎中心。</summary>
+    public IRelayCommand NotifyPreserveLayoutUnavailableCommand { get; }
 
     /// <summary>是否展开「推理参数」区域（默认收起，批次级覆盖该批次所有任务）。</summary>
     public bool ShowInferenceOptions
@@ -386,7 +446,7 @@ public sealed class BatchViewModel : ViewModelBase
     private void RebuildOptions()
     {
         var engines = _registry.GetEngines();
-        var previous = SelectedEngineOption?.EngineId;
+        var previous = SelectedEngineOption;
 
         EngineOptions.Clear();
         var defaultName = BuildDefaultEngineName(engines);
@@ -400,11 +460,32 @@ public sealed class BatchViewModel : ViewModelBase
                 continue;
             }
 
-            EngineOptions.Add(new EngineOption(engine.Id, L(engine.DisplayNameKey), engine.Adapter));
+            // 只列已安装的档位：引擎一个档位都没装就不出现，避免选了才发现跑不了。
+            var installed = engine.Models
+                .Where(model => _installedModelIds.Contains(model.ModelId))
+                .ToList();
+
+            if (installed.Count == 0)
+            {
+                continue;
+            }
+
+            var engineName = L(engine.DisplayNameKey);
+            foreach (var model in installed)
+            {
+                var variant = ModelVariantLabel.FromModelId(model.ModelId);
+                EngineOptions.Add(new EngineOption(
+                    engine.Id,
+                    variant is null ? engineName : $"{engineName} · {variant}",
+                    engine.Adapter,
+                    model.ModelId,
+                    engineName));
+            }
         }
 
-        _selectedEngineOption = EngineOptions.FirstOrDefault(option => option.EngineId == previous) ?? EngineOptions[0];
+        _selectedEngineOption = RestoreEngineSelection(previous);
         OnPropertyChanged(nameof(SelectedEngineOption));
+        OnPropertyChanged(nameof(ParameterSummary));
 
         var previousLanguage = SelectedLanguage?.Code;
         // 语言项原地更新文案：清空重填会让 ComboBox 在切语言时掉选中项（显示空白）。
@@ -418,6 +499,102 @@ public sealed class BatchViewModel : ViewModelBase
         OnPropertyChanged(nameof(SelectedLanguage));
         OnPropertyChanged(nameof(ParameterSummary));
         RebuildModelParameters();
+    }
+
+    /// <summary>
+    /// 重建下拉后恢复选中项：先按「引擎 + 档位」精确匹配，再退回该引擎的首个档位，最后落到跟随默认。
+    /// </summary>
+    private EngineOption RestoreEngineSelection(EngineOption? previous)
+    {
+        if (previous is not null)
+        {
+            var exact = EngineOptions.FirstOrDefault(option =>
+                option.EngineId == previous.EngineId && option.ModelId == previous.ModelId);
+            if (exact is not null)
+            {
+                return exact;
+            }
+
+            var sameEngine = EngineOptions.FirstOrDefault(option =>
+                option.EngineId == previous.EngineId && option.ModelId is not null);
+            if (sameEngine is not null)
+            {
+                return sameEngine;
+            }
+        }
+
+        return EngineOptions[0];
+    }
+
+    /// <summary>进入批次页时重算已安装档位：引擎中心刚装/卸的模型要立刻反映到下拉与版面开关。</summary>
+    public Task OnNavigatedToAsync() => RefreshInstalledStatesAsync();
+
+    /// <summary>
+    /// 刷新本地已安装模型快照：引擎下拉与版面开关都依赖它。
+    /// 安装/卸载发生在别处（引擎中心），所以每次进入批次页、清单刷新后都要重算。
+    /// </summary>
+    private async Task RefreshInstalledStatesAsync()
+    {
+        try
+        {
+            var installed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var engine in _registry.GetEngines())
+            {
+                foreach (var model in engine.Models)
+                {
+                    if (await IsInstalledAsync(model.ModelId).ConfigureAwait(true))
+                    {
+                        installed.Add(model.ModelId);
+                    }
+                }
+            }
+
+            _installedModelIds.Clear();
+            _installedModelIds.UnionWith(installed);
+            _layoutModelInstalled = installed.Contains(LayoutModelId);
+            _installedStatesLoaded = true;
+            OnPropertyChanged(nameof(CanPreserveLayout));
+
+            RebuildOptions();
+
+            // 版面模型没装：强制关闭（用户想开也开不了）；装了且用户没表过态（首次加载）则回到默认开启。
+            if (!_layoutModelInstalled)
+            {
+                if (_preserveLayout)
+                {
+                    _preserveLayout = false;
+                    _preserveLayoutUserSet = false;
+                    OnPropertyChanged(nameof(PreserveLayout));
+                }
+            }
+            else if (!_preserveLayout && !_preserveLayoutUserSet)
+            {
+                _preserveLayout = true;
+                OnPropertyChanged(nameof(PreserveLayout));
+            }
+        }
+        catch (Exception ex) when (ex is ModelInstallException or IOException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "读取模型安装状态失败，批次引擎下拉保持原样");
+        }
+    }
+
+    /// <summary>版面开关被置灰时的统一说明：点击与代码拒绝都走这里。</summary>
+    private void NotifyPreserveLayoutUnavailable() =>
+        _toast.Show("Toast.LayoutModelRequired", ToastLevel.Warning);
+
+    private async Task<bool> IsInstalledAsync(string modelId)
+    {
+        try
+        {
+            var state = await _install.GetStateAsync(modelId, CancellationToken.None).ConfigureAwait(true);
+            return state is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
+        }
+        catch (Exception ex) when (ex is ModelInstallException or IOException or InvalidOperationException)
+        {
+            _logger.LogWarning(ex, "读取模型状态失败：{ModelId}", modelId);
+            return false;
+        }
     }
 
     /// <summary>按当前引擎的 adapter 重建推理参数面板；切换引擎时清空旧值。</summary>
@@ -490,7 +667,10 @@ public sealed class BatchViewModel : ViewModelBase
         SelectedEngineOption = EngineOptions.FirstOrDefault(option => option.EngineId == configured) ?? EngineOptions[0];
         SelectedLanguage = LanguageOptions.FirstOrDefault();
         SelectedConcurrency = _settings.Current.MaxConcurrency;
-        PreserveLayout = true;
+
+        // 版面开关默认跟随安装情况（初始快照尚未加载时为关闭，随后由 RefreshInstalledStatesAsync 校正）。
+        _preserveLayout = _layoutModelInstalled;
+        OnPropertyChanged(nameof(PreserveLayout));
         _inferenceRecognizeSeals = false;
         OnPropertyChanged(nameof(RecognizeSealsEnabled));
 
@@ -551,7 +731,8 @@ public sealed class BatchViewModel : ViewModelBase
                 Localizer)
             {
                 IsOverrideEnabled = !IsRunning,
-                AiToggleEnabled = !IsRunning
+                AiToggleEnabled = AiFeaturesEnabled && !IsRunning,
+                IsAiAvailable = AiFeaturesEnabled
             });
             added++;
         }
@@ -847,6 +1028,10 @@ public sealed class BatchViewModel : ViewModelBase
         var fallbackEngine = _registry.GetEngines()
                                  .FirstOrDefault(engine => !engine.Auxiliary && engine.SupportsRid(PlatformRuntime.RuntimeIdentifier))?.Id
                              ?? ParameterMergeService.FallbackEngineId;
+
+        // AI 后处理连接参数快照：是否真的调用由任务级开关决定（见 OcrTaskInput.AiPostProcess）。
+        // 全局开关关闭时强制 Enabled=false，保证即使任务残留了旧标记也不会发起请求。
+        var aiOptions = (_settings.Current.AiPostProcess ?? new AiPostProcessSettings()).ToOptions();
         return new BatchOptions(
             DefaultEngineId: SelectedEngineOption?.EngineId
                              ?? _settings.Current.DefaultEngineId
@@ -855,8 +1040,7 @@ public sealed class BatchViewModel : ViewModelBase
             PreserveLayout: PreserveLayout,
             MaxConcurrency: SelectedConcurrency,
             EngineOptions: BuildEngineOptions(),
-            // AI 后处理连接参数快照：是否真的调用由任务级开关决定（见 OcrTaskInput.AiPostProcess）。
-            AiPostProcess: (_settings.Current.AiPostProcess ?? new AiPostProcessSettings()).ToOptions());
+            AiPostProcess: AiFeaturesEnabled ? aiOptions : aiOptions with { Enabled = false });
     }
 
     /// <summary>
@@ -888,6 +1072,12 @@ public sealed class BatchViewModel : ViewModelBase
         if (ShowRegionOptions)
         {
             AddFlag(options, "recognizeSeals", _inferenceRecognizeSeals);
+        }
+
+        // 选了具体档位就按档位下发：引擎的模型定位器优先使用该 id（多量化版本共存时决定调用哪一个）。
+        if (SelectedEngineOption?.ModelId is { Length: > 0 } modelId)
+        {
+            options["model"] = modelId;
         }
 
         return options;
@@ -942,7 +1132,8 @@ public sealed class BatchViewModel : ViewModelBase
 
     private void HandleTasksChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateCounts();
 
-    private void HandleRegistryChanged(object? sender, EventArgs e) => _dispatcher.Post(RebuildOptions);
+    private void HandleRegistryChanged(object? sender, EventArgs e) =>
+        _dispatcher.Post(() => _ = RefreshInstalledStatesAsync());
 
     private void UpdateCounts()
     {
@@ -974,7 +1165,8 @@ public sealed class BatchViewModel : ViewModelBase
         foreach (var task in Tasks)
         {
             task.IsOverrideEnabled = !IsRunning;
-            task.AiToggleEnabled = !IsRunning;
+            task.AiToggleEnabled = AiFeaturesEnabled && !IsRunning;
+            task.IsAiAvailable = AiFeaturesEnabled;
         }
     }
 
@@ -1009,7 +1201,7 @@ public sealed class BatchViewModel : ViewModelBase
     /// <summary>任务级 AI 开关变化：没配置就当场提示，并让提示条按需出现。</summary>
     private void OnTaskAiToggled(BatchTaskItemViewModel task)
     {
-        if (task.AiEnabled && !_isAiConfigured)
+        if (task.AiEnabled && AiFeaturesEnabled && !_isAiConfigured)
         {
             _toast.Show("Toast.AiNotConfigured", ToastLevel.Warning);
         }
@@ -1023,6 +1215,15 @@ public sealed class BatchViewModel : ViewModelBase
     /// </summary>
     private async Task RefreshAiConfiguredAsync()
     {
+        // 全局开关关闭：不读凭证库，直接判定为不可用（提示条仍被 ShowAiConfigNotice 挡住）。
+        if (!AiFeaturesEnabled)
+        {
+            _isAiConfigured = false;
+            OnPropertyChanged(nameof(IsAiConfigured));
+            OnPropertyChanged(nameof(ShowAiConfigNotice));
+            return;
+        }
+
         var ai = (_settings.Current.AiPostProcess ?? new AiPostProcessSettings()).Normalize();
         var provider = ai.ResolveActiveProvider();
         var configured = provider is { } active && !string.IsNullOrWhiteSpace(active.Model);

@@ -38,6 +38,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         _logger = logger;
         SettingsPath = Path.Combine(paths.ConfigDirectory, "settings.json");
         Current = Load();
+        ApplyEditionSwitch();
     }
 
     public AppSettings Current { get; private set; }
@@ -71,6 +72,26 @@ public sealed class JsonSettingsStore : ISettingsStore
 
         Changed?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    /// <summary>
+    /// cn ↔ intl 换包后让界面语言回到新版本的构建默认（<see cref="AppSettings.Language"/> 置空）。
+    /// 同一版本内用户选过的语言保留；只有版本变了才重置一次，避免国内版残留的 zh-CN 带进国际版。
+    /// 不在这里写盘：用户下次改设置时随整份配置一起落盘。
+    /// </summary>
+    private void ApplyEditionSwitch()
+    {
+        if (string.Equals(Current.BuildEdition, AppEdition.Name, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _logger.LogInformation(
+            "构建版本 {From} → {To}：界面语言恢复为新版本默认",
+            Current.BuildEdition ?? "（旧配置）",
+            AppEdition.Name);
+        Current.BuildEdition = AppEdition.Name;
+        Current.Language = null;
     }
 
     private AppSettings Load()

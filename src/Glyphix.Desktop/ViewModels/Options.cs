@@ -70,10 +70,55 @@ public sealed class NavItemViewModel : ObservableObject, IDisposable
     public void Dispose() => _localizer.LanguageChanged -= HandleLanguageChanged;
 }
 
-/// <summary>引擎下拉项；“继承应用默认”用 EngineId=null 表示。</summary>
-public sealed record EngineOption(string? EngineId, string DisplayName, string? Adapter = null)
+/// <summary>
+/// 引擎下拉项；“跟随应用默认”用 EngineId=null 表示。
+/// 批次页按「引擎 + 已安装档位」展开，<see cref="ModelId"/> 非空时以批次参数 <c>model</c> 下发，
+/// 引擎据此加载指定量化版本（见各 ModelLocator 的 preferredModelId）。
+/// </summary>
+public sealed record EngineOption(
+    string? EngineId,
+    string DisplayName,
+    string? Adapter = null,
+    string? ModelId = null,
+    string? EngineName = null)
 {
     public bool IsInherit => EngineId is null;
+
+    /// <summary>只到引擎粒度的名称（单任务覆盖只选引擎，用它去掉档位后缀）。</summary>
+    public string EngineDisplayName => EngineName ?? DisplayName;
+}
+
+/// <summary>
+/// 量化档位短名：清单里同一引擎的多个档位共用 displayNameKey，下拉必须靠模型 id 尾缀区分。
+/// <c>minicpm-ocr-1-0-q4km</c> → <c>Q4_K_M</c>；识别不出的尾缀（如 <c>medium</c>）返回 null，用引擎名即可。
+/// </summary>
+public static class ModelVariantLabel
+{
+    public static string? FromModelId(string? modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            return null;
+        }
+
+        var tail = modelId[(modelId.LastIndexOf('-') + 1)..].ToLowerInvariant();
+        return tail switch
+        {
+            "f16" or "fp16" => "F16",
+            "bf16" => "BF16",
+            "f32" or "fp32" => "FP32",
+            "q8" or "q8k" or "q8km" => "Q8_0",
+            "q6k" or "q6km" => "Q6_K",
+            "q4km" => "Q4_K_M",
+            "q4ks" => "Q4_K_S",
+            "q4" or "q4_0" => "Q4_0",
+            "q3km" => "Q3_K_M",
+            "q2k" or "q2km" => "Q2_K",
+            "iq3xs" => "IQ3_XS",
+            "iq2xs" => "IQ2_XS",
+            _ => null
+        };
+    }
 }
 
 /// <summary>引擎独有的推理参数项（批次级，写入 EngineOptions）。</summary>

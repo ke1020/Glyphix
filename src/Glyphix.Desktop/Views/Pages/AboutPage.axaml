@@ -1,0 +1,276 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:Glyphix.Desktop.ViewModels"
+             xmlns:icons="using:FluentIcons.Avalonia"
+             xmlns:services="using:Glyphix.Desktop.Services"
+             mc:Ignorable="d"
+             x:Class="Glyphix.Desktop.Views.Pages.AboutPage"
+             x:DataType="vm:AboutViewModel"
+             Background="{DynamicResource BgApp}">
+
+  <Grid RowDefinitions="Auto,*" RowSpacing="18" Margin="{DynamicResource PagePadding}">
+
+    <StackPanel>
+      <TextBlock Text="{Binding Title}" Classes="page-title" />
+      <TextBlock Text="{Binding Description}" Classes="page-desc" TextWrapping="Wrap" MaxWidth="760" />
+    </StackPanel>
+
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="14" MaxWidth="860">
+
+        <!-- 品牌卡：应用图标 + 名称 + 版本 / 许可 / 版权 + 打开许可目录 -->
+        <Border Classes="card" Padding="18">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+            <Border Width="46" Height="46" CornerRadius="{DynamicResource RadiusCard}"
+                    Background="{DynamicResource AccentSoft}" VerticalAlignment="Center">
+              <Image Source="{x:Static services:AppIcon.Logo}" Width="30" Height="30"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+
+            <StackPanel Grid.Column="1" Spacing="5" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding AppName}" FontSize="15" FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Border Classes="chip accent">
+                  <TextBlock Text="{Binding AppVersionText}" />
+                </Border>
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="{Binding AppLicense}" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Copyright}" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <!-- 官方网站：国内版 / 国际版各用各的地址（appconfig links.officialWebsite） -->
+              <Button Classes="icon" Command="{Binding OpenUrlCommand}"
+                      CommandParameter="{Binding WebsiteUrl}" IsVisible="{Binding HasWebsite}"
+                      ToolTip.Tip="{Binding WebsiteLabel}">
+                <icons:SymbolIcon Symbol="Globe" FontSize="14" />
+              </Button>
+
+              <!-- GitHub：FluentIcons 没有品牌图标，用官方 mark 路径（实心填充样式） -->
+              <Button Classes="icon" Command="{Binding OpenUrlCommand}"
+                      CommandParameter="{Binding GithubUrl}" IsVisible="{Binding HasGithub}"
+                      ToolTip.Tip="{Binding GithubLabel}">
+                <Path Classes="filled" Width="14" Height="14" Stretch="Uniform"
+                      Data="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+              </Button>
+
+              <Button Classes="sm" Command="{Binding OpenLicensesCommand}" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <icons:SymbolIcon Symbol="FolderOpen" FontSize="12" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding OpenLicensesLabel}" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <!--
+          赞赏：国内版显示微信 / 支付宝赞赏码（图片仅 cn 构建内嵌，文案与品牌色见下方标签），
+          国际版显示 Ko-fi / Buy Me a Coffee；两类入口都由嵌入的 appconfig 决定是否出现。
+        -->
+        <Border Classes="card" Padding="18" IsVisible="{Binding HasDonateSection}">
+          <StackPanel Spacing="14">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="Heart" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding DonateTitle}" Classes="card-title" FontSize="13"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding DonateHint}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                       TextWrapping="Wrap" />
+
+            <!-- 赞赏码：图片自带说明文案，下方按品牌色标注渠道 -->
+            <StackPanel Orientation="Horizontal" Spacing="24" HorizontalAlignment="Center"
+                        IsVisible="{Binding HasDonateQr}">
+              <StackPanel Spacing="8" IsVisible="{Binding HasWxPayQr}">
+                <Border CornerRadius="10" ClipToBounds="True" Background="White" Padding="6"
+                        BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
+                  <Image Source="{Binding WxPayQr}" Width="168" Stretch="Uniform" />
+                </Border>
+                <Border CornerRadius="{DynamicResource RadiusPill}" Background="#1A07C160"
+                        Padding="12,3" HorizontalAlignment="Center">
+                  <TextBlock Text="{Binding WeChatDonateLabel}" Foreground="#07C160"
+                             FontSize="11.5" FontWeight="SemiBold" />
+                </Border>
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding HasAlipayQr}">
+                <Border CornerRadius="10" ClipToBounds="True" Background="White" Padding="6"
+                        BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
+                  <Image Source="{Binding AlipayQr}" Width="168" Stretch="Uniform" />
+                </Border>
+                <Border CornerRadius="{DynamicResource RadiusPill}" Background="#1A1677FF"
+                        Padding="12,3" HorizontalAlignment="Center">
+                  <TextBlock Text="{Binding AlipayDonateLabel}" Foreground="#1677FF"
+                             FontSize="11.5" FontWeight="SemiBold" />
+                </Border>
+              </StackPanel>
+            </StackPanel>
+
+            <!-- 国际版：官方品牌按钮图（Ko-fi / Buy Me a Coffee），整图可点，右上角带「打开」角标 -->
+            <ItemsControl ItemsSource="{Binding DonateImageLinks}" HorizontalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="12" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:DonateImageLink">
+                  <Button Classes="image-link" Command="{Binding OpenCommand}"
+                          CommandParameter="{Binding Url}" ToolTip.Tip="{Binding Label}">
+                    <Panel>
+                      <Image Source="{Binding Image}" Height="40" Stretch="Uniform" />
+                      <Border Margin="4" Width="16" Height="16" CornerRadius="999"
+                              Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource Stroke}"
+                              BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Top"
+                              IsHitTestVisible="False">
+                        <icons:SymbolIcon Symbol="Open" FontSize="9" HorizontalAlignment="Center"
+                                          VerticalAlignment="Center" />
+                      </Border>
+                    </Panel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ItemsControl ItemsSource="{Binding DonateLinks}" HorizontalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="16" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ResourceLinkRow">
+                  <Button Classes="link" Command="{Binding OpenCommand}" CommandParameter="{Binding Url}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                      <icons:SymbolIcon Symbol="Open" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- 资源链接：appconfig 配置了才显示，全部为空时整块隐藏 -->
+        <Border Classes="card" Padding="16" IsVisible="{Binding HasResourceLinks}">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="BookOpen" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ResourceLinksTitle}" Classes="card-title" FontSize="13"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding ResourceLinks}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="18" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ResourceLinkRow">
+                  <Button Classes="link" Command="{Binding OpenCommand}" CommandParameter="{Binding Url}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                      <icons:SymbolIcon Symbol="Open" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- 第三方组件：与 THIRD-PARTY-NOTICES.md 第 1 节对应 -->
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="Library" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ComponentsTitle}" Classes="card-title" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding ComponentsHint}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                       TextWrapping="Wrap" />
+
+            <ItemsControl ItemsSource="{Binding Components}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ThirdPartyRow">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" MinHeight="26">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="11.5" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Version}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding License}" FontSize="11"
+                               Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Classes="link"
+                            Command="{Binding OpenCommand}" CommandParameter="{Binding Url}"
+                            IsVisible="{Binding HasUrl}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{Binding LinkText}" VerticalAlignment="Center" />
+                        <icons:SymbolIcon Symbol="Open" FontSize="10.5" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- 模型许可：来自 catalog 的 license / licenseUrl -->
+        <Border Classes="card" Padding="16">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="Certificate" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ModelsTitle}" Classes="card-title" FontSize="13" VerticalAlignment="Center" />
+            </StackPanel>
+
+            <TextBlock Text="{Binding ModelsHint}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                       TextWrapping="Wrap" />
+
+            <TextBlock Text="{Binding ModelsEmpty}" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
+                       IsVisible="{Binding !HasModels}" />
+
+            <ItemsControl ItemsSource="{Binding Models}" IsVisible="{Binding HasModels}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ModelLicenseRow">
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10" MinHeight="26">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <TextBlock Text="{Binding Name}" FontSize="11.5" VerticalAlignment="Center" />
+                      <TextBlock Text="{Binding Engine}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                 VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding License}" FontSize="11"
+                               Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                    <Button Grid.Column="2" Classes="link"
+                            Command="{Binding OpenCommand}" CommandParameter="{Binding Url}"
+                            IsVisible="{Binding HasUrl}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{Binding LinkText}" VerticalAlignment="Center" />
+                        <icons:SymbolIcon Symbol="Open" FontSize="10.5" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

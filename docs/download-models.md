@@ -30,20 +30,16 @@
 | 3 | PP-OCRv6 Medium（小字密集件） | PP-OCRv6 | 138.7 MB | 【待补充】 | 【待补充】 | 【待补充】 |
 | 4 | PP-DocLayoutV3（版面分析，可选） | PP-DocLayoutV3 | 124.5 MB | 【待补充】 | 【待补充】 | 【待补充】 |
 | 5 | MiniCPM-OCR Q4_K_M（推荐） | MiniCPM-OCR | 1363.9 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 6 | MiniCPM-OCR Q5_K_M | MiniCPM-OCR | 1410.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 7 | MiniCPM-OCR Q6_K | MiniCPM-OCR | 1459.7 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 8 | MiniCPM-OCR Q8_0 | MiniCPM-OCR | 1633.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 9 | MiniCPM-OCR F16 | MiniCPM-OCR | 2305.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 10 | PaddleOCR-VL IQ4_XS（最小） | PaddleOCR-VL | 1110.6 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 11 | PaddleOCR-VL Q4_K_M（推荐） | PaddleOCR-VL | 1127.2 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 12 | PaddleOCR-VL Q5_K_M | PaddleOCR-VL | 1166.6 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 13 | PaddleOCR-VL Q6_K | PaddleOCR-VL | 1208.4 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 14 | PaddleOCR-VL Q8_0 | PaddleOCR-VL | 1316.2 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 15 | PaddleOCR-VL F16 | PaddleOCR-VL | 1733.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 16 | Xiaomi-OCR Q4_K_M（推荐） | Xiaomi-OCR | 702.5 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 17 | Xiaomi-OCR Q5_K_M | Xiaomi-OCR | 749.0 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 18 | Xiaomi-OCR Q6_K | Xiaomi-OCR | 798.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
-| 19 | Xiaomi-OCR BF16 | Xiaomi-OCR | 1644.2 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 6 | MiniCPM-OCR Q6_K | MiniCPM-OCR | 1459.7 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 7 | MiniCPM-OCR Q8_0 | MiniCPM-OCR | 1633.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 8 | MiniCPM-OCR F16 | MiniCPM-OCR | 2305.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 9 | PaddleOCR-VL Q4_K_M（推荐） | PaddleOCR-VL | 1127.2 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 10 | PaddleOCR-VL Q6_K | PaddleOCR-VL | 1208.4 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 11 | PaddleOCR-VL Q8_0 | PaddleOCR-VL | 1316.2 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 12 | PaddleOCR-VL F16 | PaddleOCR-VL | 1733.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 13 | Xiaomi-OCR Q4_K_M（推荐） | Xiaomi-OCR | 702.5 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 14 | Xiaomi-OCR Q6_K | Xiaomi-OCR | 798.3 MB | 【待补充】 | 【待补充】 | 【待补充】 |
+| 15 | Xiaomi-OCR BF16 | Xiaomi-OCR | 1644.2 MB | 【待补充】 | 【待补充】 | 【待补充】 |
 
 建议网盘文件名与上表一致，例如 `PP-OCRv6-Small.zip`、`MiniCPM-OCR-Q4_K_M.zip`，用户下载后不用猜。
 
@@ -60,7 +56,7 @@
 
 ## 四、需要确认的信息
 
-1. 第 1-19 行的三种网盘链接与提取码（迅雷是否带提取码请说明）。
+1. 第 1-15 行的三种网盘链接与提取码（迅雷是否带提取码请说明）。
 2. 网盘文件名是否按建议命名；若不按，请给出实际文件名，我改成一致。
-3. 分发范围：只发推荐档（1、2、4、5、11、16），还是 19 个全发？2 GB 以上的 F16 档是否需要分卷。
+3. 分发范围：只发推荐档（1、2、4、5、9、13），还是 15 个全发？2 GB 以上的 F16 档是否需要分卷。
 4. 是否在网盘说明里附一句「下载后拖进 Glyphix 窗口即可导入」。

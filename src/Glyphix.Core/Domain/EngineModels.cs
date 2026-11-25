@@ -209,6 +209,12 @@ public sealed record ModelDescriptor(
 
     /// <summary>权重随安装包分发（首次启动从随包目录复制），无需联网下载。</summary>
     public bool Bundled { get; init; }
+
+    /// <summary>模型许可名称（清单 <c>license</c>）；「关于」页展示，缺省表示清单未声明。</summary>
+    public string? License { get; init; }
+
+    /// <summary>许可或模型主页地址（清单 <c>licenseUrl</c>）。</summary>
+    public string? LicenseUrl { get; init; }
 }
 
 /// <summary>模型运行要求。</summary>

@@ -419,6 +419,28 @@ pack_deb() {
   fi
   write_desktop "$root/usr/share/applications/glyphix.desktop" "/usr/bin/glyphix" "glyphix"
 
+  # Debian Policy §12.5：/usr/share/doc/<pkg>/copyright 必须存在，且随包提供许可全文。
+  install -d "$root/usr/share/doc/$PKG_NAME"
+  for doc in LICENSE NOTICE THIRD-PARTY-NOTICES.md; do
+    [[ -f "$STAGING/$doc" ]] && cp "$STAGING/$doc" "$root/usr/share/doc/$PKG_NAME/"
+  done
+  if [[ -d "$STAGING/licenses" ]]; then
+    cp -a "$STAGING/licenses" "$root/usr/share/doc/$PKG_NAME/licenses"
+  fi
+  cat > "$root/usr/share/doc/$PKG_NAME/copyright" <<COPYRIGHT
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Glyphix
+Source: https://www.koudingke.cn/
+License: Apache-2.0
+ Glyphix is licensed under the Apache License, Version 2.0.
+ The full license text is in /usr/share/doc/$PKG_NAME/LICENSE and
+ https://www.apache.org/licenses/LICENSE-2.0
+ .
+ Third-party components and their licenses are listed in
+ /usr/share/doc/$PKG_NAME/THIRD-PARTY-NOTICES.md with full texts under
+ /usr/share/doc/$PKG_NAME/licenses/.
+COPYRIGHT
+
   local installed_kb
   installed_kb="$(du -sk "$root/opt" | cut -f1)"
   cat > "$root/DEBIAN/control" <<CONTROL
@@ -484,12 +506,24 @@ rm -f %{buildroot}/opt/glyphix/install-desktop.sh %{buildroot}/opt/glyphix/Glyph
 install -m 755 %{glyphix_launcher} %{buildroot}/usr/bin/glyphix
 install -m 644 %{glyphix_desktop} %{buildroot}/usr/share/applications/glyphix.desktop
 %{__install_icon}
+install -d %{buildroot}%{_licensedir}/glyphix %{buildroot}%{_docdir}/glyphix
+for doc in LICENSE NOTICE; do
+  if [ -f %{glyphix_staging}/$doc ]; then cp %{glyphix_staging}/$doc %{buildroot}%{_licensedir}/glyphix/; fi
+done
+if [ -f %{glyphix_staging}/THIRD-PARTY-NOTICES.md ]; then
+  cp %{glyphix_staging}/THIRD-PARTY-NOTICES.md %{buildroot}%{_docdir}/glyphix/
+fi
+if [ -d %{glyphix_staging}/licenses ]; then
+  cp -a %{glyphix_staging}/licenses %{buildroot}%{_docdir}/glyphix/
+fi
 
 %files
 /opt/glyphix
 /usr/bin/glyphix
 /usr/share/applications/glyphix.desktop
 /usr/share/icons/hicolor/scalable/apps/glyphix.svg
+%license %{_licensedir}/glyphix/LICENSE %{_licensedir}/glyphix/NOTICE
+%doc %{_docdir}/glyphix/THIRD-PARTY-NOTICES.md %{_docdir}/glyphix/licenses
 
 %changelog
 SPEC

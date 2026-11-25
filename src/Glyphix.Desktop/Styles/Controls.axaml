@@ -13,10 +13,17 @@
 
     <!-- 全局瞬时反馈条目：主窗口与子窗口共用同一模板，保证视觉与动画一致 -->
     <DataTemplate x:Key="ToastItem" x:DataType="fb:ToastMessage">
-      <Border Classes="toast" Padding="12,10" Margin="0,6,0,0">
-        <Grid ColumnDefinitions="3,*">
-          <Border Width="3" CornerRadius="2" Background="{DynamicResource Accent}" />
-          <TextBlock Grid.Column="1" Text="{Binding Text}" Margin="9,0,0,0" TextWrapping="Wrap"
+      <!-- 级别决定竖条与描边配色：成功绿 / 错误红 / 警告黄 / 提示蓝（样式见 Border.toast.*） -->
+      <Border Classes="toast"
+              Classes.info="{Binding IsInfo}"
+              Classes.success="{Binding IsSuccess}"
+              Classes.warning="{Binding IsWarning}"
+              Classes.error="{Binding IsError}"
+              Padding="12,10" Margin="0,6,0,0">
+        <Grid ColumnDefinitions="4,9,*">
+          <!-- 竖条颜色由级别样式给，不能写内联 Background：本地值优先级高于样式，会把语义色盖掉 -->
+          <Border Classes="toast-accent" CornerRadius="2" />
+          <TextBlock Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"
                      FontSize="11.5" Foreground="{DynamicResource TextPrimary}" />
         </Grid>
       </Border>
@@ -770,6 +777,21 @@
     <Setter Property="Background" Value="Transparent" />
   </Style>
 
+  <!-- 品牌按钮图（Ko-fi / Buy Me a Coffee）：整张图片即链接，悬停轻微变暗 -->
+  <Style Selector="Button.image-link">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+
+  <Style Selector="Button.image-link:pointerover">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Opacity" Value="0.86" />
+  </Style>
+
   <Style Selector="Button.link:pointerover TextBlock">
     <Setter Property="TextDecorations" Value="Underline" />
   </Style>
@@ -818,6 +840,50 @@
         </KeyFrame>
       </Animation>
     </Style.Animations>
+  </Style>
+
+  <!--
+    级别配色：底色不透明按语义染淡色，左侧竖条与描边用语义色做强化。
+    提示蓝 / 成功绿 / 警告黄 / 错误红；未知级别保持中性表面。
+  -->
+  <Style Selector="Border.toast Border.toast-accent">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <Style Selector="Border.toast.info">
+    <Setter Property="Background" Value="{DynamicResource BgToastInfo}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <Style Selector="Border.toast.info Border.toast-accent">
+    <Setter Property="Background" Value="{DynamicResource Accent}" />
+  </Style>
+
+  <Style Selector="Border.toast.success">
+    <Setter Property="Background" Value="{DynamicResource BgToastSuccess}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Success}" />
+  </Style>
+
+  <Style Selector="Border.toast.success Border.toast-accent">
+    <Setter Property="Background" Value="{DynamicResource Success}" />
+  </Style>
+
+  <Style Selector="Border.toast.warning">
+    <Setter Property="Background" Value="{DynamicResource BgToastWarn}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Warn}" />
+  </Style>
+
+  <Style Selector="Border.toast.warning Border.toast-accent">
+    <Setter Property="Background" Value="{DynamicResource Warn}" />
+  </Style>
+
+  <Style Selector="Border.toast.error">
+    <Setter Property="Background" Value="{DynamicResource BgToastDanger}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Danger}" />
+  </Style>
+
+  <Style Selector="Border.toast.error Border.toast-accent">
+    <Setter Property="Background" Value="{DynamicResource Danger}" />
   </Style>
 
   <!-- 结果预览行/分块卡片：卡片底色 + 左侧状态条；低置信度用中性底 + Warn 竖条，选中用 AccentSoft（设计文档 §15.1） -->
@@ -899,6 +965,17 @@
 
   <Style Selector="Button.icon.close:pointerover Path">
     <Setter Property="Stroke" Value="White" />
+  </Style>
+
+  <!-- 品牌实心图标（如 GitHub mark）：填充而非描边，颜色仍跟随按钮状态 -->
+  <Style Selector="Button.icon Path.filled">
+    <Setter Property="Fill" Value="{DynamicResource TextMuted}" />
+    <Setter Property="Stroke" Value="Transparent" />
+    <Setter Property="StrokeThickness" Value="0" />
+  </Style>
+
+  <Style Selector="Button.icon:pointerover Path.filled">
+    <Setter Property="Fill" Value="{DynamicResource TextPrimary}" />
   </Style>
 
   <!-- 原型 .btn.sm：高 26、字号 11、水平内边距 10（圆角保持 8） -->

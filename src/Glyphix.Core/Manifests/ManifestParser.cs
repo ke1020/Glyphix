@@ -521,7 +521,9 @@ public static partial class ManifestParser
             DisplayNameKey = dto.DisplayNameKey,
             Files = files,
             Recommended = dto.Recommended ?? false,
-            Bundled = dto.Bundled ?? false
+            Bundled = dto.Bundled ?? false,
+            License = dto.License,
+            LicenseUrl = dto.LicenseUrl
         });
     }
 
@@ -559,7 +561,9 @@ public static partial class ManifestParser
                 DisplayNameKey = manifest.DisplayNameKey,
                 Files = manifest.Files,
                 Recommended = manifest.Recommended,
-                Bundled = manifest.Bundled
+                Bundled = manifest.Bundled,
+                License = manifest.License,
+                LicenseUrl = manifest.LicenseUrl
             });
         }
 
@@ -807,6 +811,12 @@ public static partial class ManifestParser
 
         /// <summary>清单可选字段 <c>bundled</c>：权重随安装包分发。</summary>
         public bool? Bundled { get; set; }
+
+        /// <summary>清单可选字段 <c>license</c>：模型许可名称（如 Apache-2.0）。</summary>
+        public string? License { get; set; }
+
+        /// <summary>清单可选字段 <c>licenseUrl</c>：许可或模型主页地址。</summary>
+        public string? LicenseUrl { get; set; }
 
         public List<string>? Languages { get; set; }
         public RequirementsDto? Requirements { get; set; }

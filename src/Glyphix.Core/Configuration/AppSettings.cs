@@ -209,6 +209,12 @@ public sealed class AppSettings
     /// <summary>界面语言；null = 使用构建默认（国内版 zh-CN，国际版 en-US），用户选过之后才落盘。</summary>
     public string? Language { get; set; }
 
+    /// <summary>
+    /// 上次写入配置的构建版本（cn / intl）：与当前版本不一致时说明换了发行包，
+    /// 加载时把 <see cref="Language"/> 置空，让界面回到新版本的默认语言。
+    /// </summary>
+    public string? BuildEdition { get; set; }
+
     /// <summary>主题；System / Light / Dark，默认 System。</summary>
     public string Theme { get; set; } = "System";
 

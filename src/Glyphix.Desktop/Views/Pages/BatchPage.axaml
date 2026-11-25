@@ -58,10 +58,21 @@
             <TextBlock Text="{Binding ConcurrencyLabel}" Classes="stat-label" />
             <ComboBox ItemsSource="{Binding ConcurrencyOptions}" SelectedItem="{Binding SelectedConcurrency}" />
           </StackPanel>
-          <!-- 版面开关 + 推理参数展开/收起（默认收起） -->
-          <ToggleSwitch Grid.Column="3" IsChecked="{Binding PreserveLayout}"
-                        Content="{Binding PreserveLayoutLabel}"
-                        VerticalAlignment="Bottom" Margin="0,0,0,5" />
+          <!--
+            版面开关 + 推理参数展开/收起（默认收起）。
+            未安装版面模型时开关置灰且保持关闭；上面盖一层透明按钮接管点击，
+            因为禁用控件不触发点击事件，只靠 toast 会静默失效。
+          -->
+          <Panel Grid.Column="3" VerticalAlignment="Bottom" Margin="0,0,0,5">
+            <ToggleSwitch IsChecked="{Binding PreserveLayout}"
+                          IsEnabled="{Binding CanPreserveLayout}"
+                          Content="{Binding PreserveLayoutLabel}" />
+            <Button Background="Transparent" BorderThickness="0" Padding="0"
+                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                    IsVisible="{Binding !CanPreserveLayout}"
+                    ToolTip.Tip="{Binding PreserveLayoutUnavailableHint}"
+                    Command="{Binding NotifyPreserveLayoutUnavailableCommand}" />
+          </Panel>
           <Button Grid.Column="4" Classes="ghost" Command="{Binding ToggleInferenceCommand}"
                   VerticalAlignment="Bottom" Margin="0,0,0,3">
             <StackPanel Orientation="Horizontal" Spacing="6">
@@ -143,7 +154,8 @@
           <TextBlock Grid.Column="3" Text="{Binding LanguageHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="4" Text="{Binding StatusHeader}" Classes="stat-caption" VerticalAlignment="Center" />
           <TextBlock Grid.Column="5" Text="{Binding ProgressHeader}" Classes="stat-caption" VerticalAlignment="Center" />
-          <TextBlock Grid.Column="6" Text="{Binding AiHeader}" Classes="stat-caption" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="6" Text="{Binding AiHeader}" Classes="stat-caption" VerticalAlignment="Center"
+                     IsVisible="{Binding AiFeaturesEnabled}" />
           <TextBlock Grid.Column="7" Text="{Binding ActionsHeader}" Classes="stat-caption" VerticalAlignment="Center" />
         </Grid>
 
@@ -193,6 +205,7 @@
                     <!-- 任务级 AI 开关：默认关闭，只对下一次执行生效 -->
                     <ToggleSwitch Grid.Column="6" IsChecked="{Binding AiEnabled, Mode=TwoWay}"
                                   IsEnabled="{Binding AiToggleEnabled}"
+                                  IsVisible="{Binding IsAiAvailable}"
                                   HorizontalAlignment="Left" VerticalAlignment="Center"
                                   ToolTip.Tip="{Binding AiTip}" />
                     <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">

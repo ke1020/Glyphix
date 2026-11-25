@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.Input;
 using Glyphix.Core.Domain;
 using Glyphix.Core.Services;
@@ -51,7 +52,11 @@ public sealed class OverrideDialogViewModel : ViewModelBase
 
     public IRelayCommand CancelCommand { get; }
 
-    public IReadOnlyList<EngineOption> EngineOptions => _engineOptions;
+    /// <summary>
+    /// 覆盖弹层的引擎项按引擎去重：批次下拉按「引擎 + 量化档位」展开，
+    /// 但单任务覆盖只到引擎粒度，档位由批次参数决定，这里不能出现同名多档。
+    /// </summary>
+    public ObservableCollection<EngineOption> EngineOptions { get; } = [];
 
     public IReadOnlyList<LanguageOption> LanguageOptions => _languageOptions;
 
@@ -164,9 +169,11 @@ public sealed class OverrideDialogViewModel : ViewModelBase
         _task = task;
         _batchOptions = batchOptions;
 
-        _selectedEngine = _engineOptions.FirstOrDefault(
+        RefreshEngineOptions();
+
+        _selectedEngine = EngineOptions.FirstOrDefault(
                               option => option.EngineId == task.ParameterOverride?.EngineId)
-                          ?? _engineOptions[0];
+                          ?? EngineOptions[0];
         _selectedLanguage = _languageOptions.FirstOrDefault(
                                 option => option.Code == task.ParameterOverride?.Language)
                             ?? _languageOptions[0];
@@ -185,6 +192,17 @@ public sealed class OverrideDialogViewModel : ViewModelBase
         OnPropertyChanged(nameof(PageRange));
         UpdateEffective();
         IsOpen = true;
+    }
+
+    /// <summary>按引擎去重重建覆盖项：只保留引擎粒度，档位由批次参数决定。</summary>
+    private void RefreshEngineOptions()
+    {
+        EngineOptions.Clear();
+        foreach (var group in _engineOptions.GroupBy(option => option.EngineId ?? string.Empty, StringComparer.Ordinal))
+        {
+            var first = group.First();
+            EngineOptions.Add(first with { DisplayName = first.EngineDisplayName, ModelId = null });
+        }
     }
 
     public void Close() => IsOpen = false;

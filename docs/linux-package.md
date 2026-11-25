@@ -239,4 +239,4 @@ glyphix                                     # 能启动
 2. 出全部格式，记录体积与 SHA-256。
 3. 上传到发行页，附 `docs/usage.md` 的 Linux 部分与最低系统要求（自包含发布，需 glibc 与 .NET 10 支持矩阵一致；建议 Ubuntu 22.04+ / Fedora 36+ 起，以实测为准）。
 
-> 注意：`appconfig.json` 会随包分发，部署方可在安装目录编辑 `features.hideInstall` 等开关，无需重新打包。
+> 注意：全局配置在构建时按版本嵌入程序集（`appconfig.cn.json` / `appconfig.intl.json`），安装目录里没有可编辑的 `appconfig.json`；要改 `features.enableInstall` 等开关或链接，改对应源码文件后重新构建打包。

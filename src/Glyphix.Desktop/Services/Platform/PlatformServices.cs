@@ -261,13 +261,6 @@ public sealed class NativeDependencyProbe : INativeDependencyProbe
     }
 }
 
-/// <summary>更新检查（Q-11：更新机制待确认，当前只返回“暂不可用”，不阻塞使用）。</summary>
-public sealed class UpdateService : IUpdateService
-{
-    public Task<UpdateCheckResult> CheckAsync(CancellationToken token) =>
-        Task.FromResult(new UpdateCheckResult(false, null, false, null, "Settings.Update.Unavailable"));
-}
-
 /// <summary>文件关联（设计文档 §6.7）：注册需安装包写入系统，运行时只查询状态。</summary>
 public sealed class FileAssociation : IFileAssociation
 {
@@ -318,7 +311,7 @@ public static class PlatformServiceCollectionExtensions
         services.AddSingleton<IPlatformService, PlatformService>();
         services.AddSingleton<IThemeService, ThemeService>();
         services.AddSingleton<INativeDependencyProbe, NativeDependencyProbe>();
-        services.AddSingleton<IUpdateService, UpdateService>();
+        // 更新检查依赖 appconfig + 手动代理，实现放在桌面层（见 HttpUpdateService）。
         services.AddSingleton<IFileAssociation, FileAssociation>();
 
         // 代理只支持手动配置，与平台无关，无需按 OS 分派。

@@ -125,6 +125,12 @@ public sealed record ModelManifest(
     /// 不需要联网下载。缺省为按需下载。
     /// </summary>
     public bool Bundled { get; init; }
+
+    /// <summary>模型许可名称（清单 <c>license</c>，如 <c>Apache-2.0</c>）；「关于」页与导出清单据此提示使用限制。</summary>
+    public string? License { get; init; }
+
+    /// <summary>许可或模型主页地址（清单 <c>licenseUrl</c>），供用户查看完整条款。</summary>
+    public string? LicenseUrl { get; init; }
 }
 
 /// <summary>按 RID 分发的模型包；<c>urls</c> 为主地址与备用地址（按顺序回退）。</summary>
