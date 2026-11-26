@@ -71,6 +71,36 @@
           </Grid>
         </Border>
 
+        <!-- 资源链接：appconfig 配置了才显示，全部为空时整块隐藏 -->
+        <Border Classes="card" Padding="16" IsVisible="{Binding HasResourceLinks}">
+          <StackPanel Spacing="12">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <icons:SymbolIcon Symbol="BookOpen" FontSize="15" Foreground="{DynamicResource Accent}"
+                                VerticalAlignment="Center" />
+              <TextBlock Text="{Binding ResourceLinksTitle}" Classes="card-title" FontSize="13"
+                         VerticalAlignment="Center" />
+            </StackPanel>
+
+            <ItemsControl ItemsSource="{Binding ResourceLinks}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="18" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ResourceLinkRow">
+                  <Button Classes="link" Command="{Binding OpenCommand}" CommandParameter="{Binding Url}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                      <icons:SymbolIcon Symbol="Open" FontSize="11" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
         <!--
           赞赏：国内版显示微信 / 支付宝赞赏码（图片仅 cn 构建内嵌，文案与品牌色见下方标签），
           国际版显示 Ko-fi / Buy Me a Coffee；两类入口都由嵌入的 appconfig 决定是否出现。
@@ -145,36 +175,6 @@
               <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                   <StackPanel Orientation="Horizontal" Spacing="16" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ResourceLinkRow">
-                  <Button Classes="link" Command="{Binding OpenCommand}" CommandParameter="{Binding Url}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                      <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
-                      <icons:SymbolIcon Symbol="Open" FontSize="11" VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </Border>
-
-        <!-- 资源链接：appconfig 配置了才显示，全部为空时整块隐藏 -->
-        <Border Classes="card" Padding="16" IsVisible="{Binding HasResourceLinks}">
-          <StackPanel Spacing="12">
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <icons:SymbolIcon Symbol="BookOpen" FontSize="15" Foreground="{DynamicResource Accent}"
-                                VerticalAlignment="Center" />
-              <TextBlock Text="{Binding ResourceLinksTitle}" Classes="card-title" FontSize="13"
-                         VerticalAlignment="Center" />
-            </StackPanel>
-
-            <ItemsControl ItemsSource="{Binding ResourceLinks}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <StackPanel Orientation="Horizontal" Spacing="18" />
                 </ItemsPanelTemplate>
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
