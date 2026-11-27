@@ -184,6 +184,39 @@ public sealed class AppConfigTests
     }
 
     [Fact]
+    public void MissingFile_DisablesGithubProxyByDefault()
+    {
+        using var directory = new TempDirectory();
+        var store = CreateStore(Path.Combine(directory.Path, "appconfig.json"));
+
+        Assert.NotNull(store.Current.Downloads);
+        Assert.False(store.Current.Downloads.EnableGithubProxy);
+        Assert.Null(store.Current.Downloads.ResolveGithubProxyPrefix());
+    }
+
+    [Fact]
+    public void Downloads_GithubProxy_IsReadFromFile()
+    {
+        using var directory = new TempDirectory();
+        var path = directory.Write(
+            "appconfig.json",
+            """
+            {
+              "downloads": {
+                // 国内网络：GitHub 资源走加速前缀
+                "enableGithubProxy": true,
+                "githubProxy": "gh-proxy.org",
+              }
+            }
+            """);
+
+        var store = CreateStore(path);
+
+        Assert.True(store.Current.Downloads.EnableGithubProxy);
+        Assert.Equal("https://gh-proxy.org/", store.Current.Downloads.ResolveGithubProxyPrefix());
+    }
+
+    [Fact]
     public void BrokenFile_FallsBackToEmptyConfig()
     {
         using var directory = new TempDirectory();

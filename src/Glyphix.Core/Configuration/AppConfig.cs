@@ -12,6 +12,57 @@ public sealed class AppConfig
 
     /// <summary>界面功能开关；缺省全部开启。</summary>
     public AppFeatures Features { get; set; } = new();
+
+    /// <summary>下载相关设置：是否经加速前缀访问 GitHub 资源。</summary>
+    public AppDownloads Downloads { get; set; } = new();
+}
+
+/// <summary>下载设置：部署方按网络环境决定是否给 GitHub 资源加加速前缀。</summary>
+public sealed class AppDownloads
+{
+    /// <summary>前缀缺省值：国内版常用的 GitHub 加速站，配置里只写开关即可生效。</summary>
+    public const string DefaultGithubProxy = "https://gh-proxy.org/";
+
+    /// <summary>
+    /// 启用 GitHub 加速：默认关闭。开启后清单里指向 GitHub 的下载地址会拼成
+    /// <c>{前缀}{原地址}</c>（前缀取 <see cref="GithubProxy"/>，留空则用
+    /// <see cref="DefaultGithubProxy"/>）；国内版开启，国际版保持关闭。
+    /// 非 GitHub 地址（Hugging Face 等）不受影响。
+    /// </summary>
+    public bool EnableGithubProxy { get; set; }
+
+    /// <summary>加速前缀地址（可省略 <c>https://</c>）；留空时使用 <see cref="DefaultGithubProxy"/>。</summary>
+    public string? GithubProxy { get; set; }
+
+    /// <summary>
+    /// 得到可拼接的前缀：开关关闭或地址非法时返回 null（表示不加前缀），
+    /// 否则统一补结尾 <c>/</c>。
+    /// </summary>
+    public string? ResolveGithubProxyPrefix()
+    {
+        if (!EnableGithubProxy)
+        {
+            return null;
+        }
+
+        var configured = NormalizePrefix(GithubProxy);
+        return configured ?? DefaultGithubProxy;
+    }
+
+    /// <summary>
+    /// 把配置值收敛为可拼接的前缀：只接受 http/https 绝对地址，统一补结尾 <c>/</c>；
+    /// 空白或非法返回 null。
+    /// </summary>
+    public static string? NormalizePrefix(string? value)
+    {
+        if (AppLinks.ParseUrl(value) is not { } uri)
+        {
+            return null;
+        }
+
+        var text = uri.AbsoluteUri;
+        return text.EndsWith('/') ? text : text + "/";
+    }
 }
 
 /// <summary>全局配置里的功能开关：部署方按分发方式收敛界面。</summary>

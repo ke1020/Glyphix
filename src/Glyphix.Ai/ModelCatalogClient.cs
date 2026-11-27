@@ -191,6 +191,18 @@ public sealed class ModelCatalogClient : IModelCatalogClient, ICatalogStatus
             _logger.LogDebug("国际版构建：已移除 {Count} 个引擎描述中的镜像下载地址", engines.Count);
         }
 
+        // 国内版：GitHub 资源走加速前缀（appconfig downloads.enableGithubProxy）。
+        // 放在镜像过滤之后：先剔除 hf-mirror，再决定哪些官方地址需要加速。
+        if (_options.GithubProxyPrefix is { Length: > 0 } prefix)
+        {
+            for (var i = 0; i < engines.Count; i++)
+            {
+                engines[i] = GithubProxy.Apply(engines[i], prefix);
+            }
+
+            _logger.LogDebug("GitHub 下载地址已加加速前缀：{Prefix}（{Count} 个引擎描述）", prefix, engines.Count);
+        }
+
         _logger.LogDebug(
             "清单加载完成：{Engines} 个引擎、{Models} 个模型、{Runtimes} 个共享运行时，耗时 {Elapsed} ms（缓存 {Cache}）",
             engines.Count,

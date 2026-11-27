@@ -32,4 +32,11 @@ public sealed class AiOptions
     /// 过滤发生在清单解析之后，因此远程清单与本地缓存同样生效。
     /// </summary>
     public bool StripMirrorSources { get; init; }
+
+    /// <summary>
+    /// GitHub 资源加速前缀（如 <c>https://gh-proxy.org/</c>，以 <c>/</c> 结尾）；
+    /// 非空时清单里的 GitHub 下载地址会拼在该前缀之后。来自 <c>appconfig.json</c>
+    /// 的 <c>downloads.enableGithubProxy</c>，空值表示直连。
+    /// </summary>
+    public string? GithubProxyPrefix { get; init; }
 }

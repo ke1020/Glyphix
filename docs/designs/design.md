@@ -1204,6 +1204,7 @@ public sealed record ProxySettings(
 - 默认清单源为远程 `catalog.json`；设置页不再提供“清单源”输入框与“恢复默认”按钮，清单源覆盖仅通过 `AppSettings.CatalogSource` 配置。
 - 清单源支持 `https://`、`http://`（仅开发）、本地文件路径；本地路径用于离线部署与企业内网。
 - 下载源修改路径：模型清单 `packages[].urls` / `files[].urls`（绝对地址数组）。
+- GitHub 资源加速：国内版 `downloads.enableGithubProxy: true` 时，解析后的领域描述里指向 `github.com`（含 `raw.githubusercontent.com` / `objects.githubusercontent.com` / `codeload.github.com`）的下载地址统一拼上 `downloads.githubProxy` 前缀，见 §17 配置说明；运行期不改写清单与缓存。
 - 包下载顺序：按 `urls` 声明顺序依次尝试，每个失败地址写一条警告日志并切到下一个；全部失败后提示“检查代理 / 打开日志”。
 - 分段下载按段写独立分片文件：并发被镜像限流时自动降为串行续传，失败时保留分片，换源后从断点继续；服务器忽略 Range（返回 200）时才退回单流。
 - 清单缓存写 `{CacheDirectory}/catalog/`，启动时优先展示缓存，后台刷新；刷新失败不阻塞使用。
@@ -1465,6 +1466,11 @@ public sealed class AppSettings
   "features": {
     "enableInstall": true,
     "enableAi": false
+  },
+  // 下载设置
+  "downloads": {
+    "enableGithubProxy": true,
+    "githubProxy": "https://gh-proxy.org/"
   }
 }
 ```
@@ -1478,6 +1484,8 @@ public sealed class AppSettings
 - 国内版的微信 / 支付宝赞赏码不在此配置——它们是 cn 构建内嵌的图片资源（见本节末「构建版本差异」），intl 构建里不存在。
 - `features.enableInstall`：启用安装与下载，**默认 true**；置为 false 时隐藏安装/更新/取消下载入口，只保留导入离线包与导出。
 - `features.enableAi`：启用校对（在线模型接入 + AI 校对），**默认 false**。关闭时不显示「在线模型」导航页与任务级 AI 开关、不出现 AI 未配置提示条，运行时注册 `NullAiPostProcessor` 且批次选项强制 `Enabled=false`，全链路不发起在线请求。
+- `downloads.enableGithubProxy`：GitHub 资源加速，**国内版默认 true、国际版默认 false**。开启时清单里指向 GitHub 的下载地址（共享运行时包、运行库、GitHub 上的模型包/附属文件）在解析后统一改写为 `{前缀}{原地址}`，形如 `https://gh-proxy.org/https://github.com/...`；Hugging Face 与 hf-mirror 等非 GitHub 地址不受影响。改写只发生在内存里的领域对象（`GithubProxy.Apply`），清单文件与缓存保持原样，因此关闭开关即恢复直连。前缀拼接在镜像过滤之后执行，已带同一前缀的地址不重复拼接。
+- `downloads.githubProxy`：加速前缀，只接受 http/https 绝对地址（可省略 `https://`），统一补结尾 `/`；留空或非法时回退默认值 `https://gh-proxy.org/`。开关关闭时该字段无效果。
 - 嵌入资源缺失、JSON 损坏、解析失败一律整份回退空配置并记一条警告日志，不阻断启动；解析允许 `//` 注释与尾逗号。
 - 关于页「赞赏」：国内版显示微信 / 支付宝赞赏码（图片仅 cn 构建内嵌），码下方用品牌色标注渠道（微信 `#07C160`、支付宝 `#1677FF`）；国际版显示 Ko-fi / Buy Me a Coffee 官方品牌按钮图（整图可点）。
 - 视觉与交互：提示条正文自动换行，第二行由「前导文案 + 链接 + 尾句」在同一 `WrapPanel` 内排布，窗口变窄时整体换行；点击用系统默认浏览器打开，失败给轻提示（`Toast.OpenLinkFailed`）。所有外链按钮统一带「打开」图标。
@@ -1488,6 +1496,7 @@ public sealed class AppSettings
 - 地区专属资源用「条件打包」而非运行时判断：cn 构建把 `.res/wxpay.png`、`.res/alipay.png` 以 `EmbeddedResource` + `LogicalName=Glyphix.Desktop.Assets.Donate.*` 嵌入；intl 构建不含这两个文件，`AboutViewModel` 读取不到资源即返回 null，赞赏码区域自动隐藏。
 - 地址类差异走「按版本命名的配置文件」：源码里维护 `appconfig.cn.json` / `appconfig.intl.json`，csproj 按 `$(GlyphixEdition)` 只嵌入其中一份（`LogicalName=Glyphix.Desktop.appconfig.json`）。两个版本的链接互不串味，产物里也不会混入另一版本的地址；改链接 = 改对应文件后重新构建。
 - 界面开关（`features.enableInstall` / `features.enableAi`）同样放在这两个文件里，可以按版本单独收敛。
+- 下载源策略（`downloads.enableGithubProxy` / `downloads.githubProxy`）也按版本配置：国内版开 GitHub 加速前缀，国际版直连。
 - 新增地区差异时按同一模式处理：**图片/文件走条件打包，地址/开关走按版本命名的 appconfig**。
 
 ---

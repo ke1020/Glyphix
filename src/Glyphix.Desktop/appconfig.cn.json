@@ -25,5 +25,14 @@
     // 启用校对：为 true 时才显示「在线模型」页与任务级 AI 校对开关。
     // 默认 false：关闭后界面不显示相关入口，也不会发起任何在线请求。
     "enableAi": false
+  },
+  "downloads": {
+    // 启用 GitHub 加速：为 true 时清单里指向 GitHub 的下载地址（runtime / 依赖包等）
+    // 会在前面拼接下面的前缀，形如 https://gh-proxy.org/https://github.com/...；
+    // Hugging Face 等非 GitHub 地址不受影响。国内网络访问 GitHub 不稳定，故默认开启。
+    "enableGithubProxy": true,
+    // 加速前缀（只接受 http/https 绝对地址，可省略 https://）；留空则用默认值
+    // https://gh-proxy.org/。改用其他加速站时填这里的地址即可。
+    "githubProxy": "https://gh-proxy.org/"
   }
 }

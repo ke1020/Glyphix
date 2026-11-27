@@ -49,14 +49,22 @@ public static class CompositionRoot
         services.AddSingleton<IProxyEndpointProvider, PlatformProxyEndpointProvider>();
         // AI 后处理的密钥来源：Key 走 ISecretStore，不落配置文件（设计 §10.2）。
         services.AddSingleton<IAiApiKeyProvider, SecretStoreAiApiKeyProvider>();
+        // GitHub 加速前缀：来自 appconfig（国内版默认开启，国际版关闭）；开关关闭或地址非法时为 null。
+        var githubProxyPrefix = appConfigStore.Current.Downloads.ResolveGithubProxyPrefix();
         services.AddGlyphixAi(new AiOptions
         {
             CacheDirectory = Path.Combine(paths.CacheDirectory, "catalog"),
             RuntimeIdentifier = PlatformRuntime.RuntimeIdentifier,
             CatalogSourceOverride = settingsStore.Current.CatalogSource,
             // 国际版：清单里的 hf-mirror.com 地址在解析后统一剔除。
-            StripMirrorSources = AppEdition.StripMirrorSources
+            StripMirrorSources = AppEdition.StripMirrorSources,
+            GithubProxyPrefix = githubProxyPrefix
         });
+
+        if (githubProxyPrefix is { Length: > 0 } prefix)
+        {
+            Log.Information("GitHub 资源下载走加速前缀：{Prefix}", prefix);
+        }
 
         // 部署方关闭校对（appconfig features.enableAi）：换成空实现，全链路零网络。
         // 后注册覆盖 AddGlyphixAi 的默认实现（单服务解析取最后一次注册）。
