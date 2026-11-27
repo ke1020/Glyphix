@@ -378,6 +378,9 @@ pack_rpm() {
   local spec="$top/SPECS/glyphix.spec"
   local desktop="$WORK_DIR/glyphix-rpm.desktop"
   local launcher="$WORK_DIR/glyphix-launcher.sh"
+  # %changelog 条目日期：rpm 只认 "Mon Nov 27 2026" 这种 C 语言格式（星期/月份固定英文缩写）。
+  local CHANGELOG_DATE
+  CHANGELOG_DATE="$(LC_ALL=C date '+%a %b %d %Y')"
 
   rm -rf "$top"
   install -d "$top/BUILD" "$top/RPMS" "$top/SOURCES" "$top/SPECS" "$top/SRPMS"
@@ -427,10 +430,14 @@ fi
 /usr/bin/glyphix
 /usr/share/applications/glyphix.desktop
 /usr/share/icons/hicolor/scalable/apps/glyphix.svg
-%license %{_licensedir}/glyphix/LICENSE %{_licensedir}/glyphix/NOTICE
-%doc %{_docdir}/glyphix/THIRD-PARTY-NOTICES.md %{_docdir}/glyphix/licenses
+%license %{_licensedir}/glyphix/LICENSE
+%license %{_licensedir}/glyphix/NOTICE
+%doc %{_docdir}/glyphix/THIRD-PARTY-NOTICES.md
+%doc %{_docdir}/glyphix/licenses
 
 %changelog
+* $CHANGELOG_DATE $MAINTAINER - $VERSION-1
+- 自包含绿色包：程序、原生库与桌面集成。
 SPEC
 
   local icon_install=""
