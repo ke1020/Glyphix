@@ -36,6 +36,35 @@ public sealed class RuntimeLibraryLinksTests
     }
 
     [Fact]
+    public void ContentLength_FollowsSymlinkToTargetFile()
+    {
+        // 导出记大小必须跟链接到目标：符号链接自身的长度只有十几个字节，
+        // 记进清单会让导入端的大小校验失败（旧包就是因此报「校验失败」）。
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var root = Path.Combine(Path.GetTempPath(), "glyphix-linklen-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var real = Path.Combine(root, "libllama.so.1.0.0");
+            File.WriteAllBytes(real, new byte[4096]);
+            var link = Path.Combine(root, "libllama.so");
+            File.CreateSymbolicLink(link, "libllama.so.1.0.0");
+
+            Assert.True(new FileInfo(link).Length < 64);
+            Assert.Equal(4096, ModelPackageService.ContentLength(link));
+            Assert.Equal(4096, ModelPackageService.ContentLength(real));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public void SonameLinks_AreFilledInForMissingAliases()
     {
         // Windows 上无法创建软链接，且 Windows 发行包不含链接：该路径无操作，只有 Unix 能验证。

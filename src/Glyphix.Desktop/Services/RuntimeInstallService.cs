@@ -491,13 +491,13 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 .OrderBy(item => item.Relative, StringComparer.Ordinal)
                 .ToArray();
 
-            var totalBytes = entries.Sum(item => new FileInfo(item.FullPath).Length);
+            var totalBytes = entries.Sum(item => ModelPackageService.ContentLength(item.FullPath));
             var files = new List<RuntimePackageFile>(entries.Length);
             long scanned = 0;
             foreach (var (fullPath, relative) in entries)
             {
                 token.ThrowIfCancellationRequested();
-                var size = new FileInfo(fullPath).Length;
+                var size = ModelPackageService.ContentLength(fullPath);
                 var sha256 = await ModelPackageService.ComputeSha256Async(fullPath, token).ConfigureAwait(false);
                 files.Add(new RuntimePackageFile(relative, size, sha256));
 
@@ -542,7 +542,7 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 foreach (var (fullPath, relative) in entries)
                 {
                     token.ThrowIfCancellationRequested();
-                    var size = new FileInfo(fullPath).Length;
+                    var size = ModelPackageService.ContentLength(fullPath);
                     var level = size >= CompressionSkipThreshold
                         ? CompressionLevel.NoCompression
                         : CompressionLevel.Fastest;
@@ -761,8 +761,20 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                     var info = new FileInfo(filePath);
                     if (file.Size > 0 && info.Length != file.Size)
                     {
-                        TryDeleteDirectory(staging);
-                        return RuntimePackageResult.Fail("Package.Error.Corrupt", file.Path);
+                        // 旧包（导出端把符号链接的链接文本长度当成了文件大小，如 libllama.so 记成 13 字节）
+                        // 不能据此判死：内容其实是链接目标文件，下面按 sha256 复核，
+                        // 哈希一致即证明完整；哈希缺失或不符才算损坏。
+                        _logger.LogDebug(
+                            "包内条目大小与清单不符，改用哈希复核：{Path}（实际 {Actual}，清单 {Expected}）",
+                            file.Path,
+                            info.Length,
+                            file.Size);
+
+                        if (string.IsNullOrWhiteSpace(file.Sha256))
+                        {
+                            TryDeleteDirectory(staging);
+                            return RuntimePackageResult.Fail("Package.Error.Corrupt", file.Path);
+                        }
                     }
 
                     if (!string.IsNullOrWhiteSpace(file.Sha256))

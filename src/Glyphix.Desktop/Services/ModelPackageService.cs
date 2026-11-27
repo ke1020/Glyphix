@@ -91,7 +91,7 @@ public sealed class ModelPackageService : IModelPackageService
                 .OrderBy(item => item.Relative, StringComparer.Ordinal)
                 .ToArray();
 
-            var totalBytes = entries.Sum(item => new FileInfo(item.FullPath).Length);
+            var totalBytes = entries.Sum(item => ContentLength(item.FullPath));
             var exportWatch = Stopwatch.StartNew();
 
             _logger.LogDebug(
@@ -107,7 +107,7 @@ public sealed class ModelPackageService : IModelPackageService
             foreach (var (fullPath, relative) in entries)
             {
                 token.ThrowIfCancellationRequested();
-                var size = new FileInfo(fullPath).Length;
+                var size = ContentLength(fullPath);
                 var sha256 = await ComputeSha256Async(fullPath, token).ConfigureAwait(false);
                 files.Add(new PackageFile(relative, size, sha256));
 
@@ -152,7 +152,7 @@ public sealed class ModelPackageService : IModelPackageService
                 foreach (var (fullPath, relative) in entries)
                 {
                     token.ThrowIfCancellationRequested();
-                    var size = new FileInfo(fullPath).Length;
+                    var size = ContentLength(fullPath);
                     var level = size >= CompressionSkipThreshold
                         ? CompressionLevel.NoCompression
                         : CompressionLevel.Fastest;
@@ -341,8 +341,20 @@ public sealed class ModelPackageService : IModelPackageService
                     var info = new FileInfo(target);
                     if (file.Size > 0 && info.Length != file.Size)
                     {
-                        TryDeleteDirectory(staging);
-                        return ModelPackageResult.Fail("Package.Error.Corrupt", file.Path);
+                        // 旧包会把符号链接的长度（链接文本字节数）当成文件大小记进清单，
+                        // 内容其实是目标文件。这里不据此判死：下面按 sha256 复核，
+                        // 哈希一致即证明内容完整，只有哈希缺失或不符才算损坏。
+                        _logger.LogDebug(
+                            "包内条目大小与清单不符，改用哈希复核：{Path}（实际 {Actual}，清单 {Expected}）",
+                            file.Path,
+                            info.Length,
+                            file.Size);
+
+                        if (string.IsNullOrWhiteSpace(file.Sha256))
+                        {
+                            TryDeleteDirectory(staging);
+                            return ModelPackageResult.Fail("Package.Error.Corrupt", file.Path);
+                        }
                     }
 
                     if (!string.IsNullOrWhiteSpace(file.Sha256))
@@ -572,6 +584,35 @@ public sealed class ModelPackageService : IModelPackageService
             bufferSize: 262_144, useAsync: true);
         var hash = await SHA256.HashDataAsync(stream, token).ConfigureAwait(false);
         return Convert.ToHexStringLower(hash);
+    }
+
+    /// <summary>
+    /// 取「实际内容长度」，符号链接跟到最终目标。
+    /// <para>
+    /// Linux 运行时有 <c>libX.so → libX.so.1 → libX.so.1.0.0</c> 这类 SONAME 链接：
+    /// <see cref="FileInfo.Length"/> 返回的是链接文本长度（十几个字节），而打包/哈希读到的是
+    /// 目标文件的完整内容（几 MB）。清单若照链接长度记录，导入端的大小校验必然失败（哈希却是对的）。
+    /// </para>
+    /// 取不到（链接悬空、无权读取）时返回 0：调用方按「大小未知、只校验哈希」处理。
+    /// </summary>
+    internal static long ContentLength(string path)
+    {
+        try
+        {
+            var info = new FileInfo(path);
+            if (info.LinkTarget is null)
+            {
+                return info.Length;
+            }
+
+            return info.ResolveLinkTarget(returnFinalTarget: true) is { Exists: true } target
+                ? new FileInfo(target.FullName).Length
+                : 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return 0;
+        }
     }
 
     private static void TryDelete(string path)

@@ -200,6 +200,117 @@ public sealed class RuntimePackageTests
     }
 
     [Fact]
+    public async Task Import_LegacyPackageWithLinkSizedEntries_VerifiesByHash()
+    {
+        // 旧导出端把符号链接的链接文本长度当文件大小写进清单（libllama.so 记 13 字节），
+        // 内容其实是链接目标（几 MB）。导入必须按哈希放行，否则 Linux 运行时包全部报「校验失败」。
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            using var service = NewService(paths, "linux-x64");
+            var payload = "shared library content";
+            var sha256 = Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(payload)));
+
+            var package = Path.Combine(root, "llama-cpp-linux-x64.zip");
+            using (var archive = System.IO.Compression.ZipFile.Open(
+                package, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var manifest = archive.CreateEntry(RuntimeInstallService.PackageManifestFileName);
+                await using (var stream = await manifest.OpenAsync())
+                await using (var writer = new StreamWriter(stream))
+                {
+                    await writer.WriteAsync(
+                        $$"""
+                        {
+                          "format": "glyphix-runtime-package",
+                          "formatVersion": 1,
+                          "runtimeId": "llama-cpp",
+                          "kind": "llama.cpp",
+                          "version": "b12675",
+                          "rid": "linux-x64",
+                          "createdAt": "2026-11-27T09:21:00+00:00",
+                          "files": [
+                            { "path": "libllama.so", "size": 13, "sha256": "{{sha256}}" }
+                          ]
+                        }
+                        """);
+                }
+
+                var entry = archive.CreateEntry("payload/libllama.so");
+                await using var target = await entry.OpenAsync();
+                await using var buffer = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(payload));
+                await buffer.CopyToAsync(target);
+            }
+
+            var result = await service.ImportAsync(package, null, CancellationToken.None);
+
+            Assert.True(result.Success, result.ErrorMessageKey);
+            Assert.Equal(
+                payload,
+                await File.ReadAllTextAsync(
+                    Path.Combine(RuntimeDirectory(paths, "linux-x64"), "libllama.so")));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task Import_MismatchedSizeWithoutHash_IsRejected()
+    {
+        // 没有哈希可复核时仍按大小判定损坏，避免把截断的包放行。
+        var root = NewTempRoot();
+        try
+        {
+            var paths = new FakePaths(root);
+            using var service = NewService(paths, "linux-x64");
+            var package = Path.Combine(root, "broken-linux-x64.zip");
+
+            using (var archive = System.IO.Compression.ZipFile.Open(
+                package, System.IO.Compression.ZipArchiveMode.Create))
+            {
+                var manifest = archive.CreateEntry(RuntimeInstallService.PackageManifestFileName);
+                await using (var stream = await manifest.OpenAsync())
+                await using (var writer = new StreamWriter(stream))
+                {
+                    await writer.WriteAsync(
+                        """
+                        {
+                          "format": "glyphix-runtime-package",
+                          "formatVersion": 1,
+                          "runtimeId": "llama-cpp",
+                          "kind": "llama.cpp",
+                          "version": "b12675",
+                          "rid": "linux-x64",
+                          "createdAt": "2026-11-27T09:21:00+00:00",
+                          "files": [
+                            { "path": "libllama.so", "size": 13 }
+                          ]
+                        }
+                        """);
+                }
+
+                var entry = archive.CreateEntry("payload/libllama.so");
+                await using var target = await entry.OpenAsync();
+                await using var buffer = new MemoryStream(System.Text.Encoding.UTF8.GetBytes("truncated"));
+                await buffer.CopyToAsync(target);
+            }
+
+            var result = await service.ImportAsync(package, null, CancellationToken.None);
+
+            Assert.False(result.Success);
+            Assert.Equal("Package.Error.Corrupt", result.ErrorMessageKey);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ExportThenImport_NormalizesLayoutAndDropsInstallMetadata()
     {
         var root = NewTempRoot();
