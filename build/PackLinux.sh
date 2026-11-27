@@ -325,6 +325,7 @@ pack_deb() {
 
   # Debian Policy §12.5：/usr/share/doc/<pkg>/copyright 必须存在，且随包提供许可全文。
   install -d "$root/usr/share/doc/$PKG_NAME"
+  local doc
   for doc in LICENSE NOTICE THIRD-PARTY-NOTICES.md; do
     [[ -f "$STAGING/$doc" ]] && cp "$STAGING/$doc" "$root/usr/share/doc/$PKG_NAME/"
   done
@@ -412,7 +413,7 @@ install -m 644 %{glyphix_desktop} %{buildroot}/usr/share/applications/glyphix.de
 %{__install_icon}
 install -d %{buildroot}%{_licensedir}/glyphix %{buildroot}%{_docdir}/glyphix
 for doc in LICENSE NOTICE; do
-  if [ -f %{glyphix_staging}/$doc ]; then cp %{glyphix_staging}/$doc %{buildroot}%{_licensedir}/glyphix/; fi
+  if [ -f %{glyphix_staging}/\$doc ]; then cp %{glyphix_staging}/\$doc %{buildroot}%{_licensedir}/glyphix/; fi
 done
 if [ -f %{glyphix_staging}/THIRD-PARTY-NOTICES.md ]; then
   cp %{glyphix_staging}/THIRD-PARTY-NOTICES.md %{buildroot}%{_docdir}/glyphix/
