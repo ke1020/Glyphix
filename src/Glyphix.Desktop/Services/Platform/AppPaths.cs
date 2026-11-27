@@ -31,9 +31,6 @@ public sealed class AppPaths : IAppPaths
         var root = string.IsNullOrWhiteSpace(overridden) ? DefaultHomeDirectory() : overridden.Trim();
 
         ModelDirectory = Ensure(Path.Combine(root, "models"), "models", fallbackModel, requireWrite: true);
-        // 随包模型/运行时只在应用目录里，不创建、不降级；不存在表示没有随包分发。
-        BundledModelDirectory = Path.Combine(AppDirectory(), "bundled-models");
-        BundledRuntimeDirectory = Path.Combine(AppDirectory(), "bundled-runtimes");
         LogDirectory = Ensure(Path.Combine(root, "logs"), "logs", fallbackLog, requireWrite: true);
         DownloadDirectory = Ensure(Path.Combine(DataDirectory, "downloads"), "downloads");
         StagingDirectory = Ensure(Path.Combine(ModelDirectory, ".staging"), "staging");
@@ -48,10 +45,6 @@ public sealed class AppPaths : IAppPaths
     public string LogDirectory { get; }
 
     public string ModelDirectory { get; }
-
-    public string BundledModelDirectory { get; }
-
-    public string BundledRuntimeDirectory { get; }
 
     public string DownloadDirectory { get; }
 

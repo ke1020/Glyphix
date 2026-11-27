@@ -103,9 +103,7 @@ public sealed class SettingsStoreTests : IDisposable
 
         public string ModelDirectory => _root;
 
-        public string BundledModelDirectory => _root;
 
-        public string BundledRuntimeDirectory => _root;
 
         public string DownloadDirectory => _root;
 

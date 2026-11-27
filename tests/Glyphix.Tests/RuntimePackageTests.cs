@@ -315,80 +315,6 @@ public sealed class RuntimePackageTests
         }
     }
 
-    [Fact]
-    public async Task EnsureBundledRuntimes_CopiesFromApplicationDirectory()
-    {
-        var root = NewTempRoot();
-        try
-        {
-            var paths = new FakePaths(root);
-            var bundled = Path.Combine(paths.BundledRuntimeDirectory, "llama.cpp", "win-x64");
-            Directory.CreateDirectory(Path.Combine(bundled, "build", "bin"));
-            await File.WriteAllTextAsync(Path.Combine(bundled, "build", "bin", "llama-server"), "binary");
-
-            using var service = NewService(paths, "win-x64");
-            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
-
-            var target = RuntimeDirectory(paths, "win-x64");
-            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
-            Assert.Equal(
-                "binary",
-                await File.ReadAllTextAsync(Path.Combine(target, "build", "bin", "llama-server")));
-            Assert.True(File.Exists(Path.Combine(target, "runtime.json")));
-
-            // Unix 上必须带执行位：source 未给（打包丢 0755）时按文件名兜底补上。
-            if (!OperatingSystem.IsWindows())
-            {
-                var mode = File.GetUnixFileMode(Path.Combine(target, "build", "bin", "llama-server"));
-                Assert.True((mode & UnixFileMode.UserExecute) != 0);
-            }
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task EnsureBundledRuntimes_SkipsRuntimeRemovedByUser()
-    {
-        var root = NewTempRoot();
-        try
-        {
-            var paths = new FakePaths(root);
-            var bundled = Path.Combine(paths.BundledRuntimeDirectory, "llama.cpp", "win-x64");
-            Directory.CreateDirectory(bundled);
-            await File.WriteAllTextAsync(Path.Combine(bundled, "llama-server"), "binary");
-
-            using var service = NewService(paths, "win-x64");
-            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
-            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
-
-            await service.UninstallAsync("llama-cpp", CancellationToken.None);
-            Assert.Equal(ModelInstallState.NotInstalled, await service.GetStateAsync("llama-cpp", CancellationToken.None));
-
-            // 已记录“用户主动移除”：下次启动不再复制回来。
-            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
-            Assert.Equal(ModelInstallState.NotInstalled, await service.GetStateAsync("llama-cpp", CancellationToken.None));
-
-            // 通过导入恢复后标记被清除：再删掉目录，随包复制重新生效。
-            var package = Path.Combine(root, "llama-cpp.zip");
-            var installDir = RuntimeDirectory(paths, "win-x64");
-            Directory.CreateDirectory(installDir);
-            await File.WriteAllTextAsync(Path.Combine(installDir, "llama-server"), "binary");
-            Assert.True((await service.ExportAsync("llama-cpp", package, null, CancellationToken.None)).Success);
-            Assert.True((await service.ImportAsync(package, null, CancellationToken.None)).Success);
-
-            Directory.Delete(installDir, recursive: true);
-            await service.EnsureBundledRuntimesAsync(CancellationToken.None);
-            Assert.Equal(ModelInstallState.Installed, await service.GetStateAsync("llama-cpp", CancellationToken.None));
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
-    }
-
     [Theory]
     [InlineData(RuntimeInstallService.PackageManifestFileName, "Runtime")]
     [InlineData(ModelPackageService.ManifestFileName, "Model")]
@@ -465,9 +391,7 @@ public sealed class RuntimePackageTests
 
         public string ModelDirectory => Path.Combine(root, "models");
 
-        public string BundledModelDirectory => Path.Combine(root, "bundled-models");
 
-        public string BundledRuntimeDirectory => Path.Combine(root, "bundled-runtimes");
 
         public string DownloadDirectory => Path.Combine(root, "downloads");
 

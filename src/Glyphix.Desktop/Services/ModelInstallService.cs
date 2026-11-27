@@ -14,22 +14,17 @@ namespace Glyphix.Desktop.Services;
 /// <summary>
 /// 模型安装（设计文档 §10.3、§13.4）：下载 → 校验 → 解压到 staging → 原子切换 → 清理旧版本。
 /// 目录布局：{ModelDirectory}/{engineId}/{modelId}/{version}/ + active.json。
-/// 随包模型（Distribution=Bundled）在首次启动时写入安装标记（真实权重随安装包分发）；
-/// 用户主动卸载后记录标记，下次启动不再自动复制回来。
+/// 模型不随安装包分发：所有模型都由应用内在线安装或导入离线包获得。
 /// </summary>
 public sealed class ModelInstallService : IModelInstallService
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
-
-    /// <summary>随包模型卸载标记文件名：放在模型目录的 <c>.state</c> 下，随模型目录一起迁移。</summary>
-    private const string UninstallMarkerFileName = "uninstalled-bundled.json";
 
     private readonly IEngineRegistry _registry;
     private readonly IDownloadService _downloads;
     private readonly IAppPaths _paths;
     private readonly IPlatformService _platform;
     private readonly ILogger<ModelInstallService> _logger;
-    private readonly BundledUninstallMarkers _uninstalled;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public ModelInstallService(
@@ -44,9 +39,6 @@ public sealed class ModelInstallService : IModelInstallService
         _paths = paths;
         _platform = platform;
         _logger = logger;
-        _uninstalled = new BundledUninstallMarkers(
-            Path.Combine(paths.ModelDirectory, ".state", UninstallMarkerFileName),
-            logger);
     }
 
     public async Task<ModelInstallState> GetStateAsync(string modelId, CancellationToken token)
@@ -73,12 +65,8 @@ public sealed class ModelInstallService : IModelInstallService
             return ModelInstallState.Installed;
         }
 
-        // 随包模型（model.Bundled / 引擎级 Bundled）没有下载地址也不算“平台不支持”：
-        // 卸载后仍可通过随包目录重新安装。
-        return model.Files.Count == 0
-               && model.DownloadUrls.Count == 0
-               && engine.Distribution != EngineDistribution.Bundled
-               && !model.Bundled
+        // 没有权重也没有下载地址：清单没给出可用来源，视为平台不支持。
+        return model.Files.Count == 0 && model.DownloadUrls.Count == 0
             ? ModelInstallState.Unsupported
             : ModelInstallState.NotInstalled;
     }
@@ -110,24 +98,8 @@ public sealed class ModelInstallService : IModelInstallService
                 model.PackageSize,
                 _platform.RuntimeIdentifier);
 
-            // 随包模型：权重在安装包里，直接复制到模型目录，不走下载。
-            // 判定以「应用目录里确实有这一版权重」为准，不依赖清单的 bundled 声明——
-            // 打包脚本可以按需只挑几个模型随包，清单不必为每次出包改写。
-            if (BundledSourceDirectory(engine.Id, model) is { } bundledSource)
-            {
-                await InstallBundledAsync(engine, model, bundledSource, progress, token).ConfigureAwait(false);
-                return;
-            }
-
             if (model.Files.Count == 0 && model.DownloadUrls.Count == 0)
             {
-                if (engine.Distribution == EngineDistribution.Bundled)
-                {
-                    await MarkBundledAsync(engine, model, token).ConfigureAwait(false);
-                    progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
-                    return;
-                }
-
                 throw new ModelInstallException("Install.Error.PackageMissing", detail: model.ModelId);
             }
 
@@ -189,7 +161,7 @@ public sealed class ModelInstallService : IModelInstallService
                 ZipFile.ExtractToDirectory(packagePath, staging, overwriteFiles: true);
 
                 var metadata = new ModelInstallMetadata(
-                    model.ModelId, engine.Id, model.Version, downloaded.Sha256 ?? model.Sha256, false, DateTimeOffset.UtcNow);
+                    model.ModelId, engine.Id, model.Version, downloaded.Sha256 ?? model.Sha256, DateTimeOffset.UtcNow);
                 await File.WriteAllTextAsync(
                     Path.Combine(staging, ModelInstallMetadata.FileName),
                     JsonSerializer.Serialize(metadata, JsonOptions),
@@ -389,7 +361,7 @@ public sealed class ModelInstallService : IModelInstallService
             progress?.Report(new ModelInstallProgress(ModelInstallState.Verifying, 0.85, null));
 
             var metadata = new ModelInstallMetadata(
-                model.ModelId, engine.Id, model.Version, string.Empty, false, DateTimeOffset.UtcNow)
+                model.ModelId, engine.Id, model.Version, string.Empty, DateTimeOffset.UtcNow)
             {
                 Files = installed
             };
@@ -471,191 +443,6 @@ public sealed class ModelInstallService : IModelInstallService
             _logger.LogError(ex, "卸载模型失败：{ModelId}", model.ModelId);
             throw new ModelInstallException("Install.Error.UninstallFailed", detail: ex.Message);
         }
-
-        // 随包模型：记下“用户主动卸载”，启动时的自动复制不再把它装回来。
-        // 标记写盘不跟随取消：文件已经删掉，标记丢了反而会在下次启动被装回来。
-        if (model.Bundled
-            || engine.Distribution == EngineDistribution.Bundled
-            || BundledSourceDirectory(engine.Id, model) is not null)
-        {
-            await _uninstalled.MarkAsync(model.ModelId, model.Version, CancellationToken.None)
-                .ConfigureAwait(false);
-        }
-    }
-
-    public async Task EnsureBundledModelsAsync(CancellationToken token)
-    {
-        foreach (var engine in _registry.GetEngines())
-        {
-            foreach (var model in engine.Models)
-            {
-                var bundledSource = BundledSourceDirectory(engine.Id, model);
-
-                // 用户主动卸载过的随包模型不再自动复制；随包版本更新后标记失效，仍会自动就位。
-                if (await _uninstalled.IsMarkedAsync(model.ModelId, model.Version, token).ConfigureAwait(false))
-                {
-                    _logger.LogDebug(
-                        "跳过用户已卸载的随包模型：{ModelId} v{Version}", model.ModelId, model.Version);
-                    continue;
-                }
-
-                // 应用目录里有这一版权重就是随包模型——不看清单 bundled 标记，
-                // 这样打包脚本挑哪几个模型都行，清单不用跟着改。
-                if (bundledSource is not null)
-                {
-                    try
-                    {
-                        await InstallBundledAsync(engine, model, bundledSource, progress: null, token)
-                            .ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ModelInstallException)
-                    {
-                        // 复制失败不阻断启动：界面上仍是「未安装」，用户可点安装重试。
-                        _logger.LogError(
-                            ex, "随包模型就位失败：{ModelId}（源 {Source}）", model.ModelId, bundledSource);
-                    }
-
-                    continue;
-                }
-
-                // 清单声明随包、安装包里却没有权重：多半是打包时漏了 bundled-models 目录。
-                if (model.Bundled)
-                {
-                    _logger.LogWarning(
-                        "随包模型缺少权重：{EngineId}/{ModelId}/{Version}（应在 {Root}）",
-                        engine.Id,
-                        model.ModelId,
-                        model.Version,
-                        _paths.BundledModelDirectory);
-                    continue;
-                }
-
-                // 兼容旧清单：引擎级 Bundled 但没有随包权重，只写安装标记。
-                if (engine.Distribution != EngineDistribution.Bundled)
-                {
-                    continue;
-                }
-
-                var root = ModelRoot(engine.Id, model.ModelId);
-                if (await ReadActiveAsync(root, token).ConfigureAwait(false) is not null)
-                {
-                    continue;
-                }
-
-                await MarkBundledAsync(engine, model, token).ConfigureAwait(false);
-            }
-        }
-    }
-
-    /// <summary>
-    /// 把随包权重复制到模型目录：先写 staging 再整体移动，避免半复制留下坏目录。
-    /// 复制是流式的，几十/上百 MB 也不会卡住 UI 线程。
-    /// </summary>
-    private async Task InstallBundledAsync(
-        EngineDescriptor engine,
-        ModelDescriptor model,
-        string source,
-        IProgress<ModelInstallProgress>? progress,
-        CancellationToken token)
-    {
-        if (await IsInstalledAsync(engine.Id, model, token).ConfigureAwait(false))
-        {
-            return;
-        }
-
-        progress?.Report(new ModelInstallProgress(ModelInstallState.Installing, 0, null));
-
-        var root = ModelRoot(engine.Id, model.ModelId);
-        var staging = Path.Combine(_paths.StagingDirectory, model.ModelId, model.Version);
-
-        try
-        {
-            TryDeleteDirectory(staging);
-            Directory.CreateDirectory(staging);
-
-            var files = Directory
-                .EnumerateFiles(source, "*", SearchOption.AllDirectories)
-                .OrderBy(static path => path, StringComparer.Ordinal)
-                .ToList();
-            var totalBytes = files.Sum(static file => new FileInfo(file).Length);
-            long copiedBytes = 0;
-
-            foreach (var file in files)
-            {
-                token.ThrowIfCancellationRequested();
-                var target = Path.Combine(staging, Path.GetRelativePath(source, file));
-                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-
-                var before = copiedBytes;
-                await CopyFileAsync(file, target, bytes =>
-                {
-                    var done = before + bytes;
-                    progress?.Report(new ModelInstallProgress(
-                        ModelInstallState.Installing,
-                        totalBytes == 0 ? 1 : (double)done / totalBytes,
-                        null));
-                }, token).ConfigureAwait(false);
-
-                copiedBytes = before + new FileInfo(file).Length;
-            }
-
-            var versionDirectory = Path.Combine(root, model.Version);
-            TryDeleteDirectory(versionDirectory);
-            Directory.CreateDirectory(root);
-            Directory.Move(staging, versionDirectory);
-
-            await WriteInstallMetadataAsync(versionDirectory, engine.Id, model, token).ConfigureAwait(false);
-            await WriteActiveAsync(root, model.Version, token).ConfigureAwait(false);
-            CleanupOldVersions(root, model.Version);
-            await _uninstalled.ClearAsync(model.ModelId, CancellationToken.None).ConfigureAwait(false);
-
-            progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
-            _logger.LogInformation(
-                "随包模型已复制就位：{ModelId} v{Version}（{Count} 个文件，{Bytes} 字节）",
-                model.ModelId,
-                model.Version,
-                files.Count,
-                totalBytes);
-        }
-        catch (OperationCanceledException)
-        {
-            TryDeleteDirectory(staging);
-            throw;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            TryDeleteDirectory(staging);
-            _logger.LogError(ex, "随包模型复制失败：{ModelId}", model.ModelId);
-            throw new ModelInstallException("Install.Error.CopyBundledFailed", detail: ex.Message);
-        }
-    }
-
-    /// <summary>随包权重目录：<c>{App}/bundled-models/{engineId}/{modelId}/{version}/</c>；不存在或为空返回 null。</summary>
-    private string? BundledSourceDirectory(string engineId, ModelDescriptor model)
-    {
-        var directory = Path.Combine(
-            _paths.BundledModelDirectory, engineId, model.ModelId, model.Version);
-        if (!Directory.Exists(directory))
-        {
-            return null;
-        }
-
-        return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Any()
-            ? directory
-            : null;
-    }
-
-    private async Task<bool> IsInstalledAsync(string engineId, ModelDescriptor model, CancellationToken token)
-    {
-        var root = ModelRoot(engineId, model.ModelId);
-        var active = await ReadActiveAsync(root, token).ConfigureAwait(false);
-        if (active?.Version is not { Length: > 0 } version)
-        {
-            return false;
-        }
-
-        return !VersionComparer.IsNewer(model.Version, version)
-               && HasModelFiles(Path.Combine(root, version));
     }
 
     private async Task WriteInstallMetadataAsync(
@@ -665,24 +452,12 @@ public sealed class ModelInstallService : IModelInstallService
         CancellationToken token)
     {
         var metadata = new ModelInstallMetadata(
-            model.ModelId, engineId, model.Version, model.Sha256, true, DateTimeOffset.UtcNow);
+            model.ModelId, engineId, model.Version, model.Sha256, DateTimeOffset.UtcNow);
         await File.WriteAllTextAsync(
             Path.Combine(versionDirectory, ModelInstallMetadata.FileName),
             JsonSerializer.Serialize(metadata, JsonOptions),
             new UTF8Encoding(false),
             token).ConfigureAwait(false);
-    }
-
-    private async Task MarkBundledAsync(EngineDescriptor engine, ModelDescriptor model, CancellationToken token)
-    {
-        var root = ModelRoot(engine.Id, model.ModelId);
-        var versionDirectory = Path.Combine(root, model.Version);
-        Directory.CreateDirectory(versionDirectory);
-
-        await WriteInstallMetadataAsync(versionDirectory, engine.Id, model, token).ConfigureAwait(false);
-        await WriteActiveAsync(root, model.Version, token).ConfigureAwait(false);
-        await _uninstalled.ClearAsync(model.ModelId, CancellationToken.None).ConfigureAwait(false);
-        _logger.LogInformation("随包模型标记为已安装：{ModelId} v{Version}", model.ModelId, model.Version);
     }
 
     private static async Task<ActiveModel?> ReadActiveAsync(string root, CancellationToken token)

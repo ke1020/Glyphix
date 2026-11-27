@@ -34,9 +34,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     /// <summary>超过该大小的单文件不再压缩：dll/可执行文件压缩收益有限。</summary>
     private const long CompressionSkipThreshold = 64L * 1024 * 1024;
 
-    /// <summary>随包运行时被用户移除后的标记文件（与随包模型同构，按 runtimeId 记版本）。</summary>
-    private const string UninstallMarkerFileName = "uninstalled-bundled.json";
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true
@@ -47,7 +44,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
     private readonly IAppPaths _paths;
     private readonly IPlatformService _platform;
     private readonly ILogger<RuntimeInstallService> _logger;
-    private readonly BundledUninstallMarkers _uninstalled;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
@@ -63,9 +59,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         _paths = paths;
         _platform = platform;
         _logger = logger;
-        _uninstalled = new BundledUninstallMarkers(
-            Path.Combine(paths.DataDirectory, "tools", ".state", UninstallMarkerFileName),
-            logger);
     }
 
     public Task<ModelInstallState> GetStateAsync(string runtimeId, CancellationToken token) =>
@@ -285,7 +278,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 TryDeleteDirectory(target);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 Directory.Move(staging, target);
-                await _uninstalled.ClearAsync(runtime.Id, CancellationToken.None).ConfigureAwait(false);
 
                 TryDelete(packagePath);
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
@@ -448,132 +440,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
         {
             _logger.LogError(ex, "移除运行时失败：{RuntimeId}", runtimeId);
             throw new ModelInstallException("Runtime.Error.UninstallFailed", detail: ex.Message);
-        }
-
-        // 随包运行时：记下“用户主动移除”，下次启动不再自动复制回来（与随包模型一致）。
-        if (BundledSourceDirectory(resolved.Runtime.Kind, resolved.Package.Rid) is not null)
-        {
-            await _uninstalled.MarkAsync(resolved.Runtime.Id, resolved.Runtime.Version, CancellationToken.None)
-                .ConfigureAwait(false);
-        }
-    }
-
-    public async Task EnsureBundledRuntimesAsync(CancellationToken token)
-    {
-        ObjectDisposedException.ThrowIf(_disposed, this);
-
-        foreach (var runtime in EnumerateRuntimes())
-        {
-            token.ThrowIfCancellationRequested();
-
-            var package = runtime.ForRid(_platform.RuntimeIdentifier);
-            if (package is null)
-            {
-                continue;
-            }
-
-            var target = TargetDirectory(runtime.Kind, package.Rid);
-            if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
-            {
-                // 已安装：顺手补齐历史版本解压时丢掉的 SONAME 链接，用户不必为此重装运行时。
-                RepairLibraryLinks(target, runtime.Id);
-                continue;
-            }
-
-            var source = BundledSourceDirectory(runtime.Kind, package.Rid);
-            if (source is null)
-            {
-                // 未随包分发：保持“未安装”，由在线安装或导入补齐。
-                _logger.LogDebug(
-                    "运行时未随包分发：{RuntimeId}（{Kind} / {Rid}，应在 {Root}）",
-                    runtime.Id,
-                    runtime.Kind,
-                    package.Rid,
-                    _paths.BundledRuntimeDirectory);
-                continue;
-            }
-
-            if (await _uninstalled.IsMarkedAsync(runtime.Id, runtime.Version, token).ConfigureAwait(false))
-            {
-                _logger.LogDebug(
-                    "跳过用户已移除的随包运行时：{RuntimeId} v{Version}", runtime.Id, runtime.Version);
-                continue;
-            }
-
-            await _gate.WaitAsync(token).ConfigureAwait(false);
-            try
-            {
-                // 等锁期间可能刚被在线安装/导入补上，再确认一次。
-                if (Directory.Exists(target) && Directory.EnumerateFileSystemEntries(target).Any())
-                {
-                    continue;
-                }
-
-                var staging = Path.Combine(
-                    _paths.DataDirectory,
-                    "tools",
-                    ".staging",
-                    runtime.Kind,
-                    $"{package.Rid}-{Guid.NewGuid():N}");
-
-                var watch = Stopwatch.StartNew();
-                try
-                {
-                    Directory.CreateDirectory(staging);
-                    await CopyDirectoryAsync(source, staging, token).ConfigureAwait(false);
-                    EnsureUnixExecutableModes(staging);
-                    EnsureLibrarySonameLinks(staging);
-
-                    await File.WriteAllTextAsync(
-                        Path.Combine(staging, InstallMetadataFileName),
-                        JsonSerializer.Serialize(
-                            // 随包目录不带后端信息：Backend 留空，避免把打包者放进去的 GPU 版谎报成 catalog 的默认后端。
-                            new RuntimeInstallInfo(
-                                runtime.Id,
-                                runtime.Kind,
-                                runtime.Version,
-                                package.Rid,
-                                string.Empty,
-                                "bundled",
-                                DateTimeOffset.UtcNow),
-                            JsonOptions),
-                        new UTF8Encoding(false),
-                        token).ConfigureAwait(false);
-
-                    TryDeleteDirectory(target);
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    Directory.Move(staging, target);
-
-                    _logger.LogInformation(
-                        "随包运行时已就位：{RuntimeId} v{Version}（{Kind} / {Rid}）→ {Target}（{Elapsed} ms）",
-                        runtime.Id,
-                        runtime.Version,
-                        runtime.Kind,
-                        package.Rid,
-                        target,
-                        watch.ElapsedMilliseconds);
-                }
-                catch (OperationCanceledException)
-                {
-                    TryDeleteDirectory(staging);
-                    throw;
-                }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-                {
-                    // 复制失败只影响“免下载”，仍可在线安装或导入：记警告后继续下一个运行时。
-                    TryDeleteDirectory(staging);
-                    _logger.LogWarning(
-                        ex,
-                        "随包运行时复制失败：{RuntimeId}（{Source} → {Target}）",
-                        runtime.Id,
-                        source,
-                        target);
-                }
-            }
-            finally
-            {
-                _gate.Release();
-            }
         }
     }
 
@@ -945,7 +811,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
                 TryDeleteDirectory(target);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 Directory.Move(staging, target);
-                await _uninstalled.ClearAsync(manifest.RuntimeId, CancellationToken.None).ConfigureAwait(false);
 
                 progress?.Report(new ModelInstallProgress(ModelInstallState.Installed, 1, null));
                 _logger.LogInformation(
@@ -1020,52 +885,6 @@ public sealed class RuntimeInstallService : IRuntimeInstallService, IDisposable
             .Where(runtime => runtime is not null)
             .Select(runtime => runtime!)
             .DistinctBy(runtime => runtime.Id, StringComparer.Ordinal);
-
-    /// <summary>
-    /// 随包运行时源目录：<c>{App}/bundled-runtimes/{kind}/{rid}/</c>（只读，随安装包分发）。
-    /// 不存在或为空返回 null。
-    /// </summary>
-    private string? BundledSourceDirectory(string kind, string rid)
-    {
-        var directory = Path.Combine(_paths.BundledRuntimeDirectory, kind, rid);
-        if (!Directory.Exists(directory))
-        {
-            return null;
-        }
-
-        return Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Any()
-            ? directory
-            : null;
-    }
-
-    private static async Task CopyDirectoryAsync(string source, string destination, CancellationToken token)
-    {
-        Directory.CreateDirectory(destination);
-
-        foreach (var directory in Directory.EnumerateDirectories(source, "*", SearchOption.AllDirectories))
-        {
-            token.ThrowIfCancellationRequested();
-            Directory.CreateDirectory(Path.Combine(destination, Path.GetRelativePath(source, directory)));
-        }
-
-        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
-        {
-            token.ThrowIfCancellationRequested();
-
-            var target = Path.Combine(destination, Path.GetRelativePath(source, file));
-            var parent = Path.GetDirectoryName(target);
-            if (!string.IsNullOrEmpty(parent))
-            {
-                Directory.CreateDirectory(parent);
-            }
-
-            await using var input = new FileStream(
-                file, FileMode.Open, FileAccess.Read, FileShare.Read, 131_072, useAsync: true);
-            await using var output = new FileStream(
-                target, FileMode.Create, FileAccess.Write, FileShare.None, 131_072, useAsync: true);
-            await input.CopyToAsync(output, 131_072, token).ConfigureAwait(false);
-        }
-    }
 
     /// <summary>
     /// 确保运行时目录里的可执行文件带执行位（macOS / Linux 必需）。

@@ -124,7 +124,6 @@
           }
         },
         "parameterSize": { "type": "string" },
-        "distribution": { "enum": ["Bundled", "OnDemand"] },
         "adapter": { "type": "string", "minLength": 1 },
         "auxiliary": {
           "title": "辅助组件（可在引擎中心安装，但不作为识别引擎出现在引擎选择列表）",
@@ -153,7 +152,6 @@
         "descriptionKey": { "type": "string" },
         "displayNameKey": { "type": "string" },
         "recommended": { "type": "boolean" },
-        "bundled": { "type": "boolean" },
         "license": {
           "title": "模型许可名称（SPDX 标识，如 Apache-2.0）",
           "type": "string",

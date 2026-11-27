@@ -172,10 +172,6 @@ public sealed class ModelItemViewModel : ViewModelBase
     public bool CanInstall => _installAllowed && !IsBusy && IsSupported &&
         State is ModelInstallState.NotInstalled or ModelInstallState.Failed or ModelInstallState.UpdateAvailable or ModelInstallState.Unsupported;
 
-    /// <summary>
-    /// 随包模型也可以卸载：安装服务会记下“用户主动卸载”，下次启动不再自动复制回来；
-    /// 想恢复时点安装即可重新就位（标记随之清除）。
-    /// </summary>
     public bool CanUninstall => !IsBusy && IsSupported &&
         State is ModelInstallState.Installed or ModelInstallState.UpdateAvailable;
 
@@ -197,10 +193,7 @@ public sealed class ModelItemViewModel : ViewModelBase
 
     public string UninstallLabel => L("Model.Action.Uninstall");
 
-    /// <summary>随包模型的卸载提示额外说明“下次启动不会再自动安装”。</summary>
-    public string UninstallTooltip => Descriptor.Bundled
-        ? L("Model.Action.Uninstall.BundledTip")
-        : L("Model.Action.Uninstall");
+    public string UninstallTooltip => L("Model.Action.Uninstall");
 
     public string ExportLabel => L("Model.Action.Export");
 

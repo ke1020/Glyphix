@@ -47,9 +47,7 @@ internal sealed class FakeAppPaths : IAppPaths
 
     public string ModelDirectory => Path.Combine(DataDirectory, "models");
 
-    public string BundledModelDirectory => Path.Combine(Root, "bundled-models");
 
-    public string BundledRuntimeDirectory => Path.Combine(Root, "bundled-runtimes");
 
     public string DownloadDirectory => Path.Combine(DataDirectory, "downloads");
 

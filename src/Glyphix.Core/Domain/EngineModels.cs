@@ -21,13 +21,6 @@ public enum EngineRuntimeKind
     OptionalLarge
 }
 
-/// <summary>模型分发方式：随包安装 / 按需下载。</summary>
-public enum EngineDistribution
-{
-    Bundled,
-    OnDemand
-}
-
 /// <summary>模型安装状态（设计文档 §9.1、§13.1）。</summary>
 public enum ModelInstallState
 {
@@ -54,9 +47,6 @@ public sealed record EngineDescriptor(
 {
     /// <summary>参数量文本（清单可选字段，用于引擎卡片副标题）。</summary>
     public string? ParameterSize { get; init; }
-
-    /// <summary>分发方式（清单可选字段，默认按需下载）。</summary>
-    public EngineDistribution Distribution { get; init; } = EngineDistribution.OnDemand;
 
     /// <summary>引擎清单声明的默认参数，参与参数合并的第二层。</summary>
     public EngineParameterDefaults? Defaults { get; init; }
@@ -206,9 +196,6 @@ public sealed record ModelDescriptor(
 
     /// <summary>清单标记的推荐档位：界面上显示「推荐」标签，引导用户优先安装。</summary>
     public bool Recommended { get; init; }
-
-    /// <summary>权重随安装包分发（首次启动从随包目录复制），无需联网下载。</summary>
-    public bool Bundled { get; init; }
 
     /// <summary>模型许可名称（清单 <c>license</c>）；「关于」页展示，缺省表示清单未声明。</summary>
     public string? License { get; init; }

@@ -362,11 +362,6 @@ public sealed class EngineCenterViewModel : ViewModelBase
             _updater.Update(descriptors);
             BuildEngines(descriptors);
 
-            // 清单就绪后复制随包资源：注册表此时才拿到运行时与模型的 bundled 声明；
-            // 用户主动卸载/移除过的随包资源由安装服务按标记跳过。
-            await _runtimeInstall.EnsureBundledRuntimesAsync(token).ConfigureAwait(true);
-            await _install.EnsureBundledModelsAsync(token).ConfigureAwait(true);
-
             IsBannerVisible = false;
             _log.Write(TaskLogLevel.Success, "Log.Catalog.Refreshed", descriptors.Count, DescribeSource());
             await RefreshModelStatesAsync(token).ConfigureAwait(true);
@@ -888,13 +883,7 @@ public sealed class EngineItemViewModel : ViewModelBase
 
     public string Meta => IsUnsupported
         ? F("Engine.Meta.Unsupported", Descriptor.Version)
-        : F(
-            "Engine.Meta.Line",
-            Descriptor.Version,
-            Descriptor.Distribution == EngineDistribution.Bundled
-                ? L("Engine.Distribution.Bundled")
-                : L("Engine.Distribution.OnDemand"),
-            Descriptor.ParameterSize ?? "—");
+        : F("Engine.Meta.Line", Descriptor.Version, Descriptor.ParameterSize ?? "—");
 
     public bool IsUnsupported
     {

@@ -148,7 +148,7 @@ xattr -dr com.apple.quarantine /Applications/Glyphix.app
 
 | 位置 | 内容 |
 |---|---|
-| 程序目录 | 程序、模型（`models`）、运行时（`runtimes`）、随包资源 |
+| 程序目录 | 程序、模型（`models`）、运行时（`runtimes`） |
 | `%AppData%\Glyphix`（Windows） | 设置 `settings.json`、任务日志 |
 | `%LocalAppData%\Glyphix`（Windows） | 程序目录不可写时的数据、日志、崩溃转储 |
 | `~/Library/Application Support/Glyphix`（macOS） | 设置、模型、日志（未使用自定义目录时） |

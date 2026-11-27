@@ -11,23 +11,13 @@ OUTPUT_DIR="$REPO_ROOT/.tmp/out/macos"
 INFO_PLIST="$REPO_ROOT/build/macos/Info.plist"
 ICNS="$REPO_ROOT/build/macos/AppIcon.icns"
 
-# 随包资源的选择/复制逻辑由 build/lib/bundled.sh 提供（与 Linux 脚本共用）。
-# shellcheck source=lib/bundled.sh
-source "$REPO_ROOT/build/lib/bundled.sh"
-
 RID="osx-arm64"
 CONFIGURATION="Release"
 EDITION="cn"
 # 产物文件名前缀，只作用于 dmg / zip；.app 内部结构（Glyphix.app / 可执行文件名）不变。
 NAME="Glyphix"
 BUNDLE_ID="cn.koudingke.glyphix"
-BUNDLED_MODELS="$REPO_ROOT/.res/bundled-models"
-BUNDLED_RUNTIMES="$REPO_ROOT/.res/bundled-runtimes"
-MODELS=""
-RUNTIMES=""
 VERSION=""
-# 版本标识（cpu / gpu，留空表示不声明）。
-VARIANT=""
 SKIP_PUBLISH=0
 KEEP_SYMBOLS=0
 SIGN_IDENTITY=""
@@ -46,7 +36,6 @@ usage() {
   ./build/PackMac.sh --bundle-id cn.example.glyphix
   ./build/PackMac.sh --skip-publish           # 复用 .tmp/macos/Glyphix，只重新组装
   ./build/PackMac.sh --keep-symbols           # 保留 pdb / 调试组件
-  ./build/PackMac.sh --variant gpu            # 声明为 GPU 版：产物名加 _gpu，并校验随包运行时确有 GPU 后端
   ./build/PackMac.sh -n Glyphix-Nightly       # 自定义产物文件名前缀（只改 dmg/zip 名字，.app 内部结构不变）
 
 选项：
@@ -56,30 +45,19 @@ usage() {
   -e, --edition EDITION         cn（默认）| intl
   -n, --name NAME               产物文件名前缀（默认 Glyphix）；只影响 dmg/zip，不改 .app 内部
       --bundle-id ID            Bundle ID（默认 cn.koudingke.glyphix）
-      --variant cpu|gpu         版本标识，只进产物名，不改变推理路径
       --sign IDENTITY           签名身份；"-" 表示 ad-hoc（不写则跳过签名）
   -f, --format app|dmg|zip      可重复；不传则只出 dmg
       --skip-publish            复用 .tmp/macos/Glyphix，只重新组装
       --keep-symbols            保留 pdb / 调试组件
   -h, --help                    显示本帮助
 
-随包资源（可选，默认全部随包；素材不进版本库）：
-  -b, --bundled-models DIR     随包模型素材目录（默认 <仓库>/.res/bundled-models）
-  -t, --bundled-runtimes DIR   随包运行时素材目录（默认 <仓库>/.res/bundled-runtimes）
-  -M, --models LIST            只随包指定模型，逗号分隔：
-                                 ppocr-v6-tiny             按 modelId
-                                 ppocr-v6/ppocr-v6-tiny    按 engineId/modelId
-  -R, --runtimes LIST          只随包指定运行时，逗号分隔：
-                                 llama.cpp                 该运行时在本架构（--rid）的包
-                                 llama.cpp/osx-arm64       显式 rid，必须与 --rid 一致
-  选择表达式用 * 或不传表示全部。运行时只打当前架构的包；素材缺失只告警。
-
 格式：app | dmg | zip
 产物：.tmp/out/macos/
-  <名称>_<版本>_<rid>.dmg                 后缀依次为版本（_intl）与标识（_gpu）
-  <名称>_<版本>_<rid>.zip                 例：Glyphix_1.2.3_osx-arm64_intl_gpu.zip
+  <名称>_<版本>_<rid>.dmg                 国际版加 _intl
+  <名称>_<版本>_<rid>.zip                 例：Glyphix_1.2.3_osx-arm64_intl.zip
   Glyphix.app                             （-f app，可直接拖进“应用程序”；名称固定）
 
+安装包不含模型与运行时：用户在应用内联网安装或导入离线包。
 
 依赖：macOS + Xcode Command Line Tools（codesign / ditto / hdiutil 均由系统自带）；
       跨平台交叉发布也可以出未签名 .app/zip，但 dmg 与签名必须在 macOS 上做。
@@ -118,16 +96,12 @@ while [[ $# -gt 0 ]]; do
       # 只做产物文件名，不能带空格/斜杠，也不能以符号开头（否则命令行里像选项）。
       [[ "$NAME" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] \
         || fail "产物名只允许字母、数字、点、下划线和连字符，且不能以符号开头：$NAME" ;;
-    -b|--bundled-models) BUNDLED_MODELS="${2:-}"; shift 2 ;;
-    -t|--bundled-runtimes) BUNDLED_RUNTIMES="${2:-}"; shift 2 ;;
-    -M|--models) MODELS="${2:-}"; shift 2 ;;
-    -R|--runtimes) RUNTIMES="${2:-}"; shift 2 ;;
+    -b|--bundled-models) fail "-b/--bundled-models 已移除：安装包不再包含模型，请在应用内安装或导入模型包" ;;
+    -t|--bundled-runtimes) fail "-t/--bundled-runtimes 已移除：安装包不再包含运行时，请在应用内安装或导入运行时包" ;;
+    -M|--models) fail "-M/--models 已移除：安装包不再包含模型，请在应用内安装或导入模型包" ;;
+    -R|--runtimes) fail "-R/--runtimes 已移除：安装包不再包含运行时，请在应用内安装或导入运行时包" ;;
     --bundle-id) BUNDLE_ID="${2:-}"; shift 2 ;;
-    --variant) VARIANT="${2:-}"; shift 2
-      case "$VARIANT" in
-        cpu|gpu) ;;
-        *) fail "不支持的版本标识：$VARIANT（cpu | gpu）" ;;
-      esac ;;
+    --variant) fail "--variant 已移除：安装包不再包含运行时，无法按 GPU 后端出包" ;;
     --sign) SIGN_IDENTITY="${2:-}"; shift 2 ;;
     -f|--format) ADD_FORMAT="${2:-}"; shift 2
       valid_format "$ADD_FORMAT" || fail "不支持的格式：$ADD_FORMAT（app | dmg | zip）"
@@ -162,18 +136,12 @@ else
   UNDERSCORE_SUFFIX=""
 fi
 
-# 版本标识（cpu / gpu）只进产物名，用于区分分发物；推理走哪条路径由应用启动时探测决定。
-VARIANT_UNDERSCORE=""
-if [[ -n "$VARIANT" ]]; then
-  VARIANT_UNDERSCORE="_$VARIANT"
-fi
-
 need_tool dotnet "安装 .NET 10 SDK：https://dotnet.microsoft.com/download"
 if [[ ! -f "$INFO_PLIST" ]]; then
   fail "缺少 Info.plist 模板：$INFO_PLIST"
 fi
 
-echo "== 目标格式：${FORMATS[*]}（版本 $EDITION，$RID，标识 ${VARIANT:-未声明}，名称 $NAME）=="
+echo "== 目标格式：${FORMATS[*]}（版本 $EDITION，$RID，名称 $NAME）=="
 
 echo "== 发布 $RID（$CONFIGURATION，自包含，版本 $EDITION）=="
 if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
@@ -208,53 +176,6 @@ else
   fi
   after="$(du -sk "$PUBLISH_DIR" | cut -f1)"
   echo "  省 $(( (before - after) / 1024 )) MB（未压缩）"
-fi
-
-echo "== 随包模型 =="
-rm -rf "$PUBLISH_DIR/bundled-models"
-bundled_copy_models "$BUNDLED_MODELS" "$PUBLISH_DIR/bundled-models" "$MODELS"
-if [[ "${BUNDLED_SOURCE_EMPTY:-1}" -eq 1 ]]; then
-  echo "  跳过：未找到素材目录 $BUNDLED_MODELS（清单里 bundled 的模型将需要联网安装）"
-else
-  echo "  已附带 ${BUNDLED_MODEL_COUNT:-0} 个模型（$(find "$PUBLISH_DIR/bundled-models" -type f 2>/dev/null | wc -l | tr -d ' ') 个文件，$(du -sh "$PUBLISH_DIR/bundled-models" 2>/dev/null | cut -f1)）"
-  bundled_report_missing_models
-fi
-
-echo "== 随包运行时 =="
-rm -rf "$PUBLISH_DIR/bundled-runtimes"
-bundled_copy_runtimes "$BUNDLED_RUNTIMES" "$PUBLISH_DIR/bundled-runtimes" "$RUNTIMES" "$RID"
-if [[ -n "${BUNDLED_RID_MISMATCH:-}" ]]; then
-  fail "运行时包只能随当前架构（$RID），以下选择项不匹配：$BUNDLED_RID_MISMATCH"
-fi
-if [[ "${BUNDLED_SOURCE_EMPTY:-1}" -eq 1 ]]; then
-  echo "  跳过：未找到素材目录 $BUNDLED_RUNTIMES（共享运行时将需要联网安装或导入运行时包）"
-else
-  echo "  已附带 ${BUNDLED_RUNTIME_COUNT:-0} 个运行时（$(find "$PUBLISH_DIR/bundled-runtimes" -type f 2>/dev/null | wc -l | tr -d ' ') 个文件，$(du -sh "$PUBLISH_DIR/bundled-runtimes" 2>/dev/null | cut -f1)）"
-  bundled_report_missing_runtimes
-fi
-
-# 标识与内容一致：标了 gpu 就必须真的带 GPU 后端库。
-# 注意 macOS 的 llama.cpp 官方构建一律自带 libggml-metal.dylib，所以 cpu 标识不告警——
-# 在 Apple 平台上「有 GPU 后端」是常态，标 cpu 只表示不承诺性能。
-if [[ -n "$VARIANT" ]]; then
-  gpu_libs=""
-  if [[ -d "$PUBLISH_DIR/bundled-runtimes" ]]; then
-    gpu_libs="$(find "$PUBLISH_DIR/bundled-runtimes" -type f \
-      \( -name 'libggml-metal.dylib' -o -name 'ggml-metal.metal' \
-         -o -name 'libggml-cuda*' -o -name 'libggml-vulkan*' -o -name 'libggml-hip*' \) \
-      2>/dev/null | head -n 3 || true)"
-  fi
-  if [[ "$VARIANT" == "gpu" ]]; then
-    if [[ "${BUNDLED_RUNTIME_COUNT:-0}" -eq 0 ]]; then
-      echo "  提示：标识为 gpu 但未随包运行时；GPU 版需用户自行导入，导入后启动即启用"
-    elif [[ -z "$gpu_libs" ]]; then
-      fail "标识为 gpu，但随包的运行时里找不到 GPU 后端库（libggml-metal.dylib 等）
-  随包目录：$(find "$PUBLISH_DIR/bundled-runtimes" -maxdepth 3 -type d 2>/dev/null | tr '\n' ' ')
-  改用 GPU 版运行时素材，或去掉 --variant gpu。"
-    else
-      echo "  标识 gpu：随包运行时含 GPU 后端库（$(echo "$gpu_libs" | tr '\n' ' ')）"
-    fi
-  fi
 fi
 
 echo "== 组装 Glyphix.app =="
@@ -293,11 +214,8 @@ chmod +x "$APP_DIR/Contents/MacOS/Glyphix"
 # 让 Finder/LaunchServices 重新读取新图标（只影响本机）。
 touch "$APP_DIR" 2>/dev/null || true
 
-# 模型与运行时在 .app 内是只读素材：应用启动后复制到 ~/Library/Application Support/Glyphix，
+# 模型与运行时由用户在应用内安装到 ~/Library/Application Support/Glyphix，
 # 不写签名包内部（写进去会破坏代码签名并让公证校验失败）。
-if [[ -d "$APP_DIR/Contents/MacOS/bundled-models" || -d "$APP_DIR/Contents/MacOS/bundled-runtimes" ]]; then
-  echo "  随包资源位于 Contents/MacOS，首次启动就位到 ~/Library/Application Support/Glyphix"
-fi
 
 if [[ -n "$SIGN_IDENTITY" ]]; then
   echo "== 签名 =="
@@ -346,7 +264,7 @@ pack_app() {
 pack_zip() {
   echo "== 打包 zip =="
   need_tool ditto "macOS 自带；请在 macOS 上出 zip"
-  local out="$OUTPUT_DIR/${NAME}_${VERSION}_${RID}${UNDERSCORE_SUFFIX}${VARIANT_UNDERSCORE}.zip"
+  local out="$OUTPUT_DIR/${NAME}_${VERSION}_${RID}${UNDERSCORE_SUFFIX}.zip"
   rm -f "$out"
   ditto -c -k --sequesterRsrc --keepParent "$APP_DIR" "$out"
   report "$out"
@@ -357,7 +275,7 @@ pack_dmg() {
   echo "== 打包 dmg =="
   need_tool hdiutil "macOS 自带；dmg 只能在 macOS 上打"
   local root="$WORK_DIR/dmg"
-  local out="$OUTPUT_DIR/${NAME}_${VERSION}_${RID}${UNDERSCORE_SUFFIX}${VARIANT_UNDERSCORE}.dmg"
+  local out="$OUTPUT_DIR/${NAME}_${VERSION}_${RID}${UNDERSCORE_SUFFIX}.dmg"
 
   rm -rf "$root"
   mkdir -p "$root"

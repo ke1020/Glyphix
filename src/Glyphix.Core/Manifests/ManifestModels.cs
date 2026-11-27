@@ -50,8 +50,6 @@ public sealed record EngineManifest(
 {
     public string? ParameterSize { get; init; }
 
-    public EngineDistribution Distribution { get; init; } = EngineDistribution.OnDemand;
-
     /// <summary>推理适配器标识（可选），例如 <c>ppocr-onnx</c>。</summary>
     public string? Adapter { get; init; }
 
@@ -119,12 +117,6 @@ public sealed record ModelManifest(
 
     /// <summary>推荐项：同一系列里引导用户优先安装的档位，界面显示「推荐」标签。缺省为不推荐。</summary>
     public bool Recommended { get; init; }
-
-    /// <summary>
-    /// 随包分发：权重随安装包一起发布，首次启动时从 <c>{App}/bundled-models</c> 复制到模型目录，
-    /// 不需要联网下载。缺省为按需下载。
-    /// </summary>
-    public bool Bundled { get; init; }
 
     /// <summary>模型许可名称（清单 <c>license</c>，如 <c>Apache-2.0</c>）；「关于」页与导出清单据此提示使用限制。</summary>
     public string? License { get; init; }

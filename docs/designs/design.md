@@ -311,8 +311,7 @@ public interface IAppPaths
 - `{App}` = 应用目录（可执行文件所在目录），模型与日志随安装/解压位置走，便于整目录迁移与卸载清理。
 - 模型/日志目录要求**可写**：Deb/RPM 装在 `/opt/glyphix`、AppImage 是只读挂载、绿色版被解压到 `Program Files` 时属主是 root/系统，`CreateDirectory` 不报错但写入会失败。启动时写一次探测文件，失败即降级到上表的标准用户目录（**不是**隐藏目录），并记一条警告。
 - 环境变量 `GLYPHIX_HOME` 优先级最高：设置后模型与日志固定落在 `$GLYPHIX_HOME/{models,logs}`，用于便携 U 盘、大容量盘或内网共享目录。
-- 随包模型的权重放在 `<应用目录>/bundled-models/{engineId}/{modelId}/{version}/`（只读源，由安装包提供）：**判定以该目录里确实有这一版权重为准**，清单的 `"bundled": true` 只用于「声明随包但打包漏了权重」的告警——打包脚本按需挑哪几个模型，清单都不用改。清单就绪后复制到 `{Model}`，之后按普通已安装模型处理。这类模型也可以卸载：卸载后把 `{modelId: version}` 写入 `{Model}/.state/uninstalled-bundled.json`，下次启动的自动复制跳过该模型；重新点安装会清除标记。标记带版本，随包模型随安装包升级后仍会自动就位。
-- 随包共享运行时放在 `<应用目录>/bundled-runtimes/{kind}/{rid}/`（同样只读）：清单就绪后复制到 `{Data}/tools/{kind}/{rid}/`，并补齐可执行位；用户移除后写 `{Data}/tools/.state/uninstalled-bundled.json`，下次启动跳过。应用目录在 Linux/macOS 的常见安装形态下只读，因此**只读取**，所有写入落在用户数据目录。
+- 安装包**不包含**模型与共享运行时：模型由用户在引擎中心联网安装或导入模型包，运行时同理（在线安装或导入运行时包）。应用启动时不做任何随包复制，因此没有 `.state/uninstalled-bundled.json` 这类卸载标记。
 - 路径必须在启动时创建，失败时降级并记录警告。
 - Linux 路径大小写敏感：所有内部路径比较使用 `StringComparison.Ordinal`；模型 ID 只允许小写字母、数字、连字符（清单校验）。
 - 路径中不允许出现用户可编辑的显示名，避免非法字符问题。
@@ -472,7 +471,7 @@ public sealed record NativeCapabilities(
 
 > 说明：所有引擎默认按需下载模型包，安装后即可用。所有引擎的模型包均提供 ONNX 或 GGUF 格式，按 RID 分发对应运行时。
 > Xiaomi-OCR-0、MiniCPM-OCR、PaddleOCR-VL 均提供 GGUF 量化系列（Xiaomi：Q4_K_M / Q6_K / BF16；MiniCPM：Q4_K_M / Q6_K / Q8_0 / F16；PaddleOCR-VL：Q4_K_M / Q6_K / Q8_0 / F16），共用 `llama-cpp` 运行时；每个量化包 = 一个主模型 GGUF + 视觉投影 mmproj，批参数 `model` 可指定使用哪个量化。引擎清单 `models` 的顺序即优先级，默认量化（Q4_K_M）排首位。
-> `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。发布包可带 `{App}/bundled-runtimes/{kind}/{rid}/`：清单就绪后自动复制到 `{Data}/tools/{kind}/{rid}/`（应用目录在 deb/rpm、AppImage 与签名后的 .app 里对普通用户只读，因此只读取、不原地运行）；复制后兜底补齐可执行位（macOS / Linux 必需）；用户移除后写 `{Data}/tools/.state/uninstalled-bundled.json` 标记跳过，重新安装/导入后清除。
+> `adapter` 字段决定推理实现：`ppocr-onnx` 走进程内 ONNX Runtime；`paddleocr-vl-llamacpp` 由 `Glyphix.Media` 拉起本机 `llama-server` 子进程（`--mmproj` 加载视觉投影，OpenAI 兼容接口），运行时缺失时报 `Engine.Error.LlamaServerMissing`。运行组件是**共享运行时**：清单 `runtimes.json` 中按 `id` 定义一份（支持 zip / tar.gz 的 RID 包），引擎用 `runtimeId` 引用。引擎中心把运行组件单列为「共享运行时」区块，与模型分开安装/升级/卸载；引擎卡片只显示引用标签。多个引擎共用同一份安装，落盘 `{Data}/tools/{kind}/{rid}/`（如 `tools/llama.cpp/win-x64/`），一次安装对全部引用方生效；也可手工放置或用模型目录的 `paddleocr-vl.meta.json` 指定路径。运行时**不随安装包分发**：一律由用户在线安装或导入运行时包，落到 `{Data}/tools/{kind}/{rid}/`。
 
 ### 7.2 JSON 清单设计
 
@@ -673,7 +672,7 @@ catalog/
 
 其他引擎的模型包结构相同：每个模型包包含版本号、大小、SHA-256、下载地址、支持语言、运行要求、支持 RID 列表。
 
-**离线包（导出 / 导入）**：包结构为 `glyphix-model.json`（清单）+ `payload/<版本目录内容>`。安装元数据 `install.json` 属于本机状态（来源、安装时间、是否随包），导出时剔除、导入时按本次导入的事实重新生成（`bundled: false`、无整包哈希、安装时间为导入时刻）——否则从随包安装的机器导出的包会把「随包」标记带到别的机器上，卸载语义随之改变。运行时包同理（`runtime.json`），且导入后单层根目录会被上移，与在线安装保持同构。
+**离线包（导出 / 导入）**：包结构为 `glyphix-model.json`（清单）+ `payload/<版本目录内容>`。安装元数据 `install.json` 属于本机状态（来源、安装时间），导出时剔除、导入时按本次导入的事实重新生成（无整包哈希、安装时间为导入时刻）。运行时包同理（`runtime.json`），且导入后单层根目录会被上移，与在线安装保持同构。
 
 ### 7.4 引擎选择建议（写入帮助文案）
 
@@ -1116,7 +1115,7 @@ FontFamilyMono:
 
 | 页面 | ViewModel | 职责 | 对应原型 |
 |---|---|---|---|
-| `EngineCenterPage` | `EngineCenterViewModel` | 引擎列表、模型状态、JSON 清单源状态、下载/安装/更新/卸载（含随包模型）、离线包（模型包 / 运行时包）导入导出、平台可用性提示 | 页面 1 |
+| `EngineCenterPage` | `EngineCenterViewModel` | 引擎列表、模型状态、JSON 清单源状态、下载/安装/更新/卸载、离线包（模型包 / 运行时包）导入导出、平台可用性提示 | 页面 1 |
 | `BatchPage` | `BatchViewModel` | 文件队列、批次参数、单任务覆盖、开始/取消/重试 | 页面 2 |
 | `ResultPreviewPage` | `ResultPreviewViewModel` | 结果页列表、HTML 主预览（原生 WebView）、文本/版面/原文预览、警告展示、导出命令 | 页面 3 |
 | `TaskLogPage` | `TaskLogViewModel` | 长任务日志、筛选、复制、清空 | 页面 5 |
@@ -1683,7 +1682,7 @@ public sealed class AppSettings
 1. macOS 标题栏是否接受“系统红绿灯 + 自绘内容”方案；原型为全自绘三按钮。
 2. Linux Wayland 下是否强制回退系统装饰；需要目标发行版清单后验证。
 3. 托盘在 Linux 各桌面环境的支持范围；无托盘时的关闭行为是否需要设置项。
-4. 首批引擎的分发策略：是否保留随包内置模型，或全部改为按需下载。
+4. ~~首批引擎的分发策略~~（已定：安装包不含模型与运行时，全部按需安装或导入）。
 5. 导出格式是否必须包含 PDF；若包含，字体嵌入与依赖方案需单独评审。
 6. 代理是否支持 PAC/自动脚本；Linux 下 GNOME/KDE 代理设置的读取优先级。
 7. 秘钥存储不可用时是否允许“记住密码”勾选（仅会话有效）。
@@ -1723,7 +1722,7 @@ public sealed class AppSettings
 - 共享运行时区块：标题右侧“导入运行时包”；行内操作 = 安装运行时（下载，仅允许在线安装时显示）、取消、导出运行时包（上传图标，仅已安装）、移除。
 - 提示条文案按构建版本与部署开关区分：允许在线安装时说明模型与运行时的实际来源——国内版「优先从国内镜像（`hf-mirror.com`）下载、不可用时回落 Hugging Face / GitHub」，国际版「从 Hugging Face / GitHub 下载」，两者都提离线包导入；`enableInstall: false` 时只说明导入离线包，不提供安装与下载入口。
 - 模型包表格：4 行，分别为已安装、已安装、下载中（62%）、未安装。
-- 操作按钮：卸载（垃圾桶图标，随包模型可卸载，提示“下次启动不会再自动安装”）、取消下载（停止图标）、安装（下载图标）、导出模型包（上传图标，仅已安装）。
+- 操作按钮：卸载（垃圾桶图标）、取消下载（停止图标）、安装（下载图标）、导出模型包（上传图标，仅已安装）。
 - 平台不支持时：状态徽章为“平台不支持”，操作按钮禁用并附 ToolTip。
 - 清单源不可用时：顶部横幅提示“使用缓存清单 / 重试 / 打开日志”。
 

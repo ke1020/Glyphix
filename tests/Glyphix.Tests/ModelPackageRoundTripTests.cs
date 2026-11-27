@@ -62,7 +62,6 @@ public sealed class ModelPackageRoundTripTests
                 new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
             Assert.NotNull(metadata);
-            Assert.False(metadata.Bundled);              // 导入的包不算随包，卸载语义与在线安装一致
             Assert.Equal(string.Empty, metadata.Sha256); // 包里没有整包哈希，按文件安装同样是空串
             Assert.Equal("demo-model", metadata.ModelId);
             Assert.Equal("1.0.0", metadata.Version);
@@ -113,9 +112,7 @@ public sealed class ModelPackageRoundTripTests
 
         public string ModelDirectory => Path.Combine(root, "models");
 
-        public string BundledModelDirectory => Path.Combine(root, "bundled-models");
 
-        public string BundledRuntimeDirectory => Path.Combine(root, "bundled-runtimes");
 
         public string DownloadDirectory => Path.Combine(root, "downloads");
 

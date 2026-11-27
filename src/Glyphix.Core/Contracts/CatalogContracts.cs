@@ -33,9 +33,6 @@ public interface IModelInstallService
     Task UpdateAsync(string modelId, IProgress<ModelInstallProgress>? progress, CancellationToken token);
 
     Task UninstallAsync(string modelId, CancellationToken token);
-
-    /// <summary>随包安装的模型标记为已安装（首次启动时调用一次）。</summary>
-    Task EnsureBundledModelsAsync(CancellationToken token);
 }
 
 /// <summary>
@@ -64,13 +61,6 @@ public interface IRuntimeInstallService
         CancellationToken token);
 
     Task UninstallAsync(string runtimeId, CancellationToken token);
-
-    /// <summary>
-    /// 启动时就位随包运行时：清单声明了运行时、本机未安装、且安装包带
-    /// <c>bundled-runtimes/{kind}/{rid}/</c> 时，复制到 <c>{Data}/tools/{kind}/{rid}/</c>。
-    /// 用户主动移除过的运行时按标记跳过，等随包版本升级后重新生效。
-    /// </summary>
-    Task EnsureBundledRuntimesAsync(CancellationToken token);
 
     /// <summary>
     /// 导出：把当前平台已安装的运行时目录打成单文件 zip（供离线分发）。

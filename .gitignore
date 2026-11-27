@@ -58,10 +58,6 @@ Desktop.ini
 $RECYCLE.BIN/
 .DS_Store
 
-# ---------- 随包资源（体积大，不进版本库；打包时由构建机本地提供） ----------
-/.res/bundled-models/
-/.res/bundled-runtimes/
-
 # ---------- 本地发布/打包产物 ----------
 *.msi
 *.pkg

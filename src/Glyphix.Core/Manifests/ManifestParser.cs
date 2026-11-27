@@ -226,10 +226,6 @@ public static partial class ManifestParser
             ? parsedRuntime
             : EngineRuntimeKind.NativeCpu;
 
-        var distribution = Enum.TryParse<EngineDistribution>(dto.Distribution, ignoreCase: true, out var parsedDistribution)
-            ? parsedDistribution
-            : EngineDistribution.OnDemand;
-
         var manifest = new EngineManifest(
             dto.SchemaVersion!.Value,
             dto.Id!,
@@ -242,7 +238,6 @@ public static partial class ManifestParser
             new EngineParameterDefaults(dto.Defaults?.Language, dto.Defaults?.PreserveLayout))
         {
             ParameterSize = dto.ParameterSize,
-            Distribution = distribution,
             Adapter = string.IsNullOrWhiteSpace(dto.Adapter) ? null : dto.Adapter.Trim(),
             RuntimeId = string.IsNullOrWhiteSpace(dto.RuntimeId) ? null : dto.RuntimeId.Trim(),
             Auxiliary = dto.Auxiliary ?? false
@@ -521,7 +516,6 @@ public static partial class ManifestParser
             DisplayNameKey = dto.DisplayNameKey,
             Files = files,
             Recommended = dto.Recommended ?? false,
-            Bundled = dto.Bundled ?? false,
             License = dto.License,
             LicenseUrl = dto.LicenseUrl
         });
@@ -561,7 +555,6 @@ public static partial class ManifestParser
                 DisplayNameKey = manifest.DisplayNameKey,
                 Files = manifest.Files,
                 Recommended = manifest.Recommended,
-                Bundled = manifest.Bundled,
                 License = manifest.License,
                 LicenseUrl = manifest.LicenseUrl
             });
@@ -579,7 +572,6 @@ public static partial class ManifestParser
             engine.SupportedRids)
         {
             ParameterSize = engine.ParameterSize,
-            Distribution = engine.Distribution,
             Defaults = engine.Defaults,
             Adapter = engine.Adapter,
             RuntimeId = engine.RuntimeId,
@@ -766,7 +758,6 @@ public static partial class ManifestParser
         public List<string>? Models { get; set; }
         public EngineDefaultsDto? Defaults { get; set; }
         public string? ParameterSize { get; set; }
-        public string? Distribution { get; set; }
         public string? Adapter { get; set; }
         public string? RuntimeId { get; set; }
         public bool? Auxiliary { get; set; }
@@ -808,9 +799,6 @@ public static partial class ManifestParser
 
         /// <summary>清单可选字段 <c>recommended</c>：标记系列内的推荐档位。</summary>
         public bool? Recommended { get; set; }
-
-        /// <summary>清单可选字段 <c>bundled</c>：权重随安装包分发。</summary>
-        public bool? Bundled { get; set; }
 
         /// <summary>清单可选字段 <c>license</c>：模型许可名称（如 Apache-2.0）。</summary>
         public string? License { get; set; }

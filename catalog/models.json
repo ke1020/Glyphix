@@ -432,7 +432,6 @@
       "version": "6.0.0",
       "license": "Apache-2.0",
       "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-OCRv6_tiny_det_onnx",
-      "bundled": true,
       "displayNameKey": "Model.PpOcrV6Tiny.Name",
       "descriptionKey": "Model.PpOcrV6Tiny.Description",
       "languages": [
@@ -602,7 +601,6 @@
       "version": "1.0.0",
       "license": "Apache-2.0",
       "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx",
-      "bundled": true,
       "displayNameKey": "Model.PpDocLayoutV3.Name",
       "descriptionKey": "Model.PpDocLayoutV3.Description",
       "languages": [

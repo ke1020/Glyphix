@@ -33,7 +33,6 @@
         "preserveLayout": true
       },
       "parameterSize": "0.75B",
-      "distribution": "OnDemand",
       "adapter": "minicpm-ocr-llamacpp",
       "runtimeId": "llama-cpp"
     },
@@ -69,7 +68,6 @@
         "preserveLayout": true
       },
       "parameterSize": "0.9B",
-      "distribution": "OnDemand",
       "adapter": "paddleocr-vl-llamacpp",
       "runtimeId": "llama-cpp"
     },
@@ -101,7 +99,6 @@
         "preserveLayout": true
       },
       "parameterSize": "det+rec",
-      "distribution": "OnDemand",
       "adapter": "ppocr-onnx"
     },
     {
@@ -134,7 +131,6 @@
         "preserveLayout": true
       },
       "parameterSize": "0.8B",
-      "distribution": "OnDemand",
       "adapter": "xiaomi-ocr-llamacpp",
       "runtimeId": "llama-cpp"
     },
@@ -163,7 +159,6 @@
         "preserveLayout": null
       },
       "parameterSize": "130 MB",
-      "distribution": "OnDemand",
       "adapter": "ppdoclayout-onnx",
       "auxiliary": true
     }

@@ -377,7 +377,6 @@ public sealed class ModelPackageService : IModelPackageService
                             manifest.EngineId,
                             manifest.Version,
                             string.Empty,
-                            false,
                             DateTimeOffset.UtcNow),
                         JsonOptions),
                     new UTF8Encoding(false),
