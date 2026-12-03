@@ -90,7 +90,7 @@ while [[ $# -gt 0 ]]; do
     -e|--edition) EDITION="${2:-}"; shift 2
       case "$EDITION" in
         cn|intl) ;;
-        *) fail "不支持的版本：$EDITION（cn | intl）" ;;
+        *) fail "不支持的版本：${EDITION}（cn | intl）" ;;
       esac ;;
     -n|--name) NAME="${2:-}"; shift 2
       # 只做产物文件名，不能带空格/斜杠，也不能以符号开头（否则命令行里像选项）。
@@ -104,7 +104,7 @@ while [[ $# -gt 0 ]]; do
     --variant) fail "--variant 已移除：安装包不再包含运行时，无法按 GPU 后端出包" ;;
     --sign) SIGN_IDENTITY="${2:-}"; shift 2 ;;
     -f|--format) ADD_FORMAT="${2:-}"; shift 2
-      valid_format "$ADD_FORMAT" || fail "不支持的格式：$ADD_FORMAT（app | dmg | zip）"
+      valid_format "$ADD_FORMAT" || fail "不支持的格式：${ADD_FORMAT}（app | dmg | zip）"
       if [[ "$FORMATS_SET" -eq 0 ]]; then FORMATS=(); FORMATS_SET=1; fi
       FORMATS+=("$ADD_FORMAT") ;;
     --skip-publish) SKIP_PUBLISH=1; shift ;;
@@ -117,7 +117,7 @@ done
 
 case "$RID" in
   osx-arm64|osx-x64) ;;
-  *) fail "不支持的架构：$RID（仅 osx-arm64 / osx-x64）" ;;
+  *) fail "不支持的架构：${RID}（仅 osx-arm64 / osx-x64）" ;;
 esac
 
 [[ -n "$BUNDLE_ID" ]] || fail "Bundle ID 不能为空"
@@ -128,7 +128,7 @@ if [[ -z "$VERSION" ]]; then
 fi
 [[ -n "$VERSION" ]] || fail "没有版本号：请在 Directory.Build.props 声明 <Version> 或用 -v 指定。"
 # CFBundleVersion / CFBundleShortVersionString 只接受两到三段点分数字。
-[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "macOS 版本号必须是 1.2 或 1.2.3 形式（当前：$VERSION）"
+[[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]] || fail "macOS 版本号必须是 1.2 或 1.2.3 形式（当前：${VERSION}）"
 
 if [[ "$EDITION" == "intl" ]]; then
   UNDERSCORE_SUFFIX="_intl"
@@ -141,9 +141,9 @@ if [[ ! -f "$INFO_PLIST" ]]; then
   fail "缺少 Info.plist 模板：$INFO_PLIST"
 fi
 
-echo "== 目标格式：${FORMATS[*]}（版本 $EDITION，$RID，名称 $NAME）=="
+echo "== 目标格式：${FORMATS[*]}（版本 ${EDITION}，${RID}，名称 ${NAME}）=="
 
-echo "== 发布 $RID（$CONFIGURATION，自包含，版本 $EDITION）=="
+echo "== 发布 ${RID}（${CONFIGURATION}，自包含，版本 ${EDITION}）=="
 if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
   rm -rf "$PUBLISH_DIR" "$APP_DIR"
   dotnet publish "$REPO_ROOT/src/Glyphix.Desktop/Glyphix.Desktop.csproj" \
@@ -156,7 +156,7 @@ if [[ "$SKIP_PUBLISH" -eq 0 ]]; then
     -p:GlyphixEdition="$EDITION" \
     -o "$PUBLISH_DIR"
 else
-  [[ -f "$PUBLISH_DIR/Glyphix" ]] || fail "暂存目录没有发布产物：$PUBLISH_DIR（去掉 --skip-publish 先发布一次）"
+  [[ -f "$PUBLISH_DIR/Glyphix" ]] || fail "暂存目录没有发布产物：${PUBLISH_DIR}（去掉 --skip-publish 先发布一次）"
   echo "  复用已有产物：$PUBLISH_DIR"
 fi
 
@@ -242,7 +242,7 @@ sha256_of() {
 report() {
   local path="$1"
   [[ -e "$path" ]] || fail "没有生成产物：$path"
-  echo "完成：$path（$(du -m "$path" | cut -f1) MB）"
+  echo "完成：${path}（$(du -m "$path" | cut -f1) MB）"
   [[ -f "$path" ]] && echo "SHA-256：$(sha256_of "$path")"
 }
 

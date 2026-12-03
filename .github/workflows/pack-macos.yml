@@ -47,10 +47,12 @@ jobs:
           fi
           # CFBundleVersion / CFBundleShortVersionString 只接受两到三段点分数字。
           if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
-            echo "::error::macOS 版本号必须是 1.2 或 1.2.3 形式（当前：$version）"
+            echo "::error::macOS 版本号必须是 1.2 或 1.2.3 形式（当前：${version}）"
             exit 1
           fi
-          echo "打包版本：$version（${{ matrix.edition }} / ${{ matrix.rid }}）"
+          # 变量后面紧跟全角字符时必须用 ${} ：macOS 自带 bash 3.2 会把全角字符的首字节
+          # 当成变量名的一部分，配合 set -u 直接报 unbound variable（Linux runner 不会）。
+          echo "打包版本：${version}（${{ matrix.edition }} / ${{ matrix.rid }}）"
 
       - name: 安装 .NET SDK
         uses: actions/setup-dotnet@v4
