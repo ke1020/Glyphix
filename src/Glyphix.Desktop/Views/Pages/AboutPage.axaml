@@ -157,7 +157,11 @@
                   <Button Classes="image-link" Command="{Binding OpenCommand}"
                           CommandParameter="{Binding Url}" ToolTip.Tip="{Binding Label}">
                     <Panel>
-                      <Image Source="{Binding Image}" Height="40" Stretch="Uniform" />
+                      <Border CornerRadius="8"
+                        ClipToBounds="True"
+                        Background="Transparent">
+                        <Image Source="{Binding Image}" Height="40" Stretch="Uniform" />
+                      </Border>
                       <Border Margin="4" Width="16" Height="16" CornerRadius="999"
                               Background="{DynamicResource BgCard}" BorderBrush="{DynamicResource Stroke}"
                               BorderThickness="1" HorizontalAlignment="Right" VerticalAlignment="Top"

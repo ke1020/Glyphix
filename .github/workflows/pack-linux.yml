@@ -103,16 +103,37 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: 生成版本清单
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          download_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
+          published_at="$(date -u +%Y-%m-%d)"
+          cat > dist/update.json <<JSON
+          {
+            "version": "${version}",
+            "downloadUrl": "${download_url}",
+            "publishedAt": "${published_at}"
+          }
+          JSON
+          cat dist/update.json
+
       - name: 上传附件
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ls -lh dist
-          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release create "$GITHUB_REF_NAME" \
+          ref="$GITHUB_REF_NAME"
+          if ! gh release view "$ref" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # 三条打包流水线可能同时建同一个 Release：已存在即视为成功。
+            gh release create "$ref" \
               --repo "$GITHUB_REPOSITORY" \
-              --title "$GITHUB_REF_NAME" \
-              --generate-notes
+              --title "$ref" \
+              --generate-notes || true
           fi
-          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" dist/* --clobber
+          if ! gh release view "$ref" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $ref 创建失败（并发创建时请重跑本任务）"
+            exit 1
+          fi
+          gh release upload "$ref" --repo "$GITHUB_REPOSITORY" dist/* --clobber

@@ -1,0 +1,141 @@
+name: Pack macOS
+
+# 自动出 macOS 包（dmg / zip）：打 tag 时跑并挂到 Release，也可手动触发。
+# 说明：
+#   - dmg 与 zip 依赖 macOS 自带的 hdiutil / ditto，必须在 macOS runner 上跑。
+#   - 流水线产物未签名、未公证，适合测试与内部流转。正式对外分发请按
+#     docs/build/macos-package.md 用 Developer ID 证书签名并公证后再上传。
+#   - 仅发 x64（osx-x64），产物文件名含 RID 与 _intl 后缀，不会互相覆盖。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pack-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    name: 打包（${{ matrix.edition }} / ${{ matrix.rid }}）
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        edition: [cn, intl]
+        rid: [osx-x64]
+    steps:
+      - name: 检出
+        uses: actions/checkout@v4
+
+      - name: 校验版本号
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(awk -F'[<>]' '/<Version>/ { print $3; exit }' Directory.Build.props | tr -d '[:space:]')"
+          if [[ -z "$version" ]]; then
+            echo "::error::Directory.Build.props 里没有 <Version>"
+            exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "${GITHUB_REF_NAME#v}" != "$version" ]]; then
+            echo "::error::tag $GITHUB_REF_NAME 与 <Version> $version 不一致，先 bump 版本号再打 tag"
+            exit 1
+          fi
+          # CFBundleVersion / CFBundleShortVersionString 只接受两到三段点分数字。
+          if [[ ! "$version" =~ ^[0-9]+(\.[0-9]+){1,2}$ ]]; then
+            echo "::error::macOS 版本号必须是 1.2 或 1.2.3 形式（当前：$version）"
+            exit 1
+          fi
+          echo "打包版本：$version（${{ matrix.edition }} / ${{ matrix.rid }}）"
+
+      - name: 安装 .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 缓存 NuGet 包
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: 打包
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(-r "${{ matrix.rid }}" -e "${{ matrix.edition }}")
+          for format in dmg zip; do args+=(-f "$format"); done
+          bash build/PackMac.sh "${args[@]}"
+
+      - name: 生成校验和
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd .tmp/out/macos
+          sum="SHA256SUMS-macos-${{ matrix.edition }}-${{ matrix.rid }}.txt"
+          shasum -a 256 ./*.dmg ./*.zip > "$sum"
+          cat "$sum"
+
+      - name: 上传制品
+        uses: actions/upload-artifact@v4
+        with:
+          name: glyphix-macos-${{ matrix.edition }}-${{ matrix.rid }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            .tmp/out/macos/*.dmg
+            .tmp/out/macos/*.zip
+            .tmp/out/macos/SHA256SUMS-macos-${{ matrix.edition }}-${{ matrix.rid }}.txt
+
+  release:
+    name: 挂到 Release
+    needs: pack
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: 汇总制品
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 生成版本清单
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          download_url="https://github.com/${GITHUB_REPOSITORY}/releases/tag/${GITHUB_REF_NAME}"
+          published_at="$(date -u +%Y-%m-%d)"
+          cat > dist/update.json <<JSON
+          {
+            "version": "${version}",
+            "downloadUrl": "${download_url}",
+            "publishedAt": "${published_at}"
+          }
+          JSON
+          cat dist/update.json
+
+      - name: 上传附件
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ls -lh dist
+          ref="$GITHUB_REF_NAME"
+          if ! gh release view "$ref" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # 三条打包流水线可能同时建同一个 Release：已存在即视为成功。
+            gh release create "$ref" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$ref" \
+              --generate-notes || true
+          fi
+          if ! gh release view "$ref" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $ref 创建失败（并发创建时请重跑本任务）"
+            exit 1
+          fi
+          gh release upload "$ref" --repo "$GITHUB_REPOSITORY" dist/* --clobber

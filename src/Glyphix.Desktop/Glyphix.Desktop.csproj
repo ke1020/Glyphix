@@ -120,7 +120,7 @@
     地址仍由 appconfig.intl.json 的 links.kofi / links.buyMeACoffee 决定，留空则不显示。
   -->
   <ItemGroup Condition="'$(GlyphixEdition)' == 'intl'">
-    <EmbeddedResource Include="..\..\.res\ko-fi-w500.png" Condition="Exists('..\..\.res\ko-fi-w500.png')"
+    <EmbeddedResource Include="..\..\.res\kofi6.png" Condition="Exists('..\..\.res\kofi6.png')"
                       LogicalName="Glyphix.Desktop.Assets.Donate.kofi.png" />
     <EmbeddedResource Include="..\..\.res\bmc-button-w500.png" Condition="Exists('..\..\.res\bmc-button-w500.png')"
                       LogicalName="Glyphix.Desktop.Assets.Donate.bmc.png" />
