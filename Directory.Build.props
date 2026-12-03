@@ -31,4 +31,24 @@
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <Optimize>false</Optimize>
   </PropertyGroup>
+
+  <!--
+    出包体积（Release + 自包含发布，三端脚本 PackWin / PackLinux / PackMac 都走这条路径）：
+    实测 win-x64 绿色包解压后 135 MB → 79 MB，zip 约 60 MB → 35 MB。
+    - TrimMode=partial：只有带 IsTrimmable 标记的程序集参与裁剪。.NET 框架程序集与 Avalonia 都带这个标记，
+      所以框架里没用到的部分（System.Net.Mail、System.Private.Xml 的大半等）和用不到的 Avalonia 平台后端
+      会被裁掉；本项目程序集没有标记，整份保留，因此 XAML / 自己的 JSON 反射路径不受影响。
+    - JsonSerializerIsReflectionEnabledByDefault：裁剪会默认关掉 STJ 的反射序列化；
+      本项目 DTO 所在程序集不在裁剪范围内，元数据完整，显式打开即可照常工作。
+    - NoWarn IL2026 / IL2075 / IL2104：上述反射调用触发的裁剪分析告警；partial 模式下 DTO 未被裁剪，
+      这些告警不成立，按码抑制（不要改成 SuppressTrimAnalysisWarnings，会连同新告警一起吞掉）。
+    - 自包含是前提：框架依赖（FDD）发布不带框架程序集，无从裁剪，故用 SelfContained 兜住。
+    - 改这几个参数后，三端各跑一次发布包的「验证」清单（Linux 的 GTK/D-Bus、macOS 的 .app 尤其要实机确认）。
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release' and '$(SelfContained)' == 'true' and '$(RuntimeIdentifier)' != ''">
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+    <NoWarn>$(NoWarn);IL2026;IL2075;IL2104</NoWarn>
+  </PropertyGroup>
 </Project>

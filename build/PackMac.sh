@@ -167,7 +167,7 @@ else
   before="$(du -sk "$PUBLISH_DIR" | cut -f1)"
   deleted="$(find "$PUBLISH_DIR" -maxdepth 1 -type f \
     \( -name '*.pdb' -o -name 'libmscordaccore.dylib' -o -name 'libmscordbi.dylib' \
-       -o -name 'libcoreclrtraceptprovider.dylib' \) \
+       -o -name 'libcoreclrtraceptprovider.dylib' -o -name 'createdump' \) \
     -print -delete)"
   if [[ -n "$deleted" ]]; then
     echo "$deleted" | sed "s|^$PUBLISH_DIR/|  删除 |"

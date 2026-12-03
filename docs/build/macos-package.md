@@ -67,6 +67,7 @@ Glyphix.app/
 ```
 
 - 可执行文件与所有 .NET/原生依赖都放 `Contents/MacOS`，apphost 会在自己旁边找 dll/dylib。
+- Release 自包含发布会由 `Directory.Build.props` 开启部分裁剪（`TrimMode=partial`，与 Windows / Linux 同一套参数），解压体积约减 40%；改了裁剪参数要在 Mac 上重跑一遍「六、验证」。
 - 改 `Info.plist` 模板即可调整显示名、最低系统版本（默认 macOS 12.0）、类别等；`CFBundleExecutable` 必须与 `Contents/MacOS/Glyphix` 对应。
 - **签名必须在组装完成之后**（脚本顺序已保证）：签名后再改包内任何文件都会让签名失效。
 

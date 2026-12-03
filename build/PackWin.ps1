@@ -82,7 +82,9 @@ if (-not $Version) { throw '没有版本号：请在 Directory.Build.props 声�
 
 Push-Location $repoRoot
 try {
-    # 1) 发布：绿色版直接解压运行，因此自包含
+    # 1) 发布：绿色版直接解压运行，因此自包含。
+    #    裁剪由 Directory.Build.props 在「Release + 自包含发布」下自动开启（三端一致，部分裁剪），
+    #    解压后约 79 MB；这里不要额外传 PublishTrimmed，否则可能与项目内的 TrimMode 配置打架。
     if (-not $SkipPublish) {
         Write-Host "== 发布 $Runtime（$Configuration，自包含，版本 $Edition）==" -ForegroundColor Cyan
         if (Test-Path $appDir) { Remove-Item $appDir -Recurse -Force }
@@ -112,7 +114,8 @@ try {
             '*.pdb',                               # 本项目与原生库符号，运行不需要
             'Microsoft.DiaSymReader.Native.*.dll', # 读 pdb 用，无符号时无用
             'mscordaccore*.dll',                   # dotnet-dump 的 DAC
-            'mscordbi.dll'                         # 托管调试器接口
+            'mscordbi.dll',                        # 托管调试器接口
+            'createdump.exe'                       # 崩溃转储工具：DAC 已删，留着也分析不了
         )
         $pruned = @(Get-ChildItem -Path $appDir -Recurse -File -Include $prunePatterns -ErrorAction SilentlyContinue)
         if ($pruned.Count -gt 0) {
@@ -136,11 +139,31 @@ try {
         Write-Host '  提示：-n 只改 zip 文件名，解压后仍是 Glyphix\Glyphix.exe' -ForegroundColor DarkGray
     }
 
-    [System.IO.Compression.ZipFile]::CreateFromDirectory(
-        $pkgRoot,
-        $zipPath,
-        [System.IO.Compression.CompressionLevel]::Optimal,
-        $false)
+    # 运行期产生的目录不进包：models/tools 是用户安装的模型与共享运行时，logs 是日志，
+    # *.WebView2 是 WebView2 的用户数据目录。试跑过一次暂存目录再 -SkipPublish，
+    # 这些目录会把包从 35 MB 撑到 GB 级。
+    $excludedTop = @('models', 'tools', 'logs')
+    $zipEntries = @(Get-ChildItem -Path $appDir -Recurse -File | Where-Object {
+            $top = $_.FullName.Substring($appDir.Length + 1).Split('\')[0]
+            $excludedTop -notcontains $top -and $top -notlike '*.WebView2'
+        })
+    $skipped = (Get-ChildItem -Path $appDir -Recurse -File).Count - $zipEntries.Count
+    if ($skipped -gt 0) {
+        Write-Host ("  跳过 {0} 个运行期文件（models / tools / logs / *.WebView2）" -f $skipped) -ForegroundColor DarkGray
+    }
+
+    $zip = [System.IO.Compression.ZipFile]::Open($zipPath, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($file in $zipEntries) {
+            $entryName = 'Glyphix/' + $file.FullName.Substring($appDir.Length + 1).Replace('\', '/')
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+                $zip, $file.FullName, $entryName,
+                [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    }
+    finally {
+        $zip.Dispose()
+    }
 
     $size = (Get-Item $zipPath).Length / 1MB
     $hash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash

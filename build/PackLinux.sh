@@ -153,11 +153,12 @@ else
   echo "== 精简包内容 =="
   before="$(du -sb "$STAGING" | cut -f1)"
   # 与 Windows 版一致：pdb 与调试器组件运行不需要；Linux 上对应 libmscordaccore/libmscordbi。
+  # createdump 同理：DAC 删了它也无法产出可分析的转储。
   # libcoreclrtraceptprovider.so 是 LTTng 追踪插件，硬依赖 liblttng-ust.so.0：
   # 留着会让 rpmbuild 生成 "需要 liblttng-ust.so.0()(64bit)"，在没装 lttng-ust 的机器上装不上。
   deleted="$(find "$STAGING" -maxdepth 1 -type f \
     \( -name '*.pdb' -o -name 'libmscordaccore.so*' -o -name 'libmscordbi.so*' \
-       -o -name 'libcoreclrtraceptprovider.so' \) \
+       -o -name 'libcoreclrtraceptprovider.so' -o -name 'createdump' \) \
     -print -delete)"
   if [[ -n "$deleted" ]]; then
     echo "$deleted" | sed "s|^$STAGING/|  删除 |"

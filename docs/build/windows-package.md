@@ -50,9 +50,13 @@ Glyphix/
 └── *.dll / *.json                          # 自包含 .NET 运行时与依赖
 ```
 
-脚本做的事：`dotnet publish`（自包含）→ 精简（pdb / DAC / DiaSymReader，约省 100 MB）→ 压缩。安装包不含模型与运行时。
+脚本做的事：`dotnet publish`（自包含 + 部分裁剪）→ 精简（pdb / DAC / DiaSymReader，约省 100 MB）→ 压缩。安装包不含模型与运行时。
+
+裁剪参数写在 `Directory.Build.props`，在「Release + 自包含发布」下对**三端**生效：`TrimMode=partial` 只裁带 `IsTrimmable` 标记的程序集（.NET 框架 + Avalonia），本项目程序集整份保留，XAML / JSON 反射不受影响；Windows 实测解压后 135 MB → 79 MB，zip 约 60 MB → 35 MB。改裁剪相关参数后，三端都要重跑各自的「验证」清单。
 
 - 暂存目录 `.tmp/win/pkg/Glyphix`，调文案时可反复 `-SkipPublish`。
+- 压缩时排除运行期目录：`models/`、`tools/`、`logs/`、`Glyphix.exe.WebView2/`（`*.WebView2`）。试跑过暂存目录再 `-SkipPublish`，否则这些目录会把包从 35 MB 撑到 GB 级。
+- 精简还删掉 `createdump.exe`（运行时崩溃转储工具）：DAC 已随包删掉，留着也分析不了转储。
 - 绿色版目录可写，模型与日志默认就留在解压目录（整个文件夹拷走即完成迁移）。
 - 解压到只读位置（如 `Program Files`）时自动降级到 `%LOCALAPPDATA%\Glyphix`；也可用环境变量 `GLYPHIX_HOME` 指定位置。
 
@@ -60,7 +64,7 @@ Glyphix/
 
 ## 三、模型与运行时
 
-安装包**不含**模型与共享运行时：用户在引擎中心联网安装，或导入离线包（模型包 / 运行时包）。这样包体积稳定在 60 MB 左右，也不需要在出包机上准备素材。
+安装包**不含**模型与共享运行时：用户在引擎中心联网安装，或导入离线包（模型包 / 运行时包）。这样包体积稳定在 35 MB 左右，也不需要在出包机上准备素材。
 
 落点（绿色版目录可写时跟着解压目录走，只读时降级）：
 
@@ -91,3 +95,4 @@ Glyphix/
 | 启动后模型目录是空的 | 解压目录只读（`Program Files` 等），已降级到 `%LOCALAPPDATA%\Glyphix`；设 `GLYPHIX_HOME` 可固定位置 |
 | 绿色版升级 | 解压新 zip 覆盖旧目录（保留 `models/`、`tools/`、`logs/` 即可），无需卸载 |
 | 包体积异常大 | 检查是否带了 `-KeepDebugSymbols`（保留 pdb 会多出约 100 MB） |
+| 启动报缺失方法 / 类型（`MissingMethodException`、`NotSupportedException`） | 裁剪裁掉了反射用到的成员：public 方法若只被反射调用，补 `[DynamicDependency]`，或把该程序集从裁剪中排除（`<TrimmerRootAssembly Include="..." />`） |
