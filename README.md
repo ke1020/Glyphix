@@ -1,127 +1,133 @@
-# 文眸 Glyphix
+# Glyphix
 
-跨平台桌面 OCR 工具：在本地完成图片 / PDF 文字识别，支持批量任务、版面还原与多格式导出。
+[![Release](https://img.shields.io/github/v/release/ke1020/Glyphix?label=release)](https://github.com/ke1020/Glyphix/releases/latest) [![License](https://img.shields.io/github/license/ke1020/Glyphix)](LICENSE)
 
-> 识别在本机进行，图片与识别结果不上传；仅下载模型 / 运行时，以及启用可选的「AI 校对」时需要联网。
+**English** | [简体中文](README.zh-CN.md)
 
-## 功能特性
+A cross-platform desktop OCR tool that recognizes text in images and PDFs locally, with batch processing, layout reconstruction, and multi-format export.
 
-- **批量识别**：拖拽或选择文件加入队列，支持 PDF、PNG、JPG、WEBP、TIF；任务可取消、可查看日志。
-- **多 OCR 引擎**：内置可插拔引擎，按需安装模型。
-  - **PP-OCRv6**：ONNX CPU 推理，提供 Tiny / Small / Medium 三档模型，轻量、开箱即用。
-  - **MiniCPM-OCR、PaddleOCR-VL、Xiaomi-OCR**：基于 llama.cpp 的量化视觉语言模型，擅长表格、公式、键值对等复杂版面。
-  - **PP-DocLayoutV3**：版面分析辅助引擎。
-- **版面与阅读顺序**：可保留版面结构，按阅读顺序输出；表格、公式等能力随所选引擎而定。
-- **结果预览与导出**：预览 Markdown / 文本 / 分块 / 原文 / 原图，导出 TXT、Markdown、Word（`.docx`）、Excel（`.xlsx`）等格式。
-- **AI 后处理**：可选接入 OpenAI 兼容的在线模型，做校对与结构化后处理。
-- **引擎中心**：在线安装 / 删除模型、安装共享运行时（按硬件选择 CPU / GPU 后端），也可导入离线模型包与运行时包。
-- **桌面集成**：托盘、单实例、深浅色主题、多语言界面、系统代理、关于页。
-- **更新检查**：启动时检查版本更新。
+> Recognition runs on your machine: images and results are never uploaded. Only models and runtimes are downloaded.
 
-## 平台支持
+![OCR task list](docs/images/intl/ui-tasks.jpg)
 
-| 平台 | 说明 |
+## Features
+
+- **Batch recognition**: drag and drop or pick files to build a queue; supports PDF, PNG, JPG, WEBP, and TIF; tasks can be cancelled and logs inspected.
+- **Multiple OCR engines**: built-in pluggable engines with on-demand model installation.
+  - **PP-OCRv6**: ONNX CPU inference with Tiny / Small / Medium tiers; lightweight and ready out of the box.
+  - **MiniCPM-OCR, PaddleOCR-VL, Xiaomi-OCR**: quantized vision-language models running on llama.cpp; strong on tables, formulas, and key-value layouts.
+  - **PP-DocLayoutV3**: auxiliary layout-analysis engine.
+- **Layout and reading order**: optionally preserve the layout structure and output in reading order; table and formula handling depends on the selected engine.
+- **Preview and export**: preview Markdown, text, blocks, raw text, and the source image; export to TXT, Markdown, Word (`.docx`), Excel (`.xlsx`), and more.
+- **AI post-processing**: optionally connect an OpenAI-compatible online model for proofreading and structured post-processing.
+- **Engine Center**: install or remove models online, install shared runtimes (CPU or GPU backend, chosen by hardware), or import offline model and runtime bundles.
+- **Desktop integration**: tray icon, single instance, light and dark themes, multi-language UI, system proxy, and an about page.
+- **Update check**: checks for new versions at startup.
+
+## Platform Support
+
+| Platform | Notes |
 | --- | --- |
 | Windows | Windows 10 / Windows 11 |
-| Linux | Ubuntu 24.04+、Fedora 44+ 等主流发行版 |
+| Linux | Ubuntu 24.04+, Fedora 44+, and other mainstream distributions |
 | macOS | macOS 14+ |
 
-> 自动构建当前仅提供 **x64** 产物（`win-x64` / `linux-x64` / `osx-x64`）。
+> Automated builds currently produce **x64** artifacts only (`win-x64` / `linux-x64` / `osx-x64`).
 
-## 技术栈
+## Tech Stack
 
-- .NET 10（SDK 10.0.100，`rollForward: latestFeature`）
-- Avalonia 12.1.4（Fluent 主题、编译绑定）+ CommunityToolkit.Mvvm 8.4.2
-- Avalonia.Controls.WebView（Windows WebView2 / macOS WKWebView / Linux WebKitGTK）
-- 推理：Microsoft.ML.OnnxRuntime（PP-OCR / 版面模型）、llama.cpp（量化视觉语言模型）
-- 图像与 PDF：SkiaSharp、PDFtoImage（PDFium）
-- Markdown：Markdig / Markdown.Avalonia / AvaloniaEdit
-- 日志：Serilog
+- .NET 10 (SDK 10.0.100, `rollForward: latestFeature`)
+- Avalonia 12.1.4 (Fluent theme, compiled bindings) + CommunityToolkit.Mvvm 8.4.2
+- Avalonia.Controls.WebView (Windows WebView2 / macOS WKWebView / Linux WebKitGTK)
+- Inference: Microsoft.ML.OnnxRuntime (PP-OCR and layout models), llama.cpp (quantized vision-language models)
+- Imaging and PDF: SkiaSharp, PDFtoImage (PDFium)
+- Markdown: Markdig / Markdown.Avalonia / AvaloniaEdit
+- Logging: Serilog
 
-## 仓库结构
+## Repository Layout
 
-| 路径 | 职责 |
+| Path | Responsibility |
 | --- | --- |
-| `src/Glyphix.Desktop` | 桌面宿主：Avalonia UI、MVVM、导航、启动与依赖注入 |
-| `src/Glyphix.Core` | 领域服务：批量任务、结果排序 / 归一化、导出（TXT / Markdown / DOCX / XLSX）、AI 后处理、更新检查 |
-| `src/Glyphix.Media` | 媒体与识别适配：PP-OCR（ONNX）、llama.cpp 引擎、PDF 渲染、版面分析、方向校正 |
-| `src/Glyphix.Ai` | 模型目录与下载：清单读取、模型目录客户端、下载与校验、代理配置 |
-| `src/Glyphix.Platform` | 平台抽象：路径、托盘、单实例、密钥存储、主题、代理、更新等接口 |
-| `catalog/` | 引擎、模型、运行时清单（JSON，驱动在线安装） |
-| `build/` | 三平台打包脚本与图标生成 |
-| `tests/Glyphix.Tests` | 单元测试（xUnit） |
-| `docs/` | 使用、打包与设计文档 |
+| `src/Glyphix.Desktop` | Desktop host: Avalonia UI, MVVM, navigation, startup, and dependency injection |
+| `src/Glyphix.Core` | Domain services: batch tasks, result ordering / normalization, export (TXT / Markdown / DOCX / XLSX), AI post-processing, update check |
+| `src/Glyphix.Media` | Media and recognition adapters: PP-OCR (ONNX), llama.cpp engines, PDF rendering, layout analysis, orientation correction |
+| `src/Glyphix.Ai` | Model catalog and download: manifest reading, catalog client, download and verification, proxy configuration |
+| `src/Glyphix.Platform` | Platform abstractions: paths, tray, single instance, secret storage, themes, proxy, updates |
+| `catalog/` | Engine, model, and runtime manifests (JSON, drives online installation) |
+| `build/` | Packaging scripts and icon generation for the three platforms |
+| `tests/Glyphix.Tests` | Unit tests (xUnit) |
+| `docs/` | Usage, packaging, and design documents |
 
-## 环境要求
+## Requirements
 
 - .NET 10 SDK
-- 打包按平台另需：
-  - Windows：PowerShell 7+（`pwsh`）
-  - Linux：`patchelf`；按格式另需 `dpkg-deb` / `rpmbuild` / `appimagetool`
-  - macOS：Xcode Command Line Tools（`codesign` / `ditto` / `hdiutil`）
-- 脚本不会自动下载任何工具，缺失时只提示安装方式。
+- Packaging additionally requires, per platform:
+  - Windows: PowerShell 7+ (`pwsh`)
+  - Linux: `patchelf`; depending on the format, `dpkg-deb` / `rpmbuild` / `appimagetool`
+  - macOS: Xcode Command Line Tools (`codesign` / `ditto` / `hdiutil`)
+- The scripts never download tools automatically; when something is missing they only print how to install it.
 
-## 构建与运行
+## Build and Run
 
 ```bash
-# 构建桌面应用
+# Build the desktop app
 dotnet build src/Glyphix.Desktop/Glyphix.Desktop.csproj
 
-# 运行
+# Run
 dotnet run --project src/Glyphix.Desktop
 
-# 运行单元测试
+# Run unit tests
 dotnet test tests/Glyphix.Tests/Glyphix.Tests.csproj
 ```
 
-构建中间产物与输出统一落在 `.tmp/` 下，保持仓库根目录干净。
+Build intermediates and outputs all land under `.tmp/`, keeping the repository root clean.
 
-## 打包发布
+## Packaging and Release
 
-三平台各有打包脚本，产物均为 x64 的自包含包（运行机器无需另装 .NET），详见 `docs/build/` 下对应文档：
+Each platform has its own packaging script; every artifact is a self-contained x64 bundle, so target machines need no separate .NET installation. See the matching document under `docs/build/`:
 
 ```bash
-# Windows：绿色版 zip
+# Windows: portable zip
 pwsh build/PackWin.ps1
 
-# Linux：tar.gz / deb / rpm
+# Linux: tar.gz / deb / rpm
 ./build/PackLinux.sh -f tar -f deb -f rpm
 
-# macOS：dmg / zip
+# macOS: dmg / zip
 ./build/PackMac.sh -r osx-x64 -f dmg -f zip
 ```
 
-发版流程：
+Release flow:
 
-1. 修改 `Directory.Build.props` 中的 `<Version>` 并提交；
-2. 打 tag `v<版本号>`（需与 `<Version>` 一致），或在 Actions 中手动触发打包工作流；
-3. GitHub Actions 构建并将制品、`SHA256SUMS` 与版本清单 `update.json` 挂到对应 Release。
+1. Bump `<Version>` in `Directory.Build.props` and commit;
+2. Push a `v<version>` tag (it must match `<Version>`), or trigger a packaging workflow manually in Actions;
+3. GitHub Actions builds everything and attaches the artifacts plus the `update.json` manifest to the matching Release.
 
-> 三平台工作流位于 `.github/workflows/`；如需暂停某平台，可将对应工作流移入 `.github/workflows-disabled/`。
+> The three workflows live in `.github/workflows/`; to pause a platform, move its workflow into `.github/workflows-disabled/`.
 
-## 模型与运行时
+## Models and Runtimes
 
-安装包**不包含**模型权重与共享运行时：首次使用时在应用内「引擎中心」联网安装，或导入离线包（模型包 / 运行时包）。模型与日志默认写在程序可写目录，只读位置下自动降级到用户目录；也可用环境变量 `GLYPHIX_HOME` 指定。详见 [docs/usage.md](docs/usage.md)。
+Installers **do not** bundle model weights or shared runtimes. On first use, install them online from the in-app **Engine Center**, or import offline bundles (model / runtime). Models and logs are written to the app's writable directory by default, falling back to the user directory when the install location is read-only; set `GLYPHIX_HOME` to override. See [docs/usage.md](docs/usage.md).
 
-模型与运行时清单见 `catalog/models.json`、`catalog/runtimes.json`；模型许可见清单中的 `license` / `licenseUrl`，权重不随本产品分发。
+Model and runtime manifests live in `catalog/models.json` and `catalog/runtimes.json`; model licenses are listed under `license` / `licenseUrl`, and weights are not distributed with this product.
 
-## 文档
+## Documentation
 
-- [安装与使用指南](docs/usage.md)
-- [Windows 出包](docs/build/windows-package.md) / [Linux 出包](docs/build/linux-package.md) / [macOS 出包](docs/build/macos-package.md)
-- [模型包下载与导入](docs/download-models.md)
-- [设计文档](docs/designs/design.md)
+- [Installation and usage guide](docs/usage.md)
+- [Windows packaging](docs/build/windows-package.md) / [Linux packaging](docs/build/linux-package.md) / [macOS packaging](docs/build/macos-package.md)
+- [Downloading and importing model bundles](docs/download-models.md)
+- [Design document](docs/designs/design.md)
 
-## 许可
+## License
 
-本项目以 **Apache-2.0** 许可发布，正文见 [LICENSE](LICENSE)，版权与附加声明见 [NOTICE](NOTICE)。
+Released under the **Apache-2.0** license; see [LICENSE](LICENSE) for the full text and [NOTICE](NOTICE) for copyright and additional notices.
 
-第三方开源组件见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)，各许可全文见 [licenses/](licenses/)：
+Third-party open-source components are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), with full license texts under [licenses/](licenses/):
 
-| 文件 | 用途 |
+| File | Purpose |
 | --- | --- |
-| `LICENSE` / `NOTICE` | 项目自身许可与声明 |
-| `THIRD-PARTY-NOTICES.md` | 随包第三方组件清单（名称、版本、许可、版权、项目地址） |
-| `licenses/` | MIT / BSD-2 / BSD-3 / OFL-1.1 正文与 .NET 运行时声明 |
+| `LICENSE` / `NOTICE` | The project's own license and notices |
+| `THIRD-PARTY-NOTICES.md` | Components bundled with the app (name, version, license, copyright, project URL) |
+| `licenses/` | MIT / BSD-2 / BSD-3 / OFL-1.1 texts plus notices for the .NET runtime |
 
-发行包内这些文件放在程序目录（macOS 为 `Glyphix.app/Contents/Resources`，deb/rpm 另有一份装到 `/usr/share/doc/glyphix/`）。应用内「关于」页同样展示应用许可、第三方组件与各模型许可。
+These files ship in the program directory (for macOS, `Glyphix.app/Contents/Resources`; for deb/rpm, an additional copy is installed to `/usr/share/doc/glyphix/`). The in-app **About** page also surfaces the app license, third-party components, and each model's license.
