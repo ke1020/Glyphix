@@ -22,7 +22,7 @@
   "features": {
     // 启用安装与下载：为 false 时界面不显示「安装 / 更新 / 取消下载」入口，
     // 只保留「导入离线包（模型包 / 运行时包）」与「导出」。默认 true。
-    "enableInstall": true,
+    "enableInstall": false,
     // 启用校对：为 true 时才显示「在线模型」页与任务级 AI 校对开关。
     // 默认 false：关闭后界面不显示相关入口，也不会发起任何在线请求。
     "enableAi": false
