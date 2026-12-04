@@ -75,15 +75,6 @@ jobs:
           for format in dmg zip; do args+=(-f "$format"); done
           bash build/PackMac.sh "${args[@]}"
 
-      - name: 生成校验和
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd .tmp/out/macos
-          sum="SHA256SUMS-macos-${{ matrix.edition }}-${{ matrix.rid }}.txt"
-          shasum -a 256 ./*.dmg ./*.zip > "$sum"
-          cat "$sum"
-
       - name: 上传制品
         uses: actions/upload-artifact@v4
         with:
@@ -93,7 +84,6 @@ jobs:
           path: |
             .tmp/out/macos/*.dmg
             .tmp/out/macos/*.zip
-            .tmp/out/macos/SHA256SUMS-macos-${{ matrix.edition }}-${{ matrix.rid }}.txt
 
   release:
     name: 挂到 Release
@@ -142,7 +132,7 @@ jobs:
           fi
           # 重建 tag 时 GitHub 会把已发布的 Release 转成草稿，这里显式改回公开。
           gh release edit "$ref" --repo "$GITHUB_REPOSITORY" --draft=false || true
-          # 三条流水线会并发覆盖同名附件（update.json、SHA256SUMS-*.txt），
+          # 三条流水线会并发覆盖同名附件（update.json），
           # --clobber 先删后传的窗口里会撞 404，因此失败后重试。
           for attempt in 1 2 3; do
             if gh release upload "$ref" --repo "$GITHUB_REPOSITORY" dist/* --clobber; then

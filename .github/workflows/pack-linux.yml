@@ -73,12 +73,6 @@ jobs:
           for format in tar deb rpm; do args+=(-f "$format"); done
           bash build/PackLinux.sh "${args[@]}"
 
-      - name: 生成校验和
-        run: |
-          cd .tmp/out/linux
-          sha256sum ./* > "SHA256SUMS-${{ matrix.edition }}.txt"
-          cat "SHA256SUMS-${{ matrix.edition }}.txt"
-
       - name: 上传制品
         uses: actions/upload-artifact@v4
         with:
@@ -89,7 +83,6 @@ jobs:
             .tmp/out/linux/*.tar.gz
             .tmp/out/linux/*.deb
             .tmp/out/linux/*.rpm
-            .tmp/out/linux/SHA256SUMS-${{ matrix.edition }}.txt
 
   release:
     name: 挂到 Release
@@ -138,7 +131,7 @@ jobs:
           fi
           # 重建 tag 时 GitHub 会把已发布的 Release 转成草稿，这里显式改回公开。
           gh release edit "$ref" --repo "$GITHUB_REPOSITORY" --draft=false || true
-          # 三条流水线会并发覆盖同名附件（update.json、SHA256SUMS-*.txt），
+          # 三条流水线会并发覆盖同名附件（update.json），
           # --clobber 先删后传的窗口里会撞 404，因此失败后重试。
           for attempt in 1 2 3; do
             if gh release upload "$ref" --repo "$GITHUB_REPOSITORY" dist/* --clobber; then

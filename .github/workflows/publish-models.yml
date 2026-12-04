@@ -1,0 +1,243 @@
+name: Publish Models
+
+# 手动触发：把模型离线包发布到独立的 Release（资产型 Release），并生成可直接粘贴进
+# catalog/models.json 的 files[] 片段。
+# 说明：
+#   - tag 必须以 models- / assets- 等非 v 前缀命名：'v*' 会触发 Pack Windows / Linux 版本打包，
+#     而且版本 Release 的 latest 地址（update.json）不能被模型资产抢占。
+#   - 默认以 pre-release 发布，避免成为 releases/latest；需要正式可见时把 prerelease 关掉。
+#   - 单个资产不得超过 2 GiB（GitHub Release 硬限制）；超出请先拆包。
+#   - 已存在的 tag 默认只追加新文件；同名资产会报错退出（catalog 里写死了 size/sha256，
+#     覆盖会让已安装用户的校验与续传失效）。确需覆盖时勾选 allow_overwrite，并同步更新 catalog 中的哈希。
+#   - 本地文件无法直接进入 Actions，请先用 `gh release upload` 在本地上传，或把文件放到可公开下载的地址。
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '资产 tag（非 v 开头，如 models-2026-12）'
+        required: true
+        type: string
+      title:
+        description: 'Release 标题（留空则用 tag）'
+        required: false
+        default: ''
+        type: string
+      notes:
+        description: 'Release 说明（留空则用默认说明）'
+        required: false
+        default: ''
+        type: string
+      assets:
+        description: '每行一个：<下载地址> [文件名]（文件名留空则取地址末段）'
+        required: true
+        type: string
+      target:
+        description: 'tag 指向的提交（留空则用本次触发的提交）'
+        required: false
+        default: ''
+        type: string
+      prerelease:
+        description: '发布为 pre-release（推荐，避免抢占 latest）'
+        required: false
+        default: true
+        type: boolean
+      draft:
+        description: '发布为草稿'
+        required: false
+        default: false
+        type: boolean
+      dry_run:
+        description: '只下载、校验并生成片段，不创建 Release'
+        required: false
+        default: false
+        type: boolean
+      allow_overwrite:
+        description: '允许覆盖同名资产（会破坏已发布哈希，慎用；默认只追加新文件）'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: publish-models-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: 发布模型资产（${{ inputs.tag }}）
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      TITLE: ${{ inputs.title }}
+      NOTES: ${{ inputs.notes }}
+      ASSETS: ${{ inputs.assets }}
+      TARGET: ${{ inputs.target }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      DRAFT: ${{ inputs.draft }}
+      DRY_RUN: ${{ inputs.dry_run }}
+      ALLOW_OVERWRITE: ${{ inputs.allow_overwrite }}
+    steps:
+      - name: 校验输入
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [[ "$TAG" == v* ]]; then
+            echo "::error::tag '$TAG' 以 v 开头会触发版本打包工作流，请改用 models- 或 assets- 前缀"
+            exit 1
+          fi
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::tag 只能包含字母、数字、点、下划线和连字符"
+            exit 1
+          fi
+          if [[ -z "${ASSETS//[[:space:]]/}" ]]; then
+            echo "::error::assets 不能为空"
+            exit 1
+          fi
+
+          while IFS= read -r line; do
+            line="${line%$'\r'}"
+            [[ -z "${line//[[:space:]]/}" ]] && continue
+            read -r url extra <<< "$line"
+            if [[ ! "$url" =~ ^https?:// ]]; then
+              echo "::error::不是合法的 http(s) 地址：$line"
+              exit 1
+            fi
+            if [[ -n "${extra:-}" && "$extra" == */* ]]; then
+              echo "::error::文件名不能包含路径分隔符：$extra"
+              exit 1
+            fi
+          done <<< "$ASSETS"
+
+          echo "tag=$TAG，共 $(grep -cve '^[[:space:]]*$' <<< "$ASSETS") 个资产待处理"
+
+      - name: 下载并校验资产
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p assets fragments
+          declare -A seen=()
+          limit=$((2 * 1024 * 1024 * 1024))
+
+          while IFS= read -r line; do
+            line="${line%$'\r'}"
+            [[ -z "${line//[[:space:]]/}" ]] && continue
+
+            read -r url name <<< "$line"
+            if [[ -z "${name:-}" ]]; then
+              name="${url%%\?*}"
+              name="${name##*/}"
+            fi
+            if [[ -z "$name" || "$name" == */* ]]; then
+              echo "::error::无法解析文件名：$line"
+              exit 1
+            fi
+            if [[ -n "${seen[$name]:-}" ]]; then
+              echo "::error::资产重名：$name"
+              exit 1
+            fi
+            seen[$name]=1
+
+            echo "下载 $name <- $url"
+            curl -fL --retry 3 --retry-delay 5 --connect-timeout 30 \
+              --retry-all-errors -o "assets/$name" "$url"
+
+            size=$(stat -c%s "assets/$name")
+            if (( size > limit )); then
+              echo "::error::$name 为 $size 字节，超过 Release 单资产 2 GiB 上限，请拆包后重试"
+              exit 1
+            fi
+
+            sha=$(sha256sum "assets/$name" | cut -d' ' -f1)
+
+            jq -n \
+              --arg path "$name" \
+              --arg url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${name}" \
+              --argjson size "$size" \
+              --arg sha256 "$sha" \
+              '{path: $path, urls: [$url], size: $size, sha256: $sha256}' \
+              > "fragments/${name}.json"
+
+            echo "完成 $name（$size 字节，sha256 $sha）"
+          done <<< "$ASSETS"
+
+      - name: 生成 catalog 片段
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "## ${TAG} 资产与 catalog 片段"
+            echo
+            echo "把下面的 \`files[]\` 片段合并进 \`catalog/models.json\` 对应模型（\`path\` 按需改名）："
+            echo
+            echo '```json'
+            jq -s '.' fragments/*.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cat "$GITHUB_STEP_SUMMARY"
+
+      - name: 创建或更新 Release
+        if: ${{ inputs.dry_run == false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            existing=$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)
+            conflicts=()
+            uploads=()
+            shopt -s nullglob
+            for f in assets/*; do
+              name=$(basename "$f")
+              if grep -qxF "$name" <<< "$existing"; then
+                conflicts+=("$name")
+              else
+                uploads+=("$f")
+              fi
+            done
+            shopt -u nullglob
+
+            if (( ${#conflicts[@]} > 0 )) && [[ "$ALLOW_OVERWRITE" != "true" ]]; then
+              echo "::error::以下资产在 $TAG 中已存在：${conflicts[*]}。覆盖会让已安装用户的 size/sha256 校验失效；请改用新文件名，或勾选 allow_overwrite"
+              exit 1
+            fi
+
+            if (( ${#uploads[@]} > 0 )); then
+              echo "向已存在的 $TAG 追加 ${#uploads[@]} 个新资产"
+              gh release upload "$TAG" "${uploads[@]}"
+            fi
+
+            if (( ${#conflicts[@]} > 0 )) && [[ "$ALLOW_OVERWRITE" == "true" ]]; then
+              echo "覆盖同名资产：${conflicts[*]}"
+              gh release upload "$TAG" "${conflicts[@]/#/assets/}" --clobber
+            fi
+          else
+            args=(--title "${TITLE:-$TAG}" --notes "${NOTES:-模型离线包资产，不参与应用版本更新，请勿设为 latest}")
+            [[ "$PRERELEASE" == "true" ]] && args+=(--prerelease)
+            [[ "$DRAFT" == "true" ]] && args+=(--draft)
+            args+=(--target "${TARGET:-$GITHUB_SHA}")
+            gh release create "$TAG" "${args[@]}" assets/*
+          fi
+
+          echo "资产地址：https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+
+      - name: 汇总
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "| 文件 | 大小（字节） | sha256 |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| --- | --- | --- |" >> "$GITHUB_STEP_SUMMARY"
+          for f in fragments/*.json; do
+            name=$(jq -r '.path' "$f")
+            sha=$(jq -r '.sha256' "$f")
+            echo "| $name | $(stat -c%s "assets/$name") | \`$sha\` |" >> "$GITHUB_STEP_SUMMARY"
+          done
+          if [[ "$DRY_RUN" == "true" ]]; then
+            echo >> "$GITHUB_STEP_SUMMARY"
+            echo "> dry_run：未创建或更新 Release。" >> "$GITHUB_STEP_SUMMARY"
+          fi
