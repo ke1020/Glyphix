@@ -115,7 +115,6 @@ Model and runtime manifests live in `catalog/models.json` and `catalog/runtimes.
 
 - [Installation and usage guide](https://xkapp.dev/apps/glyphix/docs/download-and-install/)
 - [Windows packaging](docs/build/windows-package.md) / [Linux packaging](docs/build/linux-package.md) / [macOS packaging](docs/build/macos-package.md)
-- [Downloading and importing model bundles](docs/download-models.md)
 - [Design document](docs/designs/design.md)
 
 ## License

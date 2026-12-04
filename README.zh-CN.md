@@ -115,7 +115,6 @@ pwsh build/PackWin.ps1
 
 - [安装与使用指南](https://xkapp.dev/apps/glyphix/docs/download-and-install/)
 - [Windows 出包](docs/build/windows-package.md) / [Linux 出包](docs/build/linux-package.md) / [macOS 出包](docs/build/macos-package.md)
-- [模型包下载与导入](docs/download-models.md)
 - [设计文档](docs/designs/design.md)
 
 ## 许可
