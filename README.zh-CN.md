@@ -107,13 +107,13 @@ pwsh build/PackWin.ps1
 
 ## 模型与运行时
 
-安装包**不包含**模型权重与共享运行时：首次使用时在应用内「引擎中心」联网安装，或导入离线包（模型包 / 运行时包）。模型与日志默认写在程序可写目录，只读位置下自动降级到用户目录；也可用环境变量 `GLYPHIX_HOME` 指定。详见 [docs/usage.md](docs/usage.md)。
+安装包**不包含**模型权重与共享运行时：首次使用时在应用内「引擎中心」联网安装，或导入离线包（模型包 / 运行时包）。模型与日志默认写在程序可写目录，只读位置下自动降级到用户目录；也可用环境变量 `GLYPHIX_HOME` 指定。详见[使用文档](https://xkapp.dev/apps/glyphix/docs/download-and-install/)。
 
 模型与运行时清单见 `catalog/models.json`、`catalog/runtimes.json`；模型许可见清单中的 `license` / `licenseUrl`，权重不随本产品分发。
 
 ## 文档
 
-- [安装与使用指南](docs/usage.md)
+- [安装与使用指南](https://xkapp.dev/apps/glyphix/docs/download-and-install/)
 - [Windows 出包](docs/build/windows-package.md) / [Linux 出包](docs/build/linux-package.md) / [macOS 出包](docs/build/macos-package.md)
 - [模型包下载与导入](docs/download-models.md)
 - [设计文档](docs/designs/design.md)

@@ -107,13 +107,13 @@ Release flow:
 
 ## Models and Runtimes
 
-Installers **do not** bundle model weights or shared runtimes. On first use, install them online from the in-app **Engine Center**, or import offline bundles (model / runtime). Models and logs are written to the app's writable directory by default, falling back to the user directory when the install location is read-only; set `GLYPHIX_HOME` to override. See [docs/usage.md](docs/usage.md).
+Installers **do not** bundle model weights or shared runtimes. On first use, install them online from the in-app **Engine Center**, or import offline bundles (model / runtime). Models and logs are written to the app's writable directory by default, falling back to the user directory when the install location is read-only; set `GLYPHIX_HOME` to override. See the [usage guide](https://xkapp.dev/apps/glyphix/docs/download-and-install/).
 
 Model and runtime manifests live in `catalog/models.json` and `catalog/runtimes.json`; model licenses are listed under `license` / `licenseUrl`, and weights are not distributed with this product.
 
 ## Documentation
 
-- [Installation and usage guide](docs/usage.md)
+- [Installation and usage guide](https://xkapp.dev/apps/glyphix/docs/download-and-install/)
 - [Windows packaging](docs/build/windows-package.md) / [Linux packaging](docs/build/linux-package.md) / [macOS packaging](docs/build/macos-package.md)
 - [Downloading and importing model bundles](docs/download-models.md)
 - [Design document](docs/designs/design.md)
