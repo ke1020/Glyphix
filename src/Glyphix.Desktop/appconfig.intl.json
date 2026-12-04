@@ -2,7 +2,7 @@
   // 国际版全局配置：构建时（-p:GlyphixEdition=intl）直接嵌入程序集，产物中没有独立的配置文件。
   // 与 appconfig.cn.json 字段完全一致，只是链接不同；留空的项在界面上不显示。
   "links": {
-    "officialWebsite": "https://www.xkapp.dev",
+    "officialWebsite": "https://www.xkapp.dev/apps/glyphix",
     // 「模型包下载地址列表」页面地址：填写后引擎中心提示条里的该短语变为可点击链接。
     // 只接受 http/https 绝对地址，留空则按普通文案展示。
     "modelPackages": "https://www.xkapp.dev/apps/glyphix/download",
@@ -15,7 +15,8 @@
     // 走 GitHub Releases 固定地址；发版流水线会生成并上传 update.json。
     "updateManifest": "https://github.com/ke1020/glyphix/releases/latest/download/update.json",
     // 关于页品牌卡的 GitHub 图标：填仓库地址（可省略 https://），留空则不显示。
-    "github": "https://github.com/ke1020/glyphix"
+    "github": "https://github.com/ke1020/glyphix",
+    "gitee": "https://gitee.com/xkpro/glyphix"
   },
   "features": {
     // 启用安装与下载：为 false 时界面不显示「安装 / 更新 / 取消下载」入口，
