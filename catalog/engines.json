@@ -32,7 +32,7 @@
         "language": "auto",
         "preserveLayout": true
       },
-      "parameterSize": "0.75B",
+      "parameterSize": "1.0B",
       "adapter": "minicpm-ocr-llamacpp",
       "runtimeId": "llama-cpp"
     },
@@ -67,7 +67,39 @@
         "language": "auto",
         "preserveLayout": true
       },
-      "parameterSize": "0.9B",
+      "parameterSize": "1.0B",
+      "adapter": "paddleocr-vl-llamacpp",
+      "runtimeId": "llama-cpp"
+    },
+    {
+      "schemaVersion": 1,
+      "id": "paddleocr-vl-18",
+      "displayNameKey": "Engine.PaddleOcrVl18.Name",
+      "version": "1.8.0",
+      "runtimeKind": "QuantizedLlm",
+      "capabilities": [
+        "PrintedText",
+        "Table",
+        "Formula",
+        "KeyValue",
+        "MultiLanguage"
+      ],
+      "supportedRids": [
+        "win-x64",
+        "win-arm64",
+        "osx-arm64",
+        "osx-x64",
+        "linux-x64",
+        "linux-arm64"
+      ],
+      "models": [
+        "paddleocr-vl-18-gguf"
+      ],
+      "defaults": {
+        "language": "auto",
+        "preserveLayout": true
+      },
+      "parameterSize": "1.0B",
       "adapter": "paddleocr-vl-llamacpp",
       "runtimeId": "llama-cpp"
     },
@@ -130,14 +162,14 @@
         "language": "auto",
         "preserveLayout": true
       },
-      "parameterSize": "0.8B",
+      "parameterSize": "0.9B",
       "adapter": "xiaomi-ocr-llamacpp",
       "runtimeId": "llama-cpp"
     },
     {
       "schemaVersion": 1,
-      "id": "ppdoclayout-v3",
-      "displayNameKey": "Engine.PpDocLayoutV3.Name",
+      "id": "ppdoclayout-v4",
+      "displayNameKey": "Engine.PpDocLayoutV4.Name",
       "version": "1.0.0",
       "runtimeKind": "NativeCpu",
       "capabilities": [
@@ -152,13 +184,13 @@
         "linux-arm64"
       ],
       "models": [
-        "ppdoclayout-v3-onnx"
+        "ppdoclayout-v4-onnx"
       ],
       "defaults": {
         "language": null,
         "preserveLayout": null
       },
-      "parameterSize": "130 MB",
+      "parameterSize": "137 MB",
       "adapter": "ppdoclayout-onnx",
       "auxiliary": true
     }

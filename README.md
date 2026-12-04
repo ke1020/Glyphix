@@ -15,14 +15,28 @@ A cross-platform desktop OCR tool that recognizes text in images and PDFs locall
 - **Batch recognition**: drag and drop or pick files to build a queue; supports PDF, PNG, JPG, WEBP, and TIF; tasks can be cancelled and logs inspected.
 - **Multiple OCR engines**: built-in pluggable engines with on-demand model installation.
   - **PP-OCRv6**: ONNX CPU inference with Tiny / Small / Medium tiers; lightweight and ready out of the box.
-  - **MiniCPM-OCR, PaddleOCR-VL, Xiaomi-OCR**: quantized vision-language models running on llama.cpp; strong on tables, formulas, and key-value layouts.
-  - **PP-DocLayoutV3**: auxiliary layout-analysis engine.
+  - **MiniCPM-OCR, PaddleOCR-VL (1.6 / 1.8), Xiaomi-OCR**: quantized vision-language models running on llama.cpp; strong on tables, formulas, and key-value layouts.
+  - **PP-DocLayoutV4**: auxiliary layout-analysis engine.
 - **Layout and reading order**: optionally preserve the layout structure and output in reading order; table and formula handling depends on the selected engine.
 - **Preview and export**: preview Markdown, text, blocks, raw text, and the source image; export to TXT, Markdown, Word (`.docx`), Excel (`.xlsx`), and more.
 - **AI post-processing**: optionally connect an OpenAI-compatible online model for proofreading and structured post-processing.
 - **Engine Center**: install or remove models online, install shared runtimes (CPU or GPU backend, chosen by hardware), or import offline model and runtime bundles.
 - **Desktop integration**: tray icon, single instance, light and dark themes, multi-language UI, system proxy, and an about page.
-- **Update check**: checks for new versions at startup.
+
+## Editions
+
+Two builds ship from the same code base with identical features. They differ only in how models and runtimes are obtained and which language the UI starts in.
+
+**Use `cn` on Chinese networks; use `intl` elsewhere.**
+
+| Edition | Network | Model / runtime source | Default UI language |
+| --- | --- | --- | --- |
+| `cn` (default) | Mainland China | Offline bundles from Quark / Baidu Netdisk only; no in-app downloads | Chinese (`zh-CN`) |
+| `intl` | Other regions | In-app downloads direct from `huggingface.co` / `github.com`; offline bundles can also be imported | English (`en-US`) |
+
+- Both editions import offline model / runtime bundles in Engine Center: `cn` ships them via Quark / Baidu Netdisk, `intl` also downloads them in-app.
+- If in-app downloads in `intl` stall, configure a proxy in **Settings → Proxy**.
+- Build with `-p:GlyphixEdition=cn` (default) or `-p:GlyphixEdition=intl`.
 
 ## Platform Support
 

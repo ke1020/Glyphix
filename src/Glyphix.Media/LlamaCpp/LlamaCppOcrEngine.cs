@@ -422,7 +422,7 @@ public class LlamaCppOcrEngine : IOcrEngine, IDisposable
         return LayoutSource.None;
     }
 
-    /// <summary>懒加载 PP-DocLayoutV3；未下载或加载失败时返回 null 并记住结果。</summary>
+    /// <summary>懒加载 PP-DocLayout（V3 / V4）；未下载或加载失败时返回 null 并记住结果。</summary>
     private PpDocLayoutDetector? EnsureLayoutDetector()
     {
         if (_layoutDetectorResolved)
@@ -436,9 +436,12 @@ public class LlamaCppOcrEngine : IOcrEngine, IDisposable
         if (path is null)
         {
             _logger.LogDebug(
-                "未找到 PP-DocLayoutV3 版面模型（约定目录 {EngineRoot} 或 {Root}）",
-                Path.Combine(_mediaOptions.ModelDirectory ?? string.Empty, PpDocLayoutModelLocator.EngineFolderName),
-                Path.Combine(_mediaOptions.ModelDirectory ?? string.Empty, PpDocLayoutModelLocator.FolderName));
+                "未找到版面模型（约定目录 {Roots}）",
+                string.Join(
+                    " / ",
+                    Path.Combine(_mediaOptions.ModelDirectory ?? string.Empty, PpDocLayoutModelLocator.V4EngineFolderName),
+                    Path.Combine(_mediaOptions.ModelDirectory ?? string.Empty, PpDocLayoutModelLocator.EngineFolderName),
+                    Path.Combine(_mediaOptions.ModelDirectory ?? string.Empty, PpDocLayoutModelLocator.FolderName)));
             return null;
         }
 

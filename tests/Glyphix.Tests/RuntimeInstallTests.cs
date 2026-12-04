@@ -321,7 +321,7 @@ public sealed class RuntimeInstallTests
             .Select(engine => engine.Id)
             .OrderBy(id => id, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(["minicpm-ocr", "paddleocr-vl-16", "xiaomi-ocr-0"], sharing);
+        Assert.Equal(["minicpm-ocr", "paddleocr-vl-16", "paddleocr-vl-18", "xiaomi-ocr-0"], sharing);
 
         var models = ManifestParser.ParseModels(File.ReadAllText(Path.Combine(root, "catalog", "models.json")));
         Assert.True(models.IsSuccess);
@@ -412,6 +412,46 @@ public sealed class RuntimeInstallTests
                 Assert.All(model.Files, file => Assert.Equal(2, file.Urls.Count));
             }
         }
+    }
+
+    [Fact]
+    public void RepositoryCatalog_Paddle18AndDocLayoutV4()
+    {
+        var root = FindRepositoryRoot();
+        if (root is null)
+        {
+            return;
+        }
+
+        var engines = ManifestParser.ParseEngines(File.ReadAllText(Path.Combine(root, "catalog", "engines.json")));
+        var models = ManifestParser.ParseModels(File.ReadAllText(Path.Combine(root, "catalog", "models.json")));
+        Assert.True(engines.IsSuccess);
+        Assert.True(models.IsSuccess);
+
+        // PaddleOCR-VL 1.8 与 1.6 并存：复用 llama.cpp 适配器与同一个共享运行时。
+        var paddle18 = engines.Value!.First(engine => engine.Id == "paddleocr-vl-18");
+        Assert.Equal("paddleocr-vl-llamacpp", paddle18.Adapter);
+        Assert.Equal("llama-cpp", paddle18.RuntimeId);
+        Assert.False(paddle18.Auxiliary);
+
+        var paddle18Model = models.Value!.Single(item => item.ModelId == "paddleocr-vl-18-gguf");
+        Assert.Equal("paddleocr-vl-18", paddle18Model.EngineId);
+        Assert.Equal(2, paddle18Model.Files.Count);
+        Assert.Single(paddle18Model.Files, file => file.Path.Contains("mmproj", StringComparison.OrdinalIgnoreCase));
+        Assert.All(paddle18Model.Files, file => Assert.Equal(64, file.Sha256?.Length ?? 0));
+        Assert.All(paddle18Model.Files, file => Assert.Equal(2, file.Urls.Count));
+
+        // PP-DocLayoutV4 与 V3 并存，都是辅助组件（只参与安装，不出现在引擎下拉）。
+        var layout4 = engines.Value!.First(engine => engine.Id == "ppdoclayout-v4");
+        Assert.True(layout4.Auxiliary);
+        Assert.Equal("ppdoclayout-onnx", layout4.Adapter);
+
+        var layout4Model = models.Value!.Single(item => item.ModelId == "ppdoclayout-v4-onnx");
+        Assert.Equal("ppdoclayout-v4", layout4Model.EngineId);
+        var layoutFile = Assert.Single(layout4Model.Files);
+        Assert.Equal("layout.onnx", layoutFile.Path);
+        Assert.Equal(64, layoutFile.Sha256?.Length ?? 0);
+        Assert.Equal(2, layoutFile.Urls.Count);
     }
 
     /// <summary>生成引擎清单；runtimeId 为 null 时不声明运行时依赖。</summary>

@@ -8,7 +8,7 @@ using SkiaSharp;
 namespace Glyphix.Media.PpLayout;
 
 /// <summary>
-/// PP-DocLayoutV3（ONNX）版面检测：固定 800×800 输入。
+/// PP-DocLayout（V3 / V4，ONNX）版面检测：固定 800×800 输入。
 /// 模型为 PaddleDetection 导出（内置 NMS），输入为 <c>image</c> + <c>im_shape</c> + <c>scale_factor</c>，
 /// 主输出是 <c>[N, 7]</c> 检测表（类别、分数、归一化 xyxy），后处理见 <see cref="PpDocLayoutDecoder"/>。
 /// </summary>

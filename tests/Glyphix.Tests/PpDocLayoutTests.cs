@@ -5,7 +5,7 @@ using Xunit;
 
 namespace Glyphix.Tests;
 
-/// <summary>PP-DocLayoutV3（ONNX 版面）解码、标签映射与模型定位。</summary>
+/// <summary>PP-DocLayout（V3 / V4，ONNX 版面）解码、标签映射与模型定位。</summary>
 public sealed class PpDocLayoutTests
 {
     [Fact]
@@ -186,6 +186,31 @@ public sealed class PpDocLayoutTests
             File.WriteAllBytes(installedPath, [0]);
 
             Assert.Equal(installedPath, PpDocLayoutModelLocator.Resolve(root));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Locator_PrefersV4WhenBothInstalled()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "glyphix-layout-" + Guid.NewGuid().ToString("N"));
+        var v3 = Path.Combine(root, PpDocLayoutModelLocator.EngineFolderName, "ppdoclayout-v3-onnx", "1.0.0");
+        var v4 = Path.Combine(root, PpDocLayoutModelLocator.V4EngineFolderName, "ppdoclayout-v4-onnx", "1.0.0");
+        Directory.CreateDirectory(v3);
+        Directory.CreateDirectory(v4);
+        try
+        {
+            var v3Path = Path.Combine(v3, PpDocLayoutModelLocator.PreferredFileName);
+            File.WriteAllBytes(v3Path, [0]);
+            Assert.Equal(v3Path, PpDocLayoutModelLocator.Resolve(root));
+
+            // 两个版本都安装时优先使用较新的 V4（官方文件名 inference.onnx 也能被发现）。
+            var v4Path = Path.Combine(v4, "inference.onnx");
+            File.WriteAllBytes(v4Path, [0]);
+            Assert.Equal(v4Path, PpDocLayoutModelLocator.Resolve(root));
         }
         finally
         {

@@ -203,6 +203,48 @@
     },
     {
       "schemaVersion": 1,
+      "modelId": "paddleocr-vl-18-gguf",
+      "engineId": "paddleocr-vl-18",
+      "version": "1.8.0",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF",
+      "displayNameKey": "Model.PaddleOcrVl18.Name",
+      "descriptionKey": "Model.PaddleOcrVl.Description",
+      "languages": [
+        "zh-CN",
+        "en-US",
+        "ja-JP",
+        "ko-KR"
+      ],
+      "requirements": {
+        "minimumRamBytes": 4294967296,
+        "requiresAvx2": true,
+        "minimumGpuVram": null,
+        "minimumMacOSVersion": "13.0"
+      },
+      "files": [
+        {
+          "path": "PaddleOCR-VL-1.8-GGUF.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/main/PaddleOCR-VL-1.8-GGUF.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/main/PaddleOCR-VL-1.8-GGUF.gguf?download=true"
+          ],
+          "size": 935768736,
+          "sha256": "01583c92c074f87c87b6b79f40097848fdc79c752eb312dd77dfed4af61414ac"
+        },
+        {
+          "path": "PaddleOCR-VL-1.8-GGUF-mmproj.gguf",
+          "urls": [
+            "https://hf-mirror.com/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/main/PaddleOCR-VL-1.8-GGUF-mmproj.gguf?download=true",
+            "https://huggingface.co/PaddlePaddle/PaddleOCR-VL-1.8-GGUF/resolve/main/PaddleOCR-VL-1.8-GGUF-mmproj.gguf?download=true"
+          ],
+          "size": 881770560,
+          "sha256": "7562bdda11508e21e988791409a01b2e65a7e7dd97d8ecd5baec475ec76ab567"
+        }
+      ]
+    },
+    {
+      "schemaVersion": 1,
       "modelId": "paddleocr-vl-16-gguf-q4km",
       "engineId": "paddleocr-vl-16",
       "version": "1.6.0",
@@ -596,13 +638,13 @@
     },
     {
       "schemaVersion": 1,
-      "modelId": "ppdoclayout-v3-onnx",
-      "engineId": "ppdoclayout-v3",
+      "modelId": "ppdoclayout-v4-onnx",
+      "engineId": "ppdoclayout-v4",
       "version": "1.0.0",
       "license": "Apache-2.0",
-      "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx",
-      "displayNameKey": "Model.PpDocLayoutV3.Name",
-      "descriptionKey": "Model.PpDocLayoutV3.Description",
+      "licenseUrl": "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx",
+      "displayNameKey": "Model.PpDocLayoutV4.Name",
+      "descriptionKey": "Model.PpDocLayoutV4.Description",
       "languages": [
         "auto"
       ],
@@ -616,11 +658,11 @@
         {
           "path": "layout.onnx",
           "urls": [
-            "https://hf-mirror.com/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx?download=true",
-            "https://huggingface.co/PaddlePaddle/PP-DocLayoutV3_onnx/resolve/main/inference.onnx?download=true"
+            "https://hf-mirror.com/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/main/inference.onnx?download=true",
+            "https://huggingface.co/PaddlePaddle/PP-DocLayoutV4_onnx/resolve/main/inference.onnx?download=true"
           ],
-          "size": 130502049,
-          "sha256": "45bf71750b00739a41fc209f132eb104a4d6b5bb29483c9078164d8b87cf28ba"
+          "size": 136864450,
+          "sha256": "88729081d05408c7435a0c8766dc62f03d655767cca220bae00742e7a0cdf49a"
         }
       ]
     }

@@ -19,7 +19,7 @@ internal sealed record PpDocLayoutBox(
     int Order);
 
 /// <summary>
-/// PP-DocLayoutV3 的后处理：导出的 <c>inference.onnx</c> 已内置 NMS，
+/// PP-DocLayout（V3 / V4）的后处理：导出的 <c>inference.onnx</c> 已内置 NMS，
 /// 输出为 <c>[N, C]</c> 检测表，每行 <c>[class_id, score, x1, y1, x2, y2, ...]</c>，
 /// 坐标为相对 800×800 输入的归一化值（xyxy）。这里按阈值过滤、映射到页面像素，
 /// 再按几何位置重排成阅读顺序（模型行序不代表阅读顺序）。
@@ -88,7 +88,7 @@ internal static class PpDocLayoutDecoder
             return [];
         }
 
-        // PP-DocLayoutV3 的检测行顺序**不是**阅读顺序：检测头按置信度/NMS 出框，直接沿用会让页眉夹在
+        // PP-DocLayout 的检测行顺序**不是**阅读顺序：检测头按置信度/NMS 出框，直接沿用会让页眉夹在
         // 正文中间、双栏交错。这里用 XY-cut 按几何位置重排（先切栏、再切段，通栏元素天然成为段边界）。
         var sequence = LayoutReadingOrder.Order(
             [.. accepted.Select(box => new LayoutReadingOrder.Box(box.X, box.Y, box.Width, box.Height))]);

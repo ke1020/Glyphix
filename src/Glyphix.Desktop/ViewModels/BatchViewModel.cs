@@ -22,8 +22,8 @@ public sealed class BatchViewModel : ViewModelBase, IPageActivation
 {
     private static readonly string[] BatchLanguages = ["auto", "zh-CN", "en-US", "ja-JP", "ko-KR"];
 
-    /// <summary>版面模型（PP-DocLayoutV3）的清单 ID，用于判断「保留版面结构」能否真正生效。</summary>
-    private const string LayoutModelId = "ppdoclayout-v3-onnx";
+    /// <summary>版面模型（PP-DocLayoutV4）的清单 ID，用于判断「保留版面结构」能否真正生效。</summary>
+    private const string LayoutModelId = "ppdoclayout-v4-onnx";
 
     private readonly IBatchRunner _runner;
     private readonly IEngineRegistry _registry;
@@ -888,7 +888,7 @@ public sealed class BatchViewModel : ViewModelBase, IPageActivation
     }
 
     /// <summary>
-    /// 版面模型（PP-DocLayoutV3）是否已安装。
+    /// 版面模型（PP-DocLayoutV4）是否已安装。
     /// 查询失败时按「已安装」处理：宁可漏提示，也不要每次开跑都误报。
     /// </summary>
     private async Task<bool> IsLayoutModelInstalledAsync()
