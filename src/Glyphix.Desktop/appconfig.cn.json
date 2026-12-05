@@ -13,8 +13,9 @@
     // 关于页「赞赏」：捐助项目页；微信 / 支付宝赞赏码随 cn 构建内嵌，无需在此配置。
     "donation": "",
     // 版本清单：设置页「立即检查」与启动检查都 GET 这个 JSON（格式见 docs/design.md）。
+    // 托管在 Gitee 仓库 master 分支根目录的 update.json（国内访问比自有域名稳定）。
     // 未部署时留空即可——检查会提示「未配置更新地址」，不会报错或阻塞使用。
-    "updateManifest": "https://www.xkapps.cn/apps/glyphix/update.json",
+    "updateManifest": "https://gitee.com/xkpro/glyphix/raw/master/update.json",
     // 关于页品牌卡的 GitHub 图标：填仓库地址（可省略 https://），留空则不显示。
     "github": "https://github.com/ke1020/glyphix",
     "gitee": "https://gitee.com/xkpro/glyphix"
