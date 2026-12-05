@@ -5,6 +5,8 @@
 .DESCRIPTION
   应用「引擎中心 → 导出」生成的 zip 放在本地目录后，用本脚本一次性完成：
   计算 sha256 → 创建或追加 Release → 输出 catalog/models.json 片段（不生成校验和文件）。
+  Release 正文默认带「应用与模型获取」说明（英文在前、中文折叠），与版本 Release 顶部同结构；
+  对已存在的 Release 再次运行时会同步刷新该说明。
 
   设计约束：
     - tag 不能以 v 开头：'v*' 会触发版本打包工作流，且资产型 Release 不应抢占 latest。
@@ -25,7 +27,7 @@
   Release 标题，默认使用 tag。
 
 .PARAMETER NotesFile
-  发布说明 Markdown 文件；省略时用内置说明。
+  发布说明 Markdown 文件；省略时用内置说明（含应用下载与离线包导入指引）。
 
 .PARAMETER Exclude
   要跳过的文件名通配符，如 -Exclude 'ppdoclayout-v3-*'。可传多个。
@@ -213,6 +215,61 @@ Write-Progress -Activity '计算 SHA256' -Completed
 $workDir = Join-Path ([System.IO.Path]::GetTempPath()) "glyphix-publish-$Tag"
 New-Item -ItemType Directory -Force -Path $workDir | Out-Null
 
+# 内置发布说明：顶部与版本 Release 同结构（英文在前、中文折叠），下方保留本 Release 的用途说明。
+# 用单引号 here-string + 占位替换，避免 Markdown 里的反引号被 PowerShell 当成转义符。
+function Get-DefaultReleaseNotes {
+    param([string]$Repository)
+
+    $template = @'
+**These are offline model and runtime packs, not the app installer.** This release holds downloadable model/runtime bundles only: it is not part of app version updates, and the in-app update check never reads it.
+
+**Looking for the app?** Download the latest build from [Releases]({{REPO}}/releases). In mainland China take the asset without `intl` in its name; elsewhere take the one with `intl`. Full comparison: [China edition vs international edition]({{DOCS}}/editions.md).
+
+**How to use these files:** open **Engine Center** in the app and choose **Import offline pack**. The China edition has no in-app download entry; the international edition can also download models and runtimes directly. Details: [Models and runtimes]({{DOCS}}/models.md).
+
+<details>
+<summary>简体中文</summary>
+
+**这里是模型与运行时离线包，不是应用安装包。** 本 Release 只提供可下载的模型 / 运行时包，不参与应用版本更新，应用内更新检查也不会读取它。
+
+**需要应用？** 从 [Releases]({{REPO}}/releases) 下载最新版：中国大陆选文件名不含 `intl` 的包，其它地区选含 `intl` 的包。完整对比见[中国版与国际版的区别]({{DOCS}}/editions.zh-CN.md)。
+
+**怎么使用这些文件：** 在应用内打开「引擎中心」，选择「导入离线包」。中国版没有应用内下载入口，国际版也可以直接在线下载。说明见[模型与运行时]({{DOCS}}/models.zh-CN.md)。
+
+</details>
+
+---
+
+模型与运行时离线包下载页，不参与应用版本更新，也不是软件安装包。
+'@
+
+    $repoUrl = "https://github.com/$Repository"
+    $docs = "$repoUrl/blob/master/docs"
+    return $template.Replace('{{REPO}}', $repoUrl).Replace('{{DOCS}}', $docs)
+}
+
+$notesPath = if ($NotesFile) {
+    (Resolve-Path -LiteralPath $NotesFile).Path
+} else {
+    $path = Join-Path $workDir 'release-notes.md'
+    [IO.File]::WriteAllText($path, (Get-DefaultReleaseNotes -Repository $Repo), [Text.UTF8Encoding]::new($false))
+    $path
+}
+
+# 已有 Release 时同步正文：重打 tag、补充说明都靠它保持一致，失败重试避免网络抖动。
+function Sync-ReleaseNotes {
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        & $gh release edit $Tag --repo $Repo --notes-file $notesPath
+        if ($LASTEXITCODE -eq 0) {
+            Write-Host "已同步 Release 说明：$Tag" -ForegroundColor Cyan
+            return
+        }
+        Write-Host "同步 Release 说明失败（第 $attempt 次），重试…" -ForegroundColor Yellow
+        Start-Sleep -Seconds (2 * $attempt)
+    }
+    throw "同步 Release 说明失败：$Tag"
+}
+
 # 已存在的资产（名称 -> 大小）；网络 / 代理错误不能当成“Release 不存在”，要重试区分
 $existing = @{}
 $releaseExists = $false
@@ -290,20 +347,17 @@ $uploadList = @(
 )
 
 if ($releaseExists -and $uploadList.Count -eq 0) {
-    Write-Host '没有需要上传的资产，Release 保持不变。' -ForegroundColor Green
+    Write-Host '没有需要上传的资产，只同步 Release 说明。' -ForegroundColor Yellow
+    Sync-ReleaseNotes
     return
 }
 
 if ($releaseExists) {
     Write-Host "追加到已有 Release：$Tag" -ForegroundColor Cyan
+    Sync-ReleaseNotes
 } else {
     $releaseTitle = if ($Title) { $Title } else { $Tag }
-    $notes = if ($NotesFile) {
-        @('--notes-file', (Resolve-Path -LiteralPath $NotesFile).Path)
-    } else {
-        @('--notes', '模型与运行时离线包下载页，不参与应用版本更新，也不是软件安装包。')
-    }
-    $ghArgs = @('release', 'create', $Tag, '--repo', $Repo, '--latest=false', '--title', $releaseTitle) + $notes
+    $ghArgs = @('release', 'create', $Tag, '--repo', $Repo, '--latest=false', '--title', $releaseTitle, '--notes-file', $notesPath)
     if ($Prerelease) { $ghArgs += '--prerelease' }
     Write-Host "创建 Release：$Tag" -ForegroundColor Cyan
     & $gh @ghArgs
