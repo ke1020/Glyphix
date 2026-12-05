@@ -6,6 +6,7 @@ using Glyphix.Core.Configuration;
 using Glyphix.Desktop.Services;
 using Glyphix.Desktop.Services.Feedback;
 using Glyphix.Desktop.Services.Localization;
+using Glyphix.Desktop.Services.Logging;
 using Glyphix.Desktop.ViewModels;
 using Glyphix.Desktop.Views;
 using Glyphix.Platform;
@@ -50,6 +51,12 @@ public partial class App : Application
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
+            StartupTrace.Mark("框架初始化入口");
+
+            // 品牌图标（SVG 解析 + 栅格化约 100ms）先丢到后台：与建窗并行，
+            // 窗口显示时通常已经就绪，任务栏 / 托盘 / 标题栏都不必等它。
+            _ = AppIcon.WarmAsync();
+
             // UI 线程异常默认会让进程直接消失；至少先把堆栈落到日志里。
             Dispatcher.UIThread.UnhandledException += (_, e) =>
             {
@@ -58,6 +65,7 @@ public partial class App : Application
             };
 
             _services = CompositionRoot.Build();
+            StartupTrace.Mark("组合根就绪");
 
             var localizer = _services.GetRequiredService<ILocalizer>();
             var settings = _services.GetRequiredService<ISettingsStore>();
@@ -68,13 +76,13 @@ public partial class App : Application
             ApplyLocalization(localizer);
             localizer.LanguageChanged += (_, _) => ApplyLocalization(localizer);
             themeManager.Apply(settings.Current.Theme);
+            StartupTrace.Mark("语言与主题就绪");
 
             var accessor = _services.GetRequiredService<IAppWindowAccessor>();
             var viewModel = _services.GetRequiredService<MainViewModel>();
-            _window = new MainWindow(viewModel)
-            {
-                Icon = AppIcon.CreateWindowIcon()
-            };
+            StartupTrace.Mark("ViewModel 就绪");
+            _window = new MainWindow(viewModel);
+            StartupTrace.Mark("主窗口构建完成");
 
             accessor.SetWindow(_window);
             RestorePlacement(_window, settings.Current.MainWindowPlacement);
@@ -85,7 +93,9 @@ public partial class App : Application
             desktop.Exit += HandleExit;
 
             _window.Closing += HandleClosing;
+            StartupTrace.Mark("显示窗口前");
             _window.Show();
+            StartupTrace.Mark("主窗口已显示");
 
             _ = InitializeAsync(_services, desktop);
         }
@@ -114,8 +124,14 @@ public partial class App : Application
 
     private async Task InitializeAsync(ServiceProvider services, IClassicDesktopStyleApplicationLifetime desktop)
     {
+        StartupTrace.Mark("启动后初始化开始");
         try
         {
+            // 品牌图标（SVG → 位图，约 100ms）在窗口显示后才渲染：任务栏图标与托盘图标共用，
+            // 首帧不再等它；标题栏图标由 MainWindow 在渲染完成后自行补上。
+            await AppIcon.WarmAsync().ConfigureAwait(true);
+            _window?.Icon = AppIcon.CreateWindowIcon();
+
             var tray = services.GetRequiredService<ITrayService>();
             var settings = services.GetRequiredService<ISettingsStore>();
             var shell = services.GetRequiredService<IShellService>();
@@ -160,9 +176,12 @@ public partial class App : Application
             }
 
             tray.UpdateTooltip($"{localizer["App.Name"]} · {localizer["App.Subtitle"]}");
+            StartupTrace.Mark("托盘就绪");
 
             var bootstrap = services.GetRequiredService<AppBootstrap>();
             await bootstrap.RunAsync(CancellationToken.None).ConfigureAwait(true);
+            StartupTrace.Mark("启动编排完成");
+            StartupTrace.Report();
 
             if (settings.Current.CloseToTray && tray.IsAvailable)
             {

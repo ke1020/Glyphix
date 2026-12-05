@@ -50,5 +50,12 @@
     <TrimMode>partial</TrimMode>
     <JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
     <NoWarn>$(NoWarn);IL2026;IL2075;IL2104</NoWarn>
+    <!--
+      ReadyToRun 默认关闭：实测 win-x64 热启动可省约 1.1 秒（2.1 s → 1.0 s），
+      但解压体积 79 MB → 113 MB、分发 zip 35 MB → 51 MB（+46%），发布耗时也明显变长。
+      体积换启动不划算，因此保持关闭；需要排查启动性能时可临时用
+      dotnet publish -p:PublishReadyToRun=true 覆盖（命令行属性优先于这里的默认值）。
+    -->
+    <PublishReadyToRun>false</PublishReadyToRun>
   </PropertyGroup>
 </Project>

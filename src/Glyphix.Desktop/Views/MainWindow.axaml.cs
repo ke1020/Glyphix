@@ -4,6 +4,7 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Glyphix.Desktop.Services;
 using Glyphix.Desktop.ViewModels;
 using Serilog;
 using ShapePath = Avalonia.Controls.Shapes.Path;
@@ -27,6 +28,23 @@ public partial class MainWindow : ChromeWindow
 
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         InitializeFileDrop();
+    }
+
+    /// <summary>标题栏品牌图标：SVG 在后台渲染，窗口先出来，渲染完成后补上。</summary>
+    protected override void OnOpened(EventArgs e)
+    {
+        base.OnOpened(e);
+        _ = LoadBrandIconAsync();
+    }
+
+    private async Task LoadBrandIconAsync()
+    {
+        await AppIcon.WarmAsync().ConfigureAwait(true);
+
+        if (this.FindControl<Image>("TitleLogo") is { } logo)
+        {
+            logo.Source = AppIcon.Logo;
+        }
     }
 
     /// <summary>最大化/还原时切换标题栏图标；圆角与描边由基类处理。</summary>

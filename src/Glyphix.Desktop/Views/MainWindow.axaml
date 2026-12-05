@@ -6,7 +6,6 @@
         xmlns:views="using:Glyphix.Desktop.Views"
         xmlns:pages="using:Glyphix.Desktop.Views.Pages"
         xmlns:icons="using:FluentIcons.Avalonia"
-        xmlns:services="using:Glyphix.Desktop.Services"
         xmlns:fb="using:Glyphix.Desktop.Services.Feedback"
         mc:Ignorable="d"
         x:Class="Glyphix.Desktop.Views.MainWindow"
@@ -63,7 +62,8 @@
               PointerPressed="OnTitleBarPointerPressed"
               DoubleTapped="OnTitleBarDoubleTapped">
           <StackPanel Orientation="Horizontal" Spacing="8" Margin="12,0,0,0" VerticalAlignment="Center">
-            <Image Source="{x:Static services:AppIcon.Logo}" Width="18" Height="18" />
+            <!-- 品牌图标由窗口在显示后异步补上：SVG 解析约 100ms，不占用首帧。 -->
+            <Image x:Name="TitleLogo" Width="18" Height="18" />
             <TextBlock Text="{Binding AppName}" FontSize="13" FontWeight="SemiBold" VerticalAlignment="Center" />
             <TextBlock Text="{Binding AppSubtitle}" FontSize="9" Foreground="{DynamicResource TextMuted}"
                        VerticalAlignment="Center" Margin="2,1,0,0" />

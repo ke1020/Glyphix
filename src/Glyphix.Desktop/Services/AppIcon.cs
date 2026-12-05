@@ -11,17 +11,26 @@ namespace Glyphix.Desktop.Services;
 /// 打包为 EmbeddedResource，运行期用 Svg.Skia 渲染为位图。
 /// exe 的 .ico 则由 build/IconGen.cs 从带底色的 .res/logos/logo.靛蓝 · 粉紫.svg 生成
 /// （桌面 / 资源管理器 / 任务栏取 PE 图标，与应用内图标有意区分）。
+/// <para>
+/// Svg.Skia 首次解析 + 栅格化约 100ms，放在启动路径上会直接拖慢首帧：这里改成后台渲染，
+/// 由启动流程在窗口显示后 <see cref="WarmAsync"/>，界面取用时才等待（通常已渲染完成）。
+/// </para>
 /// </summary>
 public static class AppIcon
 {
     private const string ResourceName = "Glyphix.Desktop.Assets.logo.svg";
     private const int LogoSize = 256;
 
+    private static readonly Lazy<Task<byte[]>> RenderedPng = new(() => Task.Run(() => RenderToPng(LogoSize)));
+
     private static Bitmap? _logo;
     private static WindowIcon? _windowIcon;
 
-    /// <summary>侧边栏/标题栏品牌图标。</summary>
-    public static Bitmap Logo => _logo ??= Render(LogoSize);
+    /// <summary>侧边栏/标题栏品牌图标（首次访问会等到后台渲染完成）。</summary>
+    public static Bitmap Logo => _logo ??= new Bitmap(new MemoryStream(RenderedPng.Value.GetAwaiter().GetResult()));
+
+    /// <summary>开始后台渲染；窗口已显示后再调用，避免占用首帧时间。</summary>
+    public static Task WarmAsync() => RenderedPng.Value;
 
     public static WindowIcon CreateWindowIcon()
     {
@@ -30,8 +39,7 @@ public static class AppIcon
             return _windowIcon;
         }
 
-        var image = RenderToPng(64);
-        using var stream = new MemoryStream(image);
+        using var stream = new MemoryStream(RenderedPng.Value.GetAwaiter().GetResult());
         _windowIcon = new WindowIcon(stream);
         return _windowIcon;
     }
