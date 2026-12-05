@@ -10,6 +10,13 @@
 
 ![OCR 任务列表](docs/images/cn/ui-tasks.jpg)
 
+## 下载
+
+| 内容 | 地址 |
+| --- | --- |
+| 应用安装包 | [GitHub Releases](https://github.com/ke1020/Glyphix/releases/latest) —— Windows 10/11 与 Linux x64；中国大陆选 `cn` 版，其它地区选 `intl` 版 |
+| 模型与运行时 | [models Release](https://github.com/ke1020/Glyphix/releases/tag/models) —— 离线包，在应用「引擎中心」导入 |
+
 ## 功能特性
 
 - **批量识别**：拖拽或选择文件加入队列，支持 PDF、PNG、JPG、WEBP、TIF；任务可取消、可查看日志。

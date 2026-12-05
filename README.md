@@ -10,6 +10,13 @@ A cross-platform desktop OCR tool that recognizes text in images and PDFs locall
 
 ![OCR task list](docs/images/intl/ui-tasks.jpg)
 
+## Download
+
+| Item | Link |
+| --- | --- |
+| Application | [GitHub Releases](https://github.com/ke1020/Glyphix/releases/latest) — Windows 10/11 and Linux x64; pick `cn` builds in mainland China, `intl` builds elsewhere |
+| Models and runtimes | [models release](https://github.com/ke1020/Glyphix/releases/tag/models) — offline bundles, imported from the in-app **Engine Center** |
+
 ## Features
 
 - **Batch recognition**: drag and drop or pick files to build a queue; supports PDF, PNG, JPG, WEBP, and TIF; tasks can be cancelled and logs inspected.
