@@ -8,6 +8,12 @@
 
 ## [未发布]
 
+## [0.1.1] - 2026-12-05
+
+### 变更
+
+- 启动更快：品牌图标改为后台渲染，不再阻塞首帧；日志新增一行启动阶段耗时汇总。
+
 ## [0.1.0] - 2026-12-04
 
 ### 新增
@@ -31,5 +37,6 @@
 - 打包：重新打包不再导致包体膨胀，macOS 打包不再因全角标点报错。
 - 运行时包导入不再因符号链接条目失败。
 
-[未发布]: https://github.com/ke1020/Glyphix/compare/v0.1.0...HEAD
+[未发布]: https://github.com/ke1020/Glyphix/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/ke1020/Glyphix/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ke1020/Glyphix/releases/tag/v0.1.0

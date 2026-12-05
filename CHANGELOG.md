@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-05
+
+### Changed
+
+- Faster startup: the brand icon is now rendered in the background instead of blocking the first frame, and a one-line startup timing summary is written to the log.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added
@@ -31,5 +37,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Packaging: rebuilds no longer inflate the package size, and macOS packaging no longer fails on full-width punctuation.
 - Runtime bundle import no longer fails on symlink entries.
 
-[Unreleased]: https://github.com/ke1020/Glyphix/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ke1020/Glyphix/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/ke1020/Glyphix/releases/tag/v0.1.1
 [0.1.0]: https://github.com/ke1020/Glyphix/releases/tag/v0.1.0

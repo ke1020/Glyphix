@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <!-- 版本号唯一来源：界面显示读程序集版本，不在 XAML/文案中写死。 -->
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <!-- 版权与厂商信息：落在 exe/dll 的版本资源里，Windows「属性/应用和功能」据此显示版权方 -->
     <Company>koudingke</Company>
     <Product>文眸 Glyphix</Product>
