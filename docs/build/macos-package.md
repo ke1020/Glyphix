@@ -21,7 +21,7 @@
 ## 二、出包
 
 ```bash
-./build/PackMac.sh                                        # 默认 osx-arm64 / Release / 国内版，出 dmg
+./build/PackMac.sh                                        # 默认 osx-arm64 / Release / 中国版，出 dmg
 ./build/PackMac.sh -r osx-x64                             # Intel 版
 ./build/PackMac.sh -f app -f zip                          # 出 .app 与 zip（Sparkle 更新常用）
 ./build/PackMac.sh -e intl                                # 国际版（去掉 hf-mirror.com 镜像）
@@ -34,7 +34,7 @@
 | `-r, --rid osx-arm64\|osx-x64` | 目标架构，默认 `osx-arm64` |
 | `-c, --configuration` | 默认 `Release` |
 | `-v, --version` | 覆盖版本号；`CFBundleVersion` 只接受 `1.2` / `1.2.3` |
-| `-e, --edition cn\|intl` | 国内版 / 国际版 |
+| `-e, --edition cn\|intl` | 中国版 / 国际版 |
 | `-f, --format app\|dmg\|zip` | 可重复；默认 `dmg` |
 | `--sign <identity>` | codesign 身份；`-` 表示 ad-hoc 签名 |
 | `--bundle-id <id>` | 默认 `cn.koudingke.glyphix` |
@@ -45,7 +45,7 @@
 
 | 文件 | 说明 |
 |---|---|
-| `Glyphix_<版本>_<rid>.dmg` | 国内版安装镜像（国际版文件名带 `_intl`） |
+| `Glyphix_<版本>_<rid>.dmg` | 中国版安装镜像（国际版文件名带 `_intl`） |
 | `Glyphix_<版本>_<rid>.zip` | 应用压缩包（Sparkle / 内部分发） |
 | `Glyphix.app` | 可直接拖进「应用程序」 |
 

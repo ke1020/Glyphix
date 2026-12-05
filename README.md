@@ -38,10 +38,11 @@ Two builds ship from the same code base with identical features. They differ onl
 
 | Edition | Network | Model / runtime source | Default UI language |
 | --- | --- | --- | --- |
-| `cn` (default) | Mainland China | Offline bundles from Quark / Baidu Netdisk only; no in-app downloads | Chinese (`zh-CN`) |
+| `cn` (default) | Mainland China | Offline bundles from [xkapps.cn](https://www.xkapps.cn/apps/glyphix/download); no in-app downloads | Chinese (`zh-CN`) |
 | `intl` | Other regions | In-app downloads direct from `huggingface.co` / `github.com`; offline bundles can also be imported | English (`en-US`) |
 
-- Both editions import offline model / runtime bundles in Engine Center: `cn` ships them via Quark / Baidu Netdisk, `intl` also downloads them in-app.
+- Both editions import offline model / runtime bundles in Engine Center: `cn` gets them from
+  [xkapps.cn](https://www.xkapps.cn/apps/glyphix/download), `intl` also downloads them in-app.
 - If in-app downloads in `intl` stall, configure a proxy in **Settings → Proxy**.
 - Build with `-p:GlyphixEdition=cn` (default) or `-p:GlyphixEdition=intl`.
 

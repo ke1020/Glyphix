@@ -20,7 +20,7 @@ Windows 只有一种分发形态：**绿色版**（免安装 zip）。一条命�
 ## 二、出包
 
 ```powershell
-pwsh build/PackWin.ps1                                     # 默认 win-x64 / Release / 国内版
+pwsh build/PackWin.ps1                                     # 默认 win-x64 / Release / 中国版
 pwsh build/PackWin.ps1 -Runtime win-arm64                  # ARM64
 pwsh build/PackWin.ps1 -Edition intl                       # 国际版（去掉 hf-mirror.com 镜像，文件名带 _intl）
 pwsh build/PackWin.ps1 -SkipPublish                        # 复用 .tmp/win/pkg/Glyphix，只重新压缩
@@ -31,7 +31,7 @@ pwsh build/PackWin.ps1 -SkipPublish                        # 复用 .tmp/win/pkg
 | `-Runtime win-x64\|win-arm64` | 目标架构 |
 | `-Configuration` | 默认 `Release` |
 | `-Version` | 覆盖版本号，默认取 `Directory.Build.props` 的 `<Version>`（只用于文件名） |
-| `-Edition cn\|intl` | 国内版 / 国际版 |
+| `-Edition cn\|intl` | 中国版 / 国际版 |
 | `-SkipPublish` | 跳过 publish，只重新压缩 |
 | `-KeepDebugSymbols` | 保留 pdb 与调试器组件（体积约 +100 MB） |
 
@@ -39,7 +39,7 @@ pwsh build/PackWin.ps1 -SkipPublish                        # 复用 .tmp/win/pkg
 
 | 文件 | 说明 |
 |---|---|
-| `Glyphix_<版本>_<rid>_portable.zip` | 绿色版（国内版） |
+| `Glyphix_<版本>_<rid>_portable.zip` | 绿色版（中国版） |
 | `Glyphix_<版本>_<rid>_portable_intl.zip` | 国际版 |
 
 zip 里只有顶层 `Glyphix/` 一个目录，解压不会散落一地：

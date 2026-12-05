@@ -1204,7 +1204,7 @@ public sealed record ProxySettings(
 - 默认清单源为远程 `catalog.json`；设置页不再提供“清单源”输入框与“恢复默认”按钮，清单源覆盖仅通过 `AppSettings.CatalogSource` 配置。
 - 清单源支持 `https://`、`http://`（仅开发）、本地文件路径；本地路径用于离线部署与企业内网。
 - 下载源修改路径：模型清单 `packages[].urls` / `files[].urls`（绝对地址数组）。
-- GitHub 资源加速：国内版 `downloads.enableGithubProxy: true` 时，解析后的领域描述里指向 `github.com`（含 `raw.githubusercontent.com` / `objects.githubusercontent.com` / `codeload.github.com`）的下载地址统一拼上 `downloads.githubProxy` 前缀，见 §17 配置说明；运行期不改写清单与缓存。
+- GitHub 资源加速：中国版 `downloads.enableGithubProxy: true` 时，解析后的领域描述里指向 `github.com`（含 `raw.githubusercontent.com` / `objects.githubusercontent.com` / `codeload.github.com`）的下载地址统一拼上 `downloads.githubProxy` 前缀，见 §17 配置说明；运行期不改写清单与缓存。
 - 包下载顺序：按 `urls` 声明顺序依次尝试，每个失败地址写一条警告日志并切到下一个；全部失败后提示“检查代理 / 打开日志”。
 - 分段下载按段写独立分片文件：并发被镜像限流时自动降为串行续传，失败时保留分片，换源后从断点继续；服务器忽略 Range（返回 200）时才退回单流。
 - 清单缓存写 `{CacheDirectory}/catalog/`，启动时优先展示缓存，后台刷新；刷新失败不阻塞使用。
@@ -1475,19 +1475,19 @@ public sealed class AppSettings
 }
 ```
 
-- `links.officialWebsite`：关于页品牌卡右侧的「官方网站」地球图标；国内版与国际版各写各的域名。
+- `links.officialWebsite`：关于页品牌卡右侧的「官方网站」地球图标；中国版与国际版各写各的域名。
 - `links.github`：关于页品牌卡右侧的 GitHub 图标（实心 mark 路径），指向源码仓库；为空则不显示图标。
-- `links.updateManifest`：设置页「立即检查」与启动检查读取的版本清单地址（见 §6.11）；为空时提示「未配置更新地址」，不发起请求。国内版暂用 `https://www.xkpro.top/apps/glyphix/update.json`，国际版可在部署后换成自己的域名。
+- `links.updateManifest`：设置页「立即检查」与启动检查读取的版本清单地址（见 §6.11）；为空时提示「未配置更新地址」，不发起请求。中国版暂用 `https://www.xkpro.top/apps/glyphix/update.json`，国际版可在部署后换成自己的域名。
 - `links.modelPackages`：引擎中心提示条里「模型包下载地址列表」短语点击后打开的页面；只接受 http/https 地址（可省略 `https://`），为空或非法时同一短语按普通文案展示（不可点）。
 - `links.usageDocs` / `links.videoTutorial` / `links.devTutorial`：关于页「资源链接」卡片里的使用文档、视频教程、开发教程；每项只在配置了合法地址时出现，三项全空则整块卡片隐藏。
 - `links.donation` / `links.kofi` / `links.buyMeACoffee`：关于页「赞赏」卡片里的捐助项目、Ko-fi、Buy Me a Coffee 入口，同样按「配置了才显示」。国际版的 Ko-fi / Buy Me a Coffee 用官方品牌按钮图（`.res/ko-fi-w500.png`、`.res/bmc-button-w500.png`，仅 intl 构建嵌入）展示，整图可点、右上角带「打开」角标；图片缺失时退化为文本链接。
-- 国内版的微信 / 支付宝赞赏码不在此配置——它们是 cn 构建内嵌的图片资源（见本节末「构建版本差异」），intl 构建里不存在。
+- 中国版的微信 / 支付宝赞赏码不在此配置——它们是 cn 构建内嵌的图片资源（见本节末「构建版本差异」），intl 构建里不存在。
 - `features.enableInstall`：启用安装与下载，**默认 true**；置为 false 时隐藏安装/更新/取消下载入口，只保留导入离线包与导出。
 - `features.enableAi`：启用校对（在线模型接入 + AI 校对），**默认 false**。关闭时不显示「在线模型」导航页与任务级 AI 开关、不出现 AI 未配置提示条，运行时注册 `NullAiPostProcessor` 且批次选项强制 `Enabled=false`，全链路不发起在线请求。
-- `downloads.enableGithubProxy`：GitHub 资源加速，**国内版默认 true、国际版默认 false**。开启时清单里指向 GitHub 的下载地址（共享运行时包、运行库、GitHub 上的模型包/附属文件）在解析后统一改写为 `{前缀}{原地址}`，形如 `https://gh-proxy.org/https://github.com/...`；Hugging Face 与 hf-mirror 等非 GitHub 地址不受影响。改写只发生在内存里的领域对象（`GithubProxy.Apply`），清单文件与缓存保持原样，因此关闭开关即恢复直连。前缀拼接在镜像过滤之后执行，已带同一前缀的地址不重复拼接。
+- `downloads.enableGithubProxy`：GitHub 资源加速，**中国版默认 true、国际版默认 false**。开启时清单里指向 GitHub 的下载地址（共享运行时包、运行库、GitHub 上的模型包/附属文件）在解析后统一改写为 `{前缀}{原地址}`，形如 `https://gh-proxy.org/https://github.com/...`；Hugging Face 与 hf-mirror 等非 GitHub 地址不受影响。改写只发生在内存里的领域对象（`GithubProxy.Apply`），清单文件与缓存保持原样，因此关闭开关即恢复直连。前缀拼接在镜像过滤之后执行，已带同一前缀的地址不重复拼接。
 - `downloads.githubProxy`：加速前缀，只接受 http/https 绝对地址（可省略 `https://`），统一补结尾 `/`；留空或非法时回退默认值 `https://gh-proxy.org/`。开关关闭时该字段无效果。
 - 嵌入资源缺失、JSON 损坏、解析失败一律整份回退空配置并记一条警告日志，不阻断启动；解析允许 `//` 注释与尾逗号。
-- 关于页「赞赏」：国内版显示微信 / 支付宝赞赏码（图片仅 cn 构建内嵌），码下方用品牌色标注渠道（微信 `#07C160`、支付宝 `#1677FF`）；国际版显示 Ko-fi / Buy Me a Coffee 官方品牌按钮图（整图可点）。
+- 关于页「赞赏」：中国版显示微信 / 支付宝赞赏码（图片仅 cn 构建内嵌），码下方用品牌色标注渠道（微信 `#07C160`、支付宝 `#1677FF`）；国际版显示 Ko-fi / Buy Me a Coffee 官方品牌按钮图（整图可点）。
 - 视觉与交互：提示条正文自动换行，第二行由「前导文案 + 链接 + 尾句」在同一 `WrapPanel` 内排布，窗口变窄时整体换行；点击用系统默认浏览器打开，失败给轻提示（`Toast.OpenLinkFailed`）。所有外链按钮统一带「打开」图标。
 
 **构建版本差异（cn / intl）**：`-p:GlyphixEdition=cn|intl` 只决定编译期常量与打包内容，运行期逻辑同一套。
@@ -1496,7 +1496,7 @@ public sealed class AppSettings
 - 地区专属资源用「条件打包」而非运行时判断：cn 构建把 `.res/wxpay.png`、`.res/alipay.png` 以 `EmbeddedResource` + `LogicalName=Glyphix.Desktop.Assets.Donate.*` 嵌入；intl 构建不含这两个文件，`AboutViewModel` 读取不到资源即返回 null，赞赏码区域自动隐藏。
 - 地址类差异走「按版本命名的配置文件」：源码里维护 `appconfig.cn.json` / `appconfig.intl.json`，csproj 按 `$(GlyphixEdition)` 只嵌入其中一份（`LogicalName=Glyphix.Desktop.appconfig.json`）。两个版本的链接互不串味，产物里也不会混入另一版本的地址；改链接 = 改对应文件后重新构建。
 - 界面开关（`features.enableInstall` / `features.enableAi`）同样放在这两个文件里，可以按版本单独收敛。
-- 下载源策略（`downloads.enableGithubProxy` / `downloads.githubProxy`）也按版本配置：国内版开 GitHub 加速前缀，国际版直连。
+- 下载源策略（`downloads.enableGithubProxy` / `downloads.githubProxy`）也按版本配置：中国版开 GitHub 加速前缀，国际版直连。
 - 新增地区差异时按同一模式处理：**图片/文件走条件打包，地址/开关走按版本命名的 appconfig**。
 
 ---
@@ -1729,7 +1729,7 @@ public sealed class AppSettings
 - 引擎卡片：名称、状态徽章（已安装 / 可更新 / 未安装 / 平台不支持）、版本与来源、能力 chips；卡片圆角 `RadiusCard`。
 - 详情区：引擎概览卡片（推理后端 / 平均耗时 / 支持语言 / 磁盘占用 四宫格）+ 共享运行时区块 + 模型包表格（模型 / 语言 / 大小 / 状态 / 进度 / 操作）+ 下载源提示条。
 - 共享运行时区块：标题右侧“导入运行时包”；行内操作 = 安装运行时（下载，仅允许在线安装时显示）、取消、导出运行时包（上传图标，仅已安装）、移除。
-- 提示条文案按构建版本与部署开关区分：允许在线安装时说明模型与运行时的实际来源——国内版「优先从国内镜像（`hf-mirror.com`）下载、不可用时回落 Hugging Face / GitHub」，国际版「从 Hugging Face / GitHub 下载」，两者都提离线包导入；`enableInstall: false` 时只说明导入离线包，不提供安装与下载入口。
+- 提示条文案按构建版本与部署开关区分：允许在线安装时说明模型与运行时的实际来源——中国版「优先从国内镜像（`hf-mirror.com`）下载、不可用时回落 Hugging Face / GitHub」，国际版「从 Hugging Face / GitHub 下载」，两者都提离线包导入；`enableInstall: false` 时只说明导入离线包，不提供安装与下载入口。
 - 模型包表格：4 行，分别为已安装、已安装、下载中（62%）、未安装。
 - 操作按钮：卸载（垃圾桶图标）、取消下载（停止图标）、安装（下载图标）、导出模型包（上传图标，仅已安装）。
 - 平台不支持时：状态徽章为“平台不支持”，操作按钮禁用并附 ToolTip。
